@@ -16,6 +16,11 @@ import { getLineHost, createExtraLine, removeExtraLine } from "./line-manager.js
 import { mountEventPicker } from "./event-autofill.js?v5";
 import { initTour } from './tour.js';
 import steps from './tour-steps.js';
+import { mountMonogramPanel } from './monogram-panel.js';
+import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages  } from './monogram.js';
+
+
+
 initTour({ steps });
 
 const $ = (s) => document.querySelector(s),
@@ -34,7 +39,8 @@ let fieldStyles = {};
 let revealedHiddenFieldIds = new Set();
 let extraLines = [];  
 let removedFields = [];
-
+let mono = null;
+let monogramPanel = null;
 
 let zoomPreview = null;
 let zoomStage = null;
@@ -92,6 +98,16 @@ try {
     buildFields();
     setupZoomPreview();
     drawPages();
+    
+    monogramPanel = mountMonogramPanel($("#monogramPanel"), {
+    getSvg: () => svgOf($("#largePreview")),
+    getMono: () => mono,
+    setMono: (m) => { mono = m; },
+    getPage: () => activePage,
+    getPageLabel: (i) => rendered.pages[i]?.page.label || `Page ${i + 1}`,
+    redraw: () => drawPages(),
+    onChange: syncMonogramThumbs
+});
     
     // Date & times picker (autofills fields tagged with data-autofill)
 const pickerSlot = document.createElement("div");
@@ -1619,6 +1635,7 @@ function drawPages() {
 
         thumbs.append(b);
         centerAnchoredText(thumbFrame);  
+        applyMonogram(thumbFrame, i);
     });
 
     // Display only the selected page in the large preview.
@@ -1626,6 +1643,7 @@ function drawPages() {
 
     large.append(activeElement);
     centerAnchoredText(activeElement);
+    applyMonogram(activeElement, activePage);
     syncZoomPreview();
 
     if (activeFieldId) {
@@ -1640,6 +1658,7 @@ if (k < 0.995) $("#pageLabel").textContent += ` · text scaled to ${Math.round(k
 
     $("#prevPage").disabled = activePage === 0;
     $("#nextPage").disabled = activePage === rendered.pages.length - 1;
+    monogramPanel?.attach();
 }
 
 function refresh() {
@@ -1890,8 +1909,11 @@ $("#reviewButton").addEventListener("click", () => {
         Email: email,
         Phone: $("#customerPhone").value,
         Notes: $("#orderNotes").value,
-        Estimate: $("#estimate").textContent
-    };
+        Estimate: $("#estimate").textContent,
+        Monogram: placementPages(mono).length
+            ? "Yes — " + placementPages(mono).map((i) => rendered.pages[i]?.page.label || `Page ${i + 1}`).join(", ")
+            : "None",
+        };
 
     summary["Add-ons"] = orderAddOns.length
         ? orderAddOns
@@ -1945,6 +1967,11 @@ $("#submitOrder").addEventListener("click", async () => {
     try {
         if (!CONFIG.backendUrl || CONFIG.backendUrl.includes("REPLACE_WITH"))
             throw new Error("The order backend has not been configured. No order was submitted.");
+        
+ if (mono && placementPages(mono).length && !mono.fileId) {
+    await uploadMonogram(mono, { scriptUrl: CONFIG.backendUrl });
+}
+window.pendingOrder.monogram = serializeMonogram(mono);   // '' when it's on no page
 
         const response = await fetch(CONFIG.backendUrl, {
             method: "POST",
@@ -2229,6 +2256,7 @@ function syncZoomPreview() {
     }
 
     const clone = currentPage.cloneNode(true);
+    stripMonogramUi(clone);
 
     // Remove editor-only selection highlights
     clone.querySelectorAll(".field-highlight, .field-highlight-box")
@@ -2409,4 +2437,17 @@ function removeTemplateLine(id) {
 function restoreLine(id) {
     removedFields = removedFields.filter((x) => x !== id);
     refresh().then(buildFields);
+}
+
+function svgOf(el) {
+    return el?.matches?.("svg") ? el : el?.querySelector?.("svg");
+}
+
+function applyMonogram(pageEl, pageIndex) {
+    const svg = svgOf(pageEl);
+    if (svg) renderMonogram(svg, mono, pageIndex);
+}
+
+function syncMonogramThumbs() {
+    document.querySelectorAll("#pageThumbs .thumb").forEach((b, i) => applyMonogram(b.querySelector(".thumb-frame"), i));
 }

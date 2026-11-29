@@ -1,4 +1,4 @@
-# The Invitation Studio
+# Simchatations
 
 A static invitation storefront built with HTML, CSS, and vanilla JavaScript. Customers can browse invitation designs, customize their wording and options, select add-ons, review an estimated price, and submit an order request. A separate production page lets the shop rebuild any submitted order from its spreadsheet row, correct it, and print it.
 

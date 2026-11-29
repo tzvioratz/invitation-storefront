@@ -437,12 +437,12 @@ a.journey-link:hover span {
     padding: 14px;
     background: #fff;
     box-shadow: 0 20px 55px rgba(0, 0, 0, .13);
-    transform: rotate(3deg);
-    transition: transform .6s ease;
+    
+    transition: transform 1.0s ease;
 }
 
 .hero-card-image:hover {
-    transform: rotate(0deg) translateY(-4px);
+    transform: rotate(4deg) translateY(0px);
 }
 
 .hero-card-image img {

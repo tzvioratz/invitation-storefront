@@ -39,7 +39,7 @@ export default [
   {
     target: '#pageThumbs',
     title: 'Pages',
-    body: 'Select a page to preview, or use the arrows beside the preview. The arrow button next to "Invitation Preview" hides this strip to give you more room.',
+    body: 'Select a page to preview, or use the arrows beside the preview. The arrow button next to the pages hides this strip to give you more room.',
   },
   {
     target: '.preview-zoom-button',
