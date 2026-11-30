@@ -21,15 +21,37 @@
  * Fields that were auto-filled are hidden in the editor (via setFieldHidden).
  */
 
-export const VERSION = 'styles-v6';
+export const VERSION = 'styles-v7';
 const HEBCAL_URL = 'https://cdn.jsdelivr.net/npm/@hebcal/core@5/+esm'; // pin or vendor if you prefer
 let hebcalPromise = null;
 export function loadHebcal() {
   return (hebcalPromise ??= import(HEBCAL_URL));
 }
 
-/** Where sunset is calculated (decides "אור ל" vs "יום"). Override with the `location` option. */
-export const DEFAULT_LOCATION = { name: 'Baltimore', lat: 39.2904, lon: -76.6122, elevation: 0, tzid: 'America/New_York' };
+/** ZIP used for sunset when the customer doesn't enter one. */
+export const DEFAULT_ZIP = '21117';
+/** Offline fallback for DEFAULT_ZIP (Owings Mills, MD), used if the ZIP lookup fails. Override with the `location` option. */
+export const DEFAULT_LOCATION = { name: 'Owings Mills, MD', lat: 39.4154, lon: -76.7797, elevation: 0, tzid: 'America/New_York' };
+
+const zipCache = new Map();
+/**
+ * US ZIP -> {name, lat, lon, elevation, tzid} via Hebcal's public API (the same data Hebcal uses for candle lighting).
+ * Rejects if the ZIP is unknown or the request fails.
+ */
+export function lookupZip(zip) {
+  if (!zipCache.has(zip)) {
+    const p = fetch(`https://www.hebcal.com/shabbat?cfg=json&zip=${encodeURIComponent(zip)}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => {
+        const l = j && j.location;
+        if (!l || l.latitude == null || l.longitude == null || !l.tzid) throw new Error('ZIP not found');
+        return { name: l.title || l.city || zip, lat: Number(l.latitude), lon: Number(l.longitude), elevation: 0, tzid: l.tzid };
+      });
+    p.catch(() => zipCache.delete(zip));
+    zipCache.set(zip, p);
+  }
+  return zipCache.get(zip);
+}
 
 /** The time dropdowns. Token names are `<key>-en`, `<key>-num`, `<key>-num-ampm`, `<key>-he`. */
 const TIME_KEYS = ['kabalas', 'chuppa', 'simcha'];
@@ -354,6 +376,12 @@ function injectStyles() {
     .event-picker label{display:grid;gap:.25rem;font-size:.9rem}
     .event-picker input,.event-picker select{font:inherit;padding:.5rem;border:1px solid var(--border,#ccc);border-radius:6px;background:#fff}
     .event-picker .ep-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+    .event-picker .ep-loc summary{list-style:none;cursor:pointer;font-size:.85rem;opacity:.8;display:flex;align-items:center;gap:.35rem;user-select:none}
+    .event-picker .ep-loc summary::-webkit-details-marker{display:none}
+    .event-picker .ep-loc summary::after{content:"▾";transition:transform .15s}
+    .event-picker .ep-loc[open] summary::after{transform:rotate(180deg)}
+    .event-picker .ep-loc-body{display:grid;gap:.35rem;margin-top:.5rem}
+    .event-picker .ep-loc-note{margin:0;font-size:.8rem;opacity:.7}
     .event-picker .ep-overflow{display:grid;gap:.5rem}
     .event-picker .ep-overflow-row{display:grid;gap:.4rem;padding:.6rem;border:1px solid #e0b25a;background:#fff8e8;border-radius:8px}
     .event-picker .ep-overflow-row p{margin:0;font-size:.85rem}
@@ -384,12 +412,13 @@ function injectStyles() {
  * @param {object} [opts.kabalasRange] {start:'12:00', end:'23:45', step:15} (step: multiples of 5)
  * @param {object} [opts.chuppaRange]
  * @param {object} [opts.simchaRange]  Simchas Chosson V'Kalla
- * @param {object} [opts.location]  {name, lat, lon, elevation?, tzid} used for sunset; defaults to DEFAULT_LOCATION
+ * @param {string} [opts.defaultZip]  ZIP used for sunset when the customer leaves the ZIP box blank; defaults to DEFAULT_ZIP (21117)
+ * @param {object} [opts.location]  {name, lat, lon, elevation?, tzid} offline fallback if the ZIP lookup fails; defaults to DEFAULT_LOCATION
  * @param {number|null} [opts.nightfallHour] fallback only, used if sunset can't be calculated (e.g. 20)
  */
 export function mountEventPicker({
   container, getTargets, previewRoot, setField, setFieldHidden, onApplied, actions = {},
-  dateStyles = DATE_STYLES, kabalasRange, chuppaRange, simchaRange, location = DEFAULT_LOCATION, nightfallHour = null,
+  dateStyles = DATE_STYLES, kabalasRange, chuppaRange, simchaRange, location = DEFAULT_LOCATION, defaultZip = DEFAULT_ZIP, nightfallHour = null,
 }) {
   injectStyles();
   console.info(`event-autofill ${VERSION} loaded`);
@@ -411,12 +440,19 @@ export function mountEventPicker({
       <label>Chuppa <select class="ep-chuppa">${timeOpts(chuppaRange)}</select></label>
       <label>Simchas Chosson V’Kalla <select class="ep-simcha">${timeOpts(simchaRange)}</select></label>
     </div>
+    <details class="ep-loc">
+      <summary>Event location (used for sunset)</summary>
+      <div class="ep-loc-body">
+        <label>ZIP code <input type="text" class="ep-zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="${defaultZip}"></label>
+        <p class="ep-loc-note">Sunset decides whether the Hebrew date reads “אור ל…” or “יום…”. Leave blank to use ${defaultZip}.</p>
+      </div>
+    </details>
     <p class="ep-status" aria-live="polite"></p>
     <div class="ep-overflow"></div>`;
   container.append(el);
 
   const $ = (sel) => el.querySelector(sel);
-  const dateIn = $('.ep-date'), kSel = $('.ep-kabalas'), cSel = $('.ep-chuppa'), sSel = $('.ep-simcha');
+  const zipIn = $('.ep-zip'), locNote = $('.ep-loc-note'), dateIn = $('.ep-date'), kSel = $('.ep-kabalas'), cSel = $('.ep-chuppa'), sSel = $('.ep-simcha');
   const styleSel = $('.ep-style'), styleWrap = $('.ep-style-wrap');
   const status = $('.ep-status'), overflowBox = $('.ep-overflow');
   const now = new Date();
@@ -533,14 +569,34 @@ export function mountEventPicker({
       return;
     }
     const style = dateStyles.find((st) => st.id === styleSel.value) || dateStyles[0];
+
+    // Sunset location: the customer's ZIP, else the default ZIP. Only looked up once a chuppa time is picked.
+    let loc = location;
+    let locWarn = '';
+    const chuppaTime = parseTime(cSel.value);
+    if (chuppaTime) {
+      const zip = zipIn.value.trim() || defaultZip;
+      if (!/^\d{5}$/.test(zip)) {
+        locWarn = ` “${zip}” isn’t a 5-digit ZIP code, so sunset used ${location.name}.`;
+      } else {
+        try {
+          loc = await lookupZip(zip);
+          locNote.textContent = `Sunset calculated for ${loc.name}.`;
+        } catch (err) {
+          console.warn('ZIP lookup failed:', err);
+          locWarn = ` Couldn’t look up ZIP ${zip}, so sunset used ${location.name}.`;
+        }
+      }
+      if (mine !== run) return;
+    }
     const { tokens, hebrewOk } = await computeTokens({
       date: pickedDate(),
       kabalas: parseTime(kSel.value),
-      chuppa: parseTime(cSel.value),
+      chuppa: chuppaTime,
       simcha: parseTime(sSel.value),
       nightfallHour,
       dateStyleTpl: style.tpl,
-      location,
+      location: loc,
     });
     if (mine !== run) return; // a newer change superseded this one
 
@@ -593,12 +649,13 @@ export function mountEventPicker({
     if (waits.size) note += ` Pick ${[...waits].join(' and ')} to fill the rest.`;
     if (noParsha) note += ' There is no regular parsha that week (Yom Tov), so the parsha wording was left unchanged. Please update it yourself.';
     if (!hebrewOk) note += ' The Hebrew calendar couldn’t load, so Hebrew date and parsha lines were skipped.';
+    note += locWarn;
     if (unknown) note += ' Some lines have an unrecognised autofill tag (see the browser console).';
     status.textContent = note;
     overflows.forEach(showOverflow);
   }
 
-  [dateIn, styleSel, kSel, cSel, sSel].forEach((n) => n.addEventListener('change', apply));
+  [dateIn, styleSel, kSel, cSel, sSel, zipIn].forEach((n) => n.addEventListener('change', apply));
   loadHebcal().catch(() => {}); // warm up
   refresh();
 
