@@ -7,8 +7,13 @@ import { sanitizeFieldStyles, setFieldStyle } from "./field-discovery.js";
 import * as templateRenderer from "./template-renderer.js";
 import { createAdvancedControls } from "./field-advanced.js"
 import { getLineHost, createExtraLine, removeExtraLine, sanitizeExtraLines, sanitizeRemovedFields } from "./line-manager.js";
+import { CONFIG } from "./config.js";
+import { parseMonogram, serializeMonogram, loadMonogramSrc, getReadKey, renderMonogram } from "./monogram.js";
+import { mountMonogramPanel } from "./monogram-panel.js";
+
 
 const $ = s => document.querySelector(s);
+const svgOf = (n) => (n?.matches?.("svg") ? n : n?.querySelector?.("svg"));
 
 // Template pages are always drawn 400 x 600 CSS px (see editor.css).
 const ART_W = 400, ART_H = 600, PX_PER_IN = 96, MAX_SHEETS = 120;
@@ -20,7 +25,7 @@ const ORDER_COLUMNS = [
     "Paper Adjustment", "Customization Fee", "Intermediate Premium", "Adjusted Unit Price",
     "Effective Price Per Invitation", "Add-ons JSON", "Add-on Total", "customFields",
     "Add-ons JSON", "Add-on Total", "customFields", "Field Styles JSON", "DesignBaseFees", 
-    "Extra Lines JSON", "Removed Fields JSON"
+    "Extra Lines JSON", "Removed Fields JSON", "Monogram JSON"
 ];
 
 const SHEET_SIZES = {
@@ -45,6 +50,8 @@ let store = null;          // invitation catalog
 let addOnCatalog = null;   // { addOns, designs } or null
 let orders = [];
 let order = null;
+let monogram = null;
+let monogramPanel = null;
 let invitation = null;
 let selection = {};
 let sources = [];          // invitation first, then each add-on
@@ -155,6 +162,9 @@ function normalizeOrder(raw) {
 
     const removed = safeJSON(raw["Removed Fields JSON"], []);
     if (removed.error) warnings.push("Removed Fields JSON could not be read (" + removed.error + ").");
+    
+    const mono = safeJSON(raw["Monogram JSON"], null);
+    if (mono.error) warnings.push("Monogram JSON could not be read (" + mono.error + ").");
 
     return {
         raw,
@@ -171,6 +181,7 @@ function normalizeOrder(raw) {
         fieldStyles: sanitizeFieldStyles(styles.value),
         extraLines: sanitizeExtraLines(extra.value),
         removedFields: sanitizeRemovedFields(removed.value),
+        monogram: parseMonogram(mono.value),
         addOns: Array.isArray(addOns.value) ? addOns.value : []
         
     };
@@ -257,6 +268,18 @@ async function loadOrder(o) {
     activeFieldId = null;
 
     await Promise.all(sources.map(renderSource));
+    
+        monogram = o.monogram ? { ...o.monogram } : null;
+    if (monogram) {
+        try {
+            monogram.src = await loadMonogramSrc(monogram, { scriptUrl: CONFIG.backendUrl, key: getReadKey() });
+        } catch (e) {
+            if (/authoris/i.test(e.message)) { try { localStorage.removeItem("monogramKey"); } catch { /* ignore */ } }
+            o.warnings = [...o.warnings, "Monogram could not be loaded (" + e.message + ")."];
+            monogram = null;
+        }
+    }
+    $("#monogramSection").hidden = !monogram;
 
     $("#orderBody").hidden = false;
     buildSummary();
@@ -852,6 +875,7 @@ function highlightActiveField(root, fieldId) {
 }
 
 function drawPageView() {
+    applyMonogramEverywhere();
     const thumbs = $("#pageThumbs");
     const large = $("#largePreview");
     thumbs.replaceChildren();
@@ -893,6 +917,8 @@ function drawPageView() {
 if (printZoomOverlay && !printZoomOverlay.hidden) {
     renderPrintZoomPage();
 }
+    
+    monogramPanel?.attach();
 }
 
 
@@ -1964,6 +1990,7 @@ function addCopyButton(after, label, getText) {
 }
 
 const copyExtra = addCopyButton($("#copyStyles"), "Copy extra lines", () => JSON.stringify(sources[0].extraLines));
+const copyRemoved = addCopyButton(copyExtra, "Copy removed lines", () => JSON.stringify(sources[0].removedFields));
 addCopyButton(copyExtra, "Copy removed lines", () => JSON.stringify(sources[0].removedFields));
 
 window.addEventListener("resize", debounce(() => {
@@ -1974,6 +2001,21 @@ window.addEventListener("resize", debounce(() => {
 loadSavedSettings();
 $$custom();
 initPrintZoom();
+
+monogramPanel = mountMonogramPanel($("#monogramPanel"), {
+    getSvg: () => $("#largePreview svg"),
+    getMono: () => monogram,
+    setMono: (m) => { monogram = m; },
+    getPage: () => {
+        const p = pieces[activePiece];
+        return p && p.src.type === "invitation" && !p.imported && p.page.type === "svg" ? p.pageIndex : -1;
+    },
+    getPageLabel: (i) => invitation?.pages[i]?.label || `Page ${i + 1}`,
+    redraw: () => refreshPieces(),
+    onChange: () => { applyMonogramEverywhere(); scheduleSheets(); },
+    allowUpload: false
+});
+
 
 try {
     store = await getStoreData();
@@ -1990,4 +2032,16 @@ try {
         : "Ready, but the add-on catalog could not be loaded, so add-on pages won't preview.";
 } catch (e) {
     $("#loadStatus").textContent = "Could not load the catalog: " + e.message;
+}
+
+// Draws the monogram into every invitation page element and thumbnail. Safe to call repeatedly.
+function applyMonogramEverywhere() {
+    const thumbs = document.querySelectorAll("#pageThumbs .thumb-frame");
+    pieces.forEach((p, i) => {
+        if (p.src.type !== "invitation" || p.imported) return;   // add-ons and imported SVGs are left alone
+        const svg = svgOf(p.element);
+        if (svg) renderMonogram(svg, monogram, p.pageIndex);
+        const thumb = svgOf(thumbs[i]);
+        if (thumb) renderMonogram(thumb, monogram, p.pageIndex);
+    });
 }

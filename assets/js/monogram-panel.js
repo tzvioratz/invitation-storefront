@@ -12,7 +12,8 @@
  *   getSvg,         // () => the live (large) preview <svg> right now
  *   getMono,        // () => current mono object or null (host owns the state)
  *   setMono,        // (mono|null) => void
- *   getPage,        // () => index of the page currently shown
+ *   getPage,        // () => index of the page currently shown, or -1 when the current view can't carry
+ *                   //    a monogram (add-on pages, HTML pages): the add/remove button is then hidden
  *   getPageLabel,   // (index) => label for a page, e.g. "Response card"
  *   redraw,         // () => full redraw of the host's preview (must end by calling panel.attach())
  *   onChange,       // optional, light: called while dragging/resizing/fading (e.g. refresh thumbnails)
@@ -78,7 +79,8 @@ export function mountMonogramPanel(container, {
     const m = getMono();
     const svg = getSvg();
     const page = getPage();
-    const here = !!placementOf(m, page);
+    const usable = page >= 0;
+    const here = usable && !!placementOf(m, page);
 
     controls.hidden = !m;
     if (m) {
@@ -87,6 +89,7 @@ export function mountMonogramPanel(container, {
         ? 'Shown on: ' + pages.map(getPageLabel).join(', ') + '.'
         : 'Not shown on any page yet.';
       hereBtn.textContent = here ? 'Remove from this page' : 'Add to this page';
+      hereBtn.hidden = !usable;
       hint.hidden = !here;
       behind.checked = !!m.behind;
       opacity.value = Math.round((m.opacity ?? 1) * 100);
@@ -146,7 +149,7 @@ export function mountMonogramPanel(container, {
     m.opacity = Number(opacity.value) / 100;
     setMono(m);
     const svg = getSvg();
-    if (svg) renderMonogram(svg, m, getPage());
+    if (svg && getPage() >= 0) renderMonogram(svg, m, getPage());
     onChange(m);
   });
 
