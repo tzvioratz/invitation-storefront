@@ -93,7 +93,6 @@ document.head.appendChild(prefetch);
     back.searchParams.set("style", p.get("style"));
   }
 
-  $("#backToCatalog").href = back;
 
 } catch (e) {
   console.error("Invitation detail page error:", e);

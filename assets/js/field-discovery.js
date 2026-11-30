@@ -23,7 +23,7 @@ export function discoverFields(pageElements) {
                 maxLength: Number(node.getAttribute("data-maxlength")) || 500,
                 multiline: node.getAttribute("data-multiline") === "true",
                 advanced: node.getAttribute("data-advanced") !== "false",
-                hiddenFromEditor: node.getAttribute("data-editor-hidden") === "true",
+                hiddenFromEditor: node.getAttribute("data-editor-hidden") === "true" || node.hasAttribute('data-autofill'),
                 styleDefaults: readStyleDefaults(node),
                 pageIndex: index,
                 pageLabel: page.label,

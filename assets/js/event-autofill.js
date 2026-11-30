@@ -1,28 +1,38 @@
 /**
  * event-autofill.js  (shared module)
  *
- * A date picker + two time dropdowns (Kabalas Ponim, Chuppa) that auto-fill
- * every invitation field tagged with `data-autofill` in the SVG templates.
+ * A date picker + three time dropdowns (Kabalas Ponim, Chuppa, Simchas Chosson
+ * V'Kalla) that auto-fill every invitation field tagged with `data-autofill`
+ * in the SVG templates.
  *
  * Nothing template-specific lives here: each template says what a field
  * should contain, e.g.
  *
  *   <text data-field="card2_dateline"
  *         data-autofill="{day-en}, the {date-ordinal-words} of {month-en}">
- *   <text data-field="card2_hebdate"  data-autofill="hdate-he">
+ *   <text data-field="card2_hebdate"  data-autofill="hdate-label-he">
  *   <text data-field="card2_parsha"   data-autofill="parsha-he">
  *   <text data-field="card2_kabalas"  data-autofill="kabalas-en:upper">
+ *   <text data-field="card2_simcha"   data-autofill="simcha-en">
  *
  * Values go through your existing setField(name, value), so they end up in the
  * normal wording state -> order JSON -> print page. No backend/print changes.
+ *
+ * Fields that were auto-filled are hidden in the editor (via setFieldHidden).
  */
 
-export const VERSION = 'styles-v5';
+export const VERSION = 'styles-v6';
 const HEBCAL_URL = 'https://cdn.jsdelivr.net/npm/@hebcal/core@5/+esm'; // pin or vendor if you prefer
 let hebcalPromise = null;
 export function loadHebcal() {
   return (hebcalPromise ??= import(HEBCAL_URL));
 }
+
+/** Where sunset is calculated (decides "אור ל" vs "יום"). Override with the `location` option. */
+export const DEFAULT_LOCATION = { name: 'Baltimore', lat: 39.2904, lon: -76.6122, elevation: 0, tzid: 'America/New_York' };
+
+/** The time dropdowns. Token names are `<key>-en`, `<key>-num`, `<key>-num-ampm`, `<key>-he`. */
+const TIME_KEYS = ['kabalas', 'chuppa', 'simcha'];
 
 /* ───────────── English number words ───────────── */
 
@@ -70,6 +80,13 @@ export function timeWordsHe({ h, m }) {
   if (m <= 30 && HE_MIN[m]) return `${HE_HOURS[h12]} ו${HE_MIN[m]}`;
   if (m > 30 && HE_MIN[60 - m]) return `${HE_HOURS[(h12 % 12) + 1]} פחות ${HE_MIN[60 - m]}`;
   return timeNum({ h, m }); // odd minute value: fall back to digits
+}
+
+/** Minutes since midnight of an instant, as seen in the given IANA time zone. */
+function minutesInTz(dt, tzid) {
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tzid, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(dt);
+  const get = (type) => Number(parts.find((p) => p.type === type).value);
+  return get('hour') * 60 + get('minute');
 }
 
 /* ───────────── Hebrew numerals ───────────── */
@@ -144,10 +161,20 @@ export function renderDateStyle(tpl, tokens, { withDay = true } = {}) {
 }
 
 /**
- * @param {{date: Date, kabalas?: {h,m}|null, chuppa?: {h,m}|null, nightfallHour?: number|null, dateStyleTpl?: string|null}} input
+ * @param {{date: Date, kabalas?: {h,m}|null, chuppa?: {h,m}|null, simcha?: {h,m}|null,
+ *          nightfallHour?: number|null, dateStyleTpl?: string|null, location?: object}} input
+ *
+ * Sunset rule: if the chuppa is at/after sunset (calculated for `location`), the wedding is on the
+ * NEXT Hebrew day, so every h* token uses that day and `hday-label-he` / `hdate-label-he` start with
+ * "אור ל" ("אור ליום רביעי"). Otherwise they start with "יום" (or are "שבת קודש").
+ * `nightfallHour` (24h) is only a fallback if sunset can't be calculated.
+ *
  * @returns {Promise<{tokens: Object<string,string>, hebrewOk: boolean}>}
  */
-export async function computeTokens({ date, kabalas = null, chuppa = null, nightfallHour = null, dateStyleTpl = null }) {
+export async function computeTokens({
+  date, kabalas = null, chuppa = null, simcha = null,
+  nightfallHour = null, dateStyleTpl = null, location = DEFAULT_LOCATION,
+}) {
   const tokens = englishTokens(date);
   const y = date.getFullYear(), mo = date.getMonth(), d = date.getDate();
   const styleTpl = dateStyleTpl || DATE_STYLES[0].tpl;
@@ -155,7 +182,7 @@ export async function computeTokens({ date, kabalas = null, chuppa = null, night
   tokens['date-styled-nodow'] = renderDateStyle(styleTpl, tokens, { withDay: false }) ?? '';
 
   // Times
-  for (const [key, t] of [['kabalas', kabalas], ['chuppa', chuppa]]) {
+  for (const [key, t] of [['kabalas', kabalas], ['chuppa', chuppa], ['simcha', simcha]]) {
     if (!t) continue;
     tokens[`${key}-en`] = timeWordsEn(t);
     tokens[`${key}-num`] = timeNum(t);
@@ -166,9 +193,24 @@ export async function computeTokens({ date, kabalas = null, chuppa = null, night
   // Hebrew calendar + parsha (needs Hebcal; English tokens above still work if it fails)
   let hebrewOk = true;
   try {
-    const { HDate, Sedra, Locale } = await loadHebcal();
-    // Optional: a chuppa at/after `nightfallHour` (24h) is on the NEXT Hebrew day.
-    const roll = nightfallHour != null && chuppa && chuppa.h >= nightfallHour;
+    const { HDate, Sedra, Locale, GeoLocation, Zmanim } = await loadHebcal();
+
+    // Is the chuppa at/after sunset? (null = unknown: no chuppa picked yet)
+    let afterSunset = null;
+    if (chuppa) {
+      try {
+        const gloc = new GeoLocation(location.name ?? null, location.lat, location.lon, location.elevation ?? 0, location.tzid);
+        const sunset = new Zmanim(gloc, new Date(y, mo, d), false).sunset();
+        if (sunset && !Number.isNaN(sunset.getTime())) {
+          afterSunset = chuppa.h * 60 + chuppa.m >= minutesInTz(sunset, location.tzid);
+        }
+      } catch (err) {
+        console.warn('Sunset calculation failed:', err);
+      }
+      if (afterSunset == null && nightfallHour != null) afterSunset = chuppa.h >= nightfallHour;
+    }
+    const roll = afterSunset === true;
+
     const mk = (dt, p) => {
       const h = new HDate(dt);
       const hy = h.getFullYear();
@@ -177,6 +219,7 @@ export async function computeTokens({ date, kabalas = null, chuppa = null, night
       const monthEnH = Locale.gettext(name, 'ashkenazi');
       const ord = ordinalWords(h.getDate());
       const dayHe = gematriya(h.getDate()), yearHe = gematriya(hy % 1000);
+      const dow = dt.getDay();
       return {
         [`${p}day-he`]: dayHe,
         [`${p}month-he`]: monthHe,
@@ -188,11 +231,21 @@ export async function computeTokens({ date, kabalas = null, chuppa = null, night
         [`${p}day-ordinal-words`]: ord,
         [`${p}year-words`]: numberWords(hy),
         [`${p}date-en`]: `the ${ord} of ${monthEnH}, ${numberWords(hy)}`,
+        [`${p}weekday-he`]: dow === 6 ? 'שבת קודש' : 'יום ' + HE_WEEKDAYS[dow],   // weekday of that Hebrew day, with "יום"
+        [`${p}weekdayname-he`]: dow === 6 ? 'שבת קודש' : HE_WEEKDAYS[dow],        // without "יום"
       };
     };
-    // h*  = Hebrew date of the picked day (next day if `roll`)
+    // h*  = Hebrew date of the picked day (next day if the chuppa is after sunset)
     // nh* = "night of" date: the Hebrew day that begins that evening (for "אור ל…" / "evening of …")
     Object.assign(tokens, mk(new Date(y, mo, d + (roll ? 1 : 0)), 'h'), mk(new Date(y, mo, d + 1), 'nh'));
+
+    // "אור ל" + weekday when the chuppa is after sunset, otherwise just the weekday ("יום שלישי" / "שבת קודש").
+    // Only set once a chuppa time is picked, so these fields wait for it.
+    if (afterSunset != null) {
+      tokens['hday-label-he'] = (roll ? 'אור ל' : '') + tokens['hweekday-he'];           // אור ליום רביעי | יום שלישי
+      tokens['hdate-label-he'] = `${tokens['hday-label-he']} ${tokens['hdate-he']}`;    // אור ליום רביעי כ״ח סיון תשפ״ו
+    }
+
     const hdDay = new HDate(new Date(y, mo, d)); // parsha = the Shabbos on/after the picked day itself
 
     try {
@@ -246,13 +299,18 @@ const KNOWN_TOKENS = new Set([
   'day-en', 'month-en', 'day-num', 'day-ordinal', 'month-num', 'year', 'year-short', 'date-ordinal-words',
   'year-words', 'date-short', 'date-en-full', 'day-he', 'dayname-he', 'date-styled', 'date-styled-nodow',
   ...['h', 'nh'].flatMap((p) =>
-    ['day-he', 'month-he', 'year-he', 'date-he', 'day-num', 'month-en', 'year-num', 'day-ordinal-words', 'year-words', 'date-en']
+    ['day-he', 'month-he', 'year-he', 'date-he', 'day-num', 'month-en', 'year-num', 'day-ordinal-words', 'year-words', 'date-en',
+      'weekday-he', 'weekdayname-he']
       .map((x) => p + x)),
+  'hday-label-he', 'hdate-label-he',
   'parsha-en', 'parsha-name-en', 'parsha-he', 'parsha-name-he',
-  ...['kabalas', 'chuppa'].flatMap((k) => ['en', 'num', 'num-ampm', 'he'].map((x) => `${k}-${x}`)),
+  ...TIME_KEYS.flatMap((k) => ['en', 'num', 'num-ampm', 'he'].map((x) => `${k}-${x}`)),
 ]);
 const waitingFor = (name) =>
-  name.startsWith('kabalas-') ? 'a Kabalas Ponim time' : name.startsWith('chuppa-') ? 'a Chuppa time' : null;
+  name.startsWith('kabalas-') ? 'a Kabalas Ponim time'
+    : name.startsWith('chuppa-') || name === 'hday-label-he' || name === 'hdate-label-he' ? 'a Chuppa time'
+      : name.startsWith('simcha-') ? 'a Simchas Chosson V’Kalla time'
+        : null;
 
 /* ───────────── Splitting a long line ───────────── */
 
@@ -295,14 +353,14 @@ function injectStyles() {
     .event-picker .ep-hint,.event-picker .ep-status{margin:0;font-size:.85rem;opacity:.75}
     .event-picker label{display:grid;gap:.25rem;font-size:.9rem}
     .event-picker input,.event-picker select{font:inherit;padding:.5rem;border:1px solid var(--border,#ccc);border-radius:6px;background:#fff}
-    .event-picker .ep-row{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+    .event-picker .ep-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
     .event-picker .ep-overflow{display:grid;gap:.5rem}
     .event-picker .ep-overflow-row{display:grid;gap:.4rem;padding:.6rem;border:1px solid #e0b25a;background:#fff8e8;border-radius:8px}
     .event-picker .ep-overflow-row p{margin:0;font-size:.85rem}
     .event-picker .ep-overflow-actions{display:flex;flex-wrap:wrap;gap:.4rem}
     .event-picker .ep-overflow-actions button{font:inherit;font-size:.85rem;padding:.35rem .7rem;border:1px solid var(--border,#bbb);border-radius:6px;background:#fff;cursor:pointer}
     .event-picker[hidden],.event-picker [hidden]{display:none!important}
-    @media(max-width:480px){.event-picker .ep-row{grid-template-columns:1fr}}`;
+    @media(max-width:560px){.event-picker .ep-row{grid-template-columns:1fr}}`;
   document.head.append(s);
 }
 
@@ -314,6 +372,9 @@ function injectStyles() {
  *        [[id, template], ...] tuples are accepted too.
  * @param {HTMLElement} [opts.previewRoot] fallback if no getTargets: scans it for [data-field][data-autofill]
  * @param {(name:string, value:string)=>void} opts.setField  store ONE value (wording + its input box)
+ * @param {(name:string, hidden:boolean)=>void} [opts.setFieldHidden] hide/show a field's input in the editor.
+ *        Called with true for every line the autofill filled, false for lines it left alone (or after the
+ *        date is cleared / the picker is destroyed). Implement it once in field-panel.js.
  * @param {() => void} [opts.onApplied] called once after a batch of setField calls (redraw here)
  * @param {object} [opts.actions] optional editor hooks for lines that exceed maxLength:
  *   canSplit(id)->bool, split(id, first, second)->Promise<extraLineId>, unsplit(id, extraLineId)->Promise,
@@ -322,11 +383,13 @@ function injectStyles() {
  * @param {Array} [opts.dateStyles]  defaults to DATE_STYLES
  * @param {object} [opts.kabalasRange] {start:'12:00', end:'23:45', step:15} (step: multiples of 5)
  * @param {object} [opts.chuppaRange]
- * @param {number|null} [opts.nightfallHour] e.g. 20: a chuppa at/after 20:00 uses the next Hebrew date. Default off.
+ * @param {object} [opts.simchaRange]  Simchas Chosson V'Kalla
+ * @param {object} [opts.location]  {name, lat, lon, elevation?, tzid} used for sunset; defaults to DEFAULT_LOCATION
+ * @param {number|null} [opts.nightfallHour] fallback only, used if sunset can't be calculated (e.g. 20)
  */
 export function mountEventPicker({
-  container, getTargets, previewRoot, setField, onApplied, actions = {},
-  dateStyles = DATE_STYLES, kabalasRange, chuppaRange, nightfallHour = null,
+  container, getTargets, previewRoot, setField, setFieldHidden, onApplied, actions = {},
+  dateStyles = DATE_STYLES, kabalasRange, chuppaRange, simchaRange, location = DEFAULT_LOCATION, nightfallHour = null,
 }) {
   injectStyles();
   console.info(`event-autofill ${VERSION} loaded`);
@@ -340,19 +403,20 @@ export function mountEventPicker({
 
   el.innerHTML = `
     <h3>Date &amp; times</h3>
-    <p class="ep-hint">Pick your date and times and we’ll fill in the matching lines for you. You can still edit any line afterwards.</p>
+    <p class="ep-hint">Pick your date and times and we’ll fill in the matching lines for you.</p>
     <label>Date <input type="date" class="ep-date"></label>
     <label class="ep-style-wrap" hidden>Date style <select class="ep-style"></select></label>
     <div class="ep-row">
       <label>Kabalas Ponim <select class="ep-kabalas">${timeOpts(kabalasRange)}</select></label>
       <label>Chuppa <select class="ep-chuppa">${timeOpts(chuppaRange)}</select></label>
+      <label>Simchas Chosson V’Kalla <select class="ep-simcha">${timeOpts(simchaRange)}</select></label>
     </div>
     <p class="ep-status" aria-live="polite"></p>
     <div class="ep-overflow"></div>`;
   container.append(el);
 
   const $ = (sel) => el.querySelector(sel);
-  const dateIn = $('.ep-date'), kSel = $('.ep-kabalas'), cSel = $('.ep-chuppa');
+  const dateIn = $('.ep-date'), kSel = $('.ep-kabalas'), cSel = $('.ep-chuppa'), sSel = $('.ep-simcha');
   const styleSel = $('.ep-style'), styleWrap = $('.ep-style-wrap');
   const status = $('.ep-status'), overflowBox = $('.ep-overflow');
   const now = new Date();
@@ -394,6 +458,14 @@ export function mountEventPicker({
     styleWrap.hidden = !targets.some((t) => /date-styled/.test(t.template)); // only if a field uses it
   }
 
+  // Which fields we've hidden, so we can show them again when the date is cleared.
+  const hiddenIds = new Set();
+  function hideField(id, on) {
+    if (!setFieldHidden) return;
+    setFieldHidden(id, on); // always call: the editor may have re-rendered its panel since last time
+    if (on) hiddenIds.add(id); else hiddenIds.delete(id);
+  }
+
   const splits = new Map(); // fieldId -> { extraId, original }
   const shrunk = new Set(); // fieldIds whose font we shrank
 
@@ -418,12 +490,14 @@ export function mountEventPicker({
         const [first, second] = splitText(value, max);
         const extraId = await actions.split(t.id, first, second);
         splits.set(t.id, { extraId, original: value });
+        hideField(extraId, true); // the second half is autofilled too
         const still = Math.max(first.length, second.length) > max;
         msg.textContent = 'Split onto two lines.' + (still ? ' One line is still long; try shrinking it or a shorter date style.' : '');
         btns.replaceChildren();
         mk('Undo', async () => {
           await actions.unsplit(t.id, extraId);
           splits.delete(t.id);
+          hideField(extraId, false);
           setField(t.id, value);
           onApplied?.();
           row.remove();
@@ -452,14 +526,21 @@ export function mountEventPicker({
     const mine = ++run;
     refresh(); // pick up added/removed lines since the last change
     updateStyleLabels();
-    if (!dateIn.value) { status.textContent = ''; return; }
+    if (!dateIn.value) {
+      status.textContent = '';
+      overflowBox.replaceChildren();
+      [...hiddenIds].forEach((id) => hideField(id, false)); // nothing is autofilled any more
+      return;
+    }
     const style = dateStyles.find((st) => st.id === styleSel.value) || dateStyles[0];
     const { tokens, hebrewOk } = await computeTokens({
       date: pickedDate(),
       kabalas: parseTime(kSel.value),
       chuppa: parseTime(cSel.value),
+      simcha: parseTime(sSel.value),
       nightfallHour,
       dateStyleTpl: style.tpl,
+      location,
     });
     if (mine !== run) return; // a newer change superseded this one
 
@@ -469,22 +550,29 @@ export function mountEventPicker({
     let filled = 0;
     for (const t of targets) {
       const { value, missing } = renderTemplateDetailed(t.template, tokens);
-      if (value == null) { skipped.push({ t, missing }); continue; }
+      if (value == null) { // not filled (yet): keep it editable
+        skipped.push({ t, missing });
+        hideField(t.id, false);
+        continue;
+      }
       if (shrunk.has(t.id)) { // a previous shrink no longer applies to the new text
         actions.unshrink?.(t.id);
         shrunk.delete(t.id);
       }
       if (splits.has(t.id)) { // a previous split is now obsolete
-        await actions.unsplit?.(t.id, splits.get(t.id).extraId);
+        const { extraId } = splits.get(t.id);
+        await actions.unsplit?.(t.id, extraId);
         splits.delete(t.id);
+        hiddenIds.delete(extraId);
         if (mine !== run) return;
       }
       setField(t.id, value);
+      hideField(t.id, true);
       filled++;
       const max = Number(t.maxLength);
       if (Number.isFinite(max) && max > 0 && value.length > max) overflows.push({ t, value, max });
     }
-    if (filled) onApplied?.();
+    if (filled || skipped.length) onApplied?.();
 
     // Why were some lines skipped? Usually: a time hasn't been picked yet.
     const waits = new Set();
@@ -510,9 +598,15 @@ export function mountEventPicker({
     overflows.forEach(showOverflow);
   }
 
-  [dateIn, styleSel, kSel, cSel].forEach((n) => n.addEventListener('change', apply));
+  [dateIn, styleSel, kSel, cSel, sSel].forEach((n) => n.addEventListener('change', apply));
   loadHebcal().catch(() => {}); // warm up
   refresh();
 
-  return { refresh, destroy: () => el.remove() };
+  return {
+    refresh,
+    destroy: () => {
+      [...hiddenIds].forEach((id) => hideField(id, false));
+      el.remove();
+    },
+  };
 }
