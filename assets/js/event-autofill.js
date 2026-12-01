@@ -186,9 +186,10 @@ export function renderDateStyle(tpl, tokens, { withDay = true } = {}) {
  * @param {{date: Date, kabalas?: {h,m}|null, chuppa?: {h,m}|null, simcha?: {h,m}|null,
  *          nightfallHour?: number|null, dateStyleTpl?: string|null, location?: object}} input
  *
- * Sunset rule: if the chuppa is at/after sunset (calculated for `location`), the wedding is on the
- * NEXT Hebrew day, so every h* token uses that day and `hday-label-he` / `hdate-label-he` start with
- * "אור ל" ("אור ליום רביעי"). Otherwise they start with "יום" (or are "שבת קודש").
+ * Sunset rule: if the chuppa is at/after sunset (calculated for `location`), the Hebrew day of month
+ * (every h* token) moves to the NEXT Hebrew day, and `hdate-label-he` puts "אור ל" in front of it
+ * ("יום שלישי אור לכ״ח סיון תשפ״ו"). The weekday itself always stays the picked day, except
+ * Saturday after sunset, which reads "מוצאי שבת קודש כ״ח סיון תשפ״ו".
  * `nightfallHour` (24h) is only a fallback if sunset can't be calculated.
  *
  * @returns {Promise<{tokens: Object<string,string>, hebrewOk: boolean}>}
@@ -241,7 +242,6 @@ export async function computeTokens({
       const monthEnH = Locale.gettext(name, 'ashkenazi');
       const ord = ordinalWords(h.getDate());
       const dayHe = gematriya(h.getDate()), yearHe = gematriya(hy % 1000);
-      const dow = dt.getDay();
       return {
         [`${p}day-he`]: dayHe,
         [`${p}month-he`]: monthHe,
@@ -253,19 +253,23 @@ export async function computeTokens({
         [`${p}day-ordinal-words`]: ord,
         [`${p}year-words`]: numberWords(hy),
         [`${p}date-en`]: `the ${ord} of ${monthEnH}, ${numberWords(hy)}`,
-        [`${p}weekday-he`]: dow === 6 ? 'שבת קודש' : 'יום ' + HE_WEEKDAYS[dow],   // weekday of that Hebrew day, with "יום"
-        [`${p}weekdayname-he`]: dow === 6 ? 'שבת קודש' : HE_WEEKDAYS[dow],        // without "יום"
       };
     };
     // h*  = Hebrew date of the picked day (next day if the chuppa is after sunset)
     // nh* = "night of" date: the Hebrew day that begins that evening (for "אור ל…" / "evening of …")
     Object.assign(tokens, mk(new Date(y, mo, d + (roll ? 1 : 0)), 'h'), mk(new Date(y, mo, d + 1), 'nh'));
 
-    // "אור ל" + weekday when the chuppa is after sunset, otherwise just the weekday ("יום שלישי" / "שבת קודש").
-    // Only set once a chuppa time is picked, so these fields wait for it.
+    // The weekday never moves: "יום שלישי" / "שבת קודש". Only the Hebrew day of month rolls after sunset,
+    // and then "אור ל" is attached to it:
+    //   before sunset: יום שלישי כ״ז סיון תשפ״ו      after sunset: יום שלישי אור לכ״ח סיון תשפ״ו
+    // Saturday after sunset is Motzei Shabbos instead:  מוצאי שבת קודש כ״ח סיון תשפ״ו
+    // hdate-label-he waits for a chuppa time, since it depends on sunset.
+    const motzei = roll && date.getDay() === 6;
+    tokens['hday-label-he'] = motzei ? 'מוצאי שבת קודש' : tokens['day-he'];
     if (afterSunset != null) {
-      tokens['hday-label-he'] = (roll ? 'אור ל' : '') + tokens['hweekday-he'];           // אור ליום רביעי | יום שלישי
-      tokens['hdate-label-he'] = `${tokens['hday-label-he']} ${tokens['hdate-he']}`;    // אור ליום רביעי כ״ח סיון תשפ״ו
+      tokens['hdate-label-he'] = motzei
+        ? `מוצאי שבת קודש ${tokens['hdate-he']}`
+        : `${tokens['day-he']} ${roll ? 'אור ל' : ''}${tokens['hdate-he']}`;
     }
 
     const hdDay = new HDate(new Date(y, mo, d)); // parsha = the Shabbos on/after the picked day itself
@@ -321,8 +325,7 @@ const KNOWN_TOKENS = new Set([
   'day-en', 'month-en', 'day-num', 'day-ordinal', 'month-num', 'year', 'year-short', 'date-ordinal-words',
   'year-words', 'date-short', 'date-en-full', 'day-he', 'dayname-he', 'date-styled', 'date-styled-nodow',
   ...['h', 'nh'].flatMap((p) =>
-    ['day-he', 'month-he', 'year-he', 'date-he', 'day-num', 'month-en', 'year-num', 'day-ordinal-words', 'year-words', 'date-en',
-      'weekday-he', 'weekdayname-he']
+    ['day-he', 'month-he', 'year-he', 'date-he', 'day-num', 'month-en', 'year-num', 'day-ordinal-words', 'year-words', 'date-en']
       .map((x) => p + x)),
   'hday-label-he', 'hdate-label-he',
   'parsha-en', 'parsha-name-en', 'parsha-he', 'parsha-name-he',
@@ -330,7 +333,7 @@ const KNOWN_TOKENS = new Set([
 ]);
 const waitingFor = (name) =>
   name.startsWith('kabalas-') ? 'a Kabalas Ponim time'
-    : name.startsWith('chuppa-') || name === 'hday-label-he' || name === 'hdate-label-he' ? 'a Chuppa time'
+    : name.startsWith('chuppa-') || name === 'hdate-label-he' ? 'a Chuppa time'
       : name.startsWith('simcha-') ? 'a Simchas Chosson V’Kalla time'
         : null;
 
