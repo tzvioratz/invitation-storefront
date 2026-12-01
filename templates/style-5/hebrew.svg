@@ -1,103 +1,72 @@
-
-<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
-  
-    
-    
-    
-    
-    <metadata>
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="5.5in"
+     height="8.5in"
+     viewBox="0 0 396 612">
+  <metadata>
     <font-declaration
-        data-font-family="Frank Ruhl Libre"
-        data-font-provider="google"
-        data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&amp;display=swap"
-        data-font-weight="500"
-        data-font-style="normal" />
+      data-font-family="Heebo"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500&amp;display=swap"
+      data-font-weight="400"
+      data-font-style="normal" />
     <font-declaration
-        data-font-family="Frank Ruhl Libre"
-        data-font-provider="google"
-        data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&amp;display=swap"
-        data-font-weight="700"
-        data-font-style="normal" />
+      data-font-family="Heebo"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500&amp;display=swap"
+      data-font-weight="500"
+      data-font-style="normal" />
     <font-declaration
-        data-font-family="Noto Serif Hebrew"
-        data-font-provider="google"
-        data-font-source="https://fonts.googleapis.com/css2?family=Noto+Serif+Hebrew:wght@400;500;600&amp;display=swap"
-        data-font-weight="400"
-        data-font-style="normal" />
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&amp;display=swap"
+      data-font-weight="700"
+      data-font-style="normal" />
     <font-declaration
-        data-font-family="Noto Serif Hebrew"
-        data-font-provider="google"
-        data-font-source="https://fonts.googleapis.com/css2?family=Noto+Serif+Hebrew:wght@400;500;600&amp;display=swap"
-        data-font-weight="500"
-        data-font-style="normal" />
-    <font-declaration
-        data-font-family="Noto Serif Hebrew"
-        data-font-provider="google"
-        data-font-source="https://fonts.googleapis.com/css2?family=Noto+Serif+Hebrew:wght@400;500;600&amp;display=swap"
-        data-font-weight="600"
-        data-font-style="normal" />
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&amp;display=swap"
+      data-font-weight="900"
+      data-font-style="normal" />
   </metadata>
-  
   <defs>
     <style type="text/css"><![CDATA[
-      @import url("https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@500;700&display=swap");
-      @import url("https://fonts.googleapis.com/css2?family=Noto+Serif+Hebrew:wght@400;500;600&display=swap");
-    ]]></style>
-    <path id="arch-verse-path" d="M 114,124 A 118,86 0 0,1 282,124" fill="none" />
+@import url("https://fonts.googleapis.com/css2?family=Heebo:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@700;900&display=swap");
+]]></style>
+    <path id="arc-top" d="M 118 124 Q 198 94 278 124" fill="none"/>
   </defs>
 
-  
-  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
+  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF"/>
 
-  
-  <text x="198" y="82" data-field="card2_openingAbbreviation" data-label="Opening Abbreviation" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="8.5" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">בעזהשי"ת</text>
+  <text x="198" y="78" font-family="'Heebo', sans-serif" font-size="8" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_besiyata_dishmaya" data-field="heb_besiyata_dishmaya" data-label="Opening Hebrew Inscription" data-editor-hidden="true">בעזהשי״ת</tspan></text>
 
-  
-  <text font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="8.5" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">
-    <textPath href="#arch-verse-path" startOffset="50%" data-field="card2_archVerse" data-label="Hebrew Verse" data-editor-hidden="true">נעלה את ירושלים על ראש שמחתנו</textPath>
-  </text>
+  <text font-family="'Heebo', sans-serif" font-size="8.5" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl"><textPath href="#arc-top" startOffset="50%"><tspan id="heb_jerusalem_verse" data-field="heb_jerusalem_verse" data-label="Jerusalem Verse" data-editor-hidden="true">נעלה את ירושלים על ראש שמחתנו</tspan></textPath></text>
 
-  
-  <text x="198" y="150" data-field="card2_hebrewMonogram" data-label="Hebrew Monogram" data-editor-hidden="true" font-family="&#39;Frank Ruhl Libre&#39;, serif" font-size="38" font-weight="700" font-style="normal" fill="#1E1E1E" text-anchor="middle">פ</text>
+  <text x="198" y="163" font-family="'Frank Ruhl Libre', serif" font-size="54" font-weight="900" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_monogram" data-field="heb_monogram" data-label="Hebrew Monogram" data-editor-hidden="true">פ</tspan></text>
 
-  
-  <text x="198" y="179" data-field="card2_openingGratitude" data-label="Opening Gratitude Wording" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.2" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">ברוב שבח והודאה להשי"ת</text>
-  <text x="198" y="196" data-field="card2_invitationIntroduction" data-label="Invitation Introduction" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.2" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">מתכבדים אנו להזמין את קרובינו וידידינו</text>
-  <text x="198" y="213" data-field="card2_marriageIntroduction" data-label="Marriage Introduction" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.2" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">להשתתף בשמחת כלולת בנינו היקרים</text>
+  <text x="198" y="178" font-family="'Heebo', sans-serif" font-size="9.5" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_gratitude_wording" data-field="heb_gratitude_wording" data-label="Gratitude Wording" data-editor-hidden="true">ברוב שבח והודאה להשי״ת</tspan></text>
+  <text x="198" y="199" font-family="'Heebo', sans-serif" font-size="9.5" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_invitation_wording" data-field="heb_invitation_wording" data-label="Invitation Wording" data-editor-hidden="true">מתכבדים אנו להזמין את קרובינו וידידינו</tspan></text>
+  <text x="198" y="217" font-family="'Heebo', sans-serif" font-size="9.5" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_children_wording" data-field="heb_children_wording" data-label="Children Wording" data-editor-hidden="true">להשתתף בשמחת כלולת בנינו היקרים</tspan></text>
 
-  
-  <text x="198" y="258" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="8.5" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="middle" xml:space="preserve">
-    <tspan font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="8.5" font-weight="500" font-style="normal" fill="#222222" data-field="card2_groomTitle" data-label="Groom Title" data-editor-hidden="true">החתן </tspan>
-    <tspan font-family="&#39;Frank Ruhl Libre&#39;, serif" font-size="21" font-weight="700" font-style="normal" fill="#1E1E1E" data-field="card2_chosson" data-label="Groom's Name">מנחם דוד</tspan>
-    <tspan font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="7.5" font-weight="500" font-style="normal" fill="#222222" data-field="card2_groomSuffix" data-label="Groom Name Suffix" data-editor-hidden="true"> נ"י</tspan>
-  </text>
+  <text x="198" y="261" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_chosson_honorific_prefix" data-field="heb_chosson_honorific_prefix" data-label="Chosson Title" data-editor-hidden="true" font-family="'Heebo', sans-serif" font-size="6.5" font-weight="400" font-style="normal">החתן </tspan><tspan id="heb_chosson" data-field="heb_chosson" data-label="Chosson's Name" data-center="true" font-family="'Frank Ruhl Libre', serif" font-size="21" font-weight="700" font-style="normal">מנחם דוד</tspan><tspan id="heb_chosson_honorific" data-field="heb_chosson_honorific" data-label="Chosson's Honorific" data-editor-hidden="true" font-family="'Heebo', sans-serif" font-size="6.5" font-weight="400" font-style="normal"> נ״י</tspan></text>
 
-  <text x="198" y="278" data-field="card2_nameConnector" data-label="Hebrew Name Connector" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="7.5" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">עב"ג</text>
+  <text x="198" y="282" font-family="'Heebo', sans-serif" font-size="7" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_matchmaking_connector" data-field="heb_matchmaking_connector" data-label="Marriage Connector" data-editor-hidden="true">עב״ג</tspan></text>
 
-  <text x="198" y="305" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="8.5" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="middle" xml:space="preserve">
-    <tspan font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="8.5" font-weight="500" font-style="normal" fill="#222222" data-field="card2_brideTitle" data-label="Bride Title" data-editor-hidden="true">הכלה </tspan>
-    <tspan font-family="&#39;Frank Ruhl Libre&#39;, serif" font-size="21" font-weight="700" font-style="normal" fill="#1E1E1E" data-field="card2_kallah" data-label="Bride's Name">דינה</tspan>
-    <tspan font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="7.5" font-weight="500" font-style="normal" fill="#222222" data-field="card2_brideSuffix" data-label="Bride Name Suffix" data-editor-hidden="true"> תחי'</tspan>
-  </text>
+  <text x="198" y="305" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_kallah_honorific_prefix" data-field="heb_kallah_honorific_prefix" data-label="Kallah Title" data-editor-hidden="true" font-family="'Heebo', sans-serif" font-size="6.5" font-weight="400" font-style="normal">הכלה </tspan><tspan id="heb_kallah" data-field="heb_kallah" data-label="Kallah's Name" data-center="true" font-family="'Frank Ruhl Libre', serif" font-size="21" font-weight="700" font-style="normal">דינה</tspan><tspan id="heb_kallah_honorific" data-field="heb_kallah_honorific" data-label="Kallah's Honorific" data-editor-hidden="true" font-family="'Heebo', sans-serif" font-size="6.5" font-weight="400" font-style="normal"> תחי׳</tspan></text>
 
-  
-  <text x="198" y="346" data-field="card2_eventIntroduction" data-label="Event Introduction" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.0" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">שתתקיים אי"ה בשעה טובה ומוצלחת</text>
-  <text x="198" y="363" data-field="card2_date" data-label="Hebrew Wedding Date" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.0" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">ביום שני לפרשת נצבים-וילך, י"ח אלול תשפ"ד</text>
-  <text x="198" y="380" data-field="card2_kabolasPanimAndChupah" data-label="Kabolas Ponim and Chupah Times" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.0" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">קבלת פנים בשעה שש בערב  החופה בשעה שבע</text>
-  <text x="198" y="397" data-field="card2_simchaTime" data-label="Simchas Chosson V'Kallah Time" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.0" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">שמחת חתן וכלה בשעה תשע וחצי</text>
+  <text x="198" y="341" font-family="'Heebo', sans-serif" font-size="9" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_blessing_wording" data-field="heb_blessing_wording" data-label="Blessing Wording" data-editor-hidden="true">שתתקיים אי״ה בשעה טובה ומוצלחת</tspan></text>
+  <text x="198" y="360" font-family="'Heebo', sans-serif" font-size="9" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_date_prefix" data-field="heb_date_prefix" data-label="Date Prefix" data-editor-hidden="true">ביום </tspan><tspan id="heb_weekday" data-field="heb_weekday" data-label="Hebrew Weekday" data-autofill="dayname-he">שני</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> לפרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">נצבים-וילך</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_hebrew_date" data-field="heb_hebrew_date" data-label="Hebrew Date" data-autofill="hdate-he">י״ח אלול תשפ״ד</tspan></text>
+  <text x="198" y="380" xml:space="preserve" font-family="'Heebo', sans-serif" font-size="9" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_kabulas_punim_prefix" data-field="heb_kabulas_punim_prefix" data-label="Kabulas Punim Wording" data-editor-hidden="true">קבלת פנים </tspan><tspan id="heb_kabulas_punim" data-field="heb_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-he">שש</tspan><tspan id="heb_kabulas_punim_suffix" data-field="heb_kabulas_punim_suffix" data-label="Kabulas Punim Time Suffix" data-editor-hidden="true"> בערב  </tspan><tspan id="heb_chuppah_prefix" data-field="heb_chuppah_prefix" data-label="Chuppah Wording" data-editor-hidden="true">החופה בשעה </tspan><tspan id="heb_chuppah" data-field="heb_chuppah" data-label="Chuppah Time" data-autofill="chuppa-he">שבע</tspan></text>
+  <text x="198" y="399" font-family="'Heebo', sans-serif" font-size="9" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_simchas_chosson_vikallah_prefix" data-field="heb_simchas_chosson_vikallah_prefix" data-label="Simchas Chosson V'Kallah Wording" data-editor-hidden="true">שמחת חתן וכלה בשעה </tspan><tspan id="heb_simchas_chosson_vikallah" data-field="heb_simchas_chosson_vikallah" data-label="Simchas Chosson V'Kallah Time" data-autofill="simcha-he">תשע וחצי</tspan></text>
 
-  
-  <text x="198" y="430" data-field="card2_venue" data-label="Hebrew Venue Name" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.2" font-weight="600" font-style="normal" fill="#222222" text-anchor="middle">עטרת עלקא</text>
-  <text x="198" y="447" data-field="card2_cityState" data-label="Hebrew City and State" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.2" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">אוויגס מילז, מרילנד</text>
+  <text x="198" y="425" font-family="'Heebo', sans-serif" font-size="9.5" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_venue" data-field="heb_venue" data-label="Venue">עטרת עלקא</tspan></text>
+  <text x="198" y="445" font-family="'Heebo', sans-serif" font-size="9.5" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_city_state" data-field="heb_city_state" data-label="City, State">אוויגס מילז, מרילנד</tspan></text>
 
-  
-  <text x="274" y="484" data-field="card2_groomParentsTitle" data-label="Groom's Parents Title" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="8.0" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">הורי החתן</text>
-  <text x="274" y="500" data-field="card2_groomParents" data-label="Groom's Parents" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.0" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">פנחס ופייגא פרידמאן</text>
+  <text x="118" y="477" font-family="'Heebo', sans-serif" font-size="6.5" font-weight="400" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_kallah_parents_label" data-field="heb_kallah_parents_label" data-label="Kallah's Parents Caption" data-editor-hidden="true">הורי הכלה</tspan></text>
+  <text x="285" y="477" font-family="'Heebo', sans-serif" font-size="6.5" font-weight="400" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_chosson_parents_label" data-field="heb_chosson_parents_label" data-label="Chosson's Parents Caption" data-editor-hidden="true">הורי החתן</tspan></text>
+  <text x="118" y="495" font-family="'Heebo', sans-serif" font-size="8.5" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_kallah_parents" data-field="heb_kallah_parents" data-label="Kallah's Parents">חיים והדסה פרלשטיין</tspan></text>
+  <text x="285" y="495" font-family="'Heebo', sans-serif" font-size="8.5" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_chosson_parents" data-field="heb_chosson_parents" data-label="Chosson's Parents">פנחס ופייגא פרידמאן</tspan></text>
 
-  <text x="122" y="484" data-field="card2_brideParentsTitle" data-label="Bride's Parents Title" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="8.0" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">הורי הכלה</text>
-  <text x="122" y="500" data-field="card2_brideParents" data-label="Bride's Parents" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="9.0" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">חיים והדסה פערלשטיין</text>
-
-  
-  <text x="198" y="534" data-field="card2_closingPhrase" data-label="Closing Phrase" data-editor-hidden="true" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="7.5" font-weight="500" font-style="normal" fill="#222222" text-anchor="middle">תפארת בנים אבותם</text>
-  <text x="198" y="548" data-field="card2_grandparents" data-label="Grandparents' Names" font-family="&#39;Noto Serif Hebrew&#39;, serif" font-size="7.8" font-weight="400" font-style="normal" fill="#222222" text-anchor="middle">אהרן וליבא רובין • דוד ורחל פערלשטיין</text>
+  <text x="198" y="522" font-family="'Heebo', sans-serif" font-size="7" font-weight="400" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_family_motto" data-field="heb_family_motto" data-label="Family Motto" data-editor-hidden="true">תפארת בנים אבותם</tspan></text>
+  <text x="198" y="536" font-family="'Heebo', sans-serif" font-size="7" font-weight="500" font-style="normal" fill="#1A1A1A" text-anchor="middle" direction="rtl" unicode-bidi="plaintext"><tspan id="heb_family_names" data-field="heb_family_names" data-label="Family Names">אהרן וליבא רובין • דוד ורחל פרלשטיין</tspan></text>
 </svg>
