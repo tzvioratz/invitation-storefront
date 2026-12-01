@@ -1,61 +1,38 @@
-
 <svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
-
 <metadata>
   <font-declaration
-      data-font-family="Alex Brush"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Alex+Brush&amp;display=swap"
-      data-font-weight="400"
-      data-font-style="normal" />
-  <font-declaration
-      data-font-family="Frank Ruhl Libre"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700&amp;display=swap"
-      data-font-weight="400"
-      data-font-style="normal" />
-  <font-declaration
-      data-font-family="Frank Ruhl Libre"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700&amp;display=swap"
-      data-font-weight="500"
-      data-font-style="normal" />
+    data-font-family="Playfair Display SC"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Playfair+Display+SC:wght@400&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
 </metadata>
 <defs>
   <style type="text/css"><![CDATA[
-    @import url("https://fonts.googleapis.com/css2?family=Alex+Brush&display=swap");
-    @import url("https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display+SC:wght@400&display=swap");
   ]]></style>
 </defs>
+<rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
 
-  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
+<text id="eng_opening_gratitude" data-field="eng_opening_gratitude" data-label="Opening Line (Gratitude)" data-editor-hidden="true" x="198" y="82" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">WITH GRATITUDE TO HASHEM YISBORACH</text>
+<text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="104" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">MR. AND MRS. ELI SCHWARTZ</text>
+<text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="127" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">RABBI AND MRS. AVROHOM FRIEDMAN</text>
+<text id="eng_request_presence" data-field="eng_request_presence" data-label="Request Line" data-editor-hidden="true" x="198" y="149" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">REQUEST THE HONOUR OF YOUR PRESENCE</text>
+<text id="eng_marriage_of_children" data-field="eng_marriage_of_children" data-label="Marriage Line" data-editor-hidden="true" x="198" y="171" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
 
-  <text x="198" y="64" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_groomParents" data-label="Groom's Parents">Rabbi and Mrs. Raphael Gold</text>
+<line x1="127" y1="221" x2="269" y2="221" stroke="#333333" stroke-width="0.6"/>
 
-  <text x="198" y="92" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_brideParents" data-label="Bride's Parents">Rabbi and Mrs. Avi Fried</text>
+<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="272" font-family="'Playfair Display SC', serif" font-size="32" font-weight="400" font-style="normal" fill="#222222" text-anchor="middle"><tspan font-size="38">M</tspan><tspan font-size="32">oshe </tspan><tspan font-size="38">D</tspan><tspan font-size="32">ovid</tspan></text>
+<text xml:space="preserve" x="198" y="304" font-family="'Playfair Display SC', serif" font-size="32" font-weight="400" font-style="normal" fill="#222222" text-anchor="middle"><tspan id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" font-size="19">and </tspan><tspan id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" data-center="true"><tspan font-size="38">S</tspan><tspan font-size="32">hira</tspan></tspan></text>
 
-  <text x="198" y="120" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_requestWording" data-label="Invitation Wording" data-editor-hidden="true">request the honor of your presence</text>
+<line x1="127" y1="336" x2="269" y2="336" stroke="#333333" stroke-width="0.6"/>
 
-  <text x="198" y="148" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_marriageWording" data-label="Marriage Introduction" data-editor-hidden="true">at the marriage of their children</text>
+<text id="eng_date" data-field="eng_date" data-label="Wedding Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="383" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">MONDAY, THE TWENTIETH OF MARCH</text>
+<text id="eng_year" data-field="eng_year" data-label="Wedding Year" data-autofill="year-words:upper" x="198" y="406" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">TWO THOUSAND TWENTY-FOUR</text>
+<text xml:space="preserve" x="198" y="428" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-en:upper">SIX-THIRTY</tspan><tspan id="eng_kabulas_punim_suffix" data-field="eng_kabulas_punim_suffix" data-label="Kabulas Punim Suffix" data-editor-hidden="true"> IN THE EVENING</tspan></text>
+<text xml:space="preserve" x="198" y="451" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN-THIRTY</tspan></text>
 
-  <text x="198" y="232" font-family="Alex Brush" font-size="56" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_kallah" data-label="Bride's Name">Leah</text>
-
-  <text x="198" y="263" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_connector" data-label="Name Connector" data-editor-hidden="true">and</text>
-
-  <text x="198" y="314" font-family="Alex Brush" font-size="56" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_chosson" data-label="Groom's Name">Moshe</text>
-
-    <text x="198" y="373" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_date" data-label="Wedding Date" data-autofill="date-styled">Tuesday, the twenty-fourth of March, 2024</text>
-
-  <text x="198" y="401" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" xml:space="preserve"><tspan data-field="card1_kabolasWording" data-label="Kabolas Ponim Wording" data-editor-hidden="true">Kabolas Ponim at </tspan><tspan data-field="card1_kabolasTime" data-label="Kabolas Ponim Time">six-thirty</tspan><tspan data-field="card1_kabolasSuffix" data-label="Kabolas Ponim Time Suffix" data-editor-hidden="true"> in the evening</tspan></text>
-
-  <text x="198" y="429" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" xml:space="preserve"><tspan data-field="card1_chupahWording" data-label="Chupah Wording" data-editor-hidden="true">Chupah at </tspan><tspan data-field="card1_chupahTime" data-label="Chupah Time">seven-thirty</tspan></text>
-
-  <text x="198" y="457" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" xml:space="preserve"><tspan data-field="card1_simchasWording" data-label="Simchas Chosson V'Kallah Wording" data-editor-hidden="true">Simchas Chosson V’Kallah at </tspan><tspan data-field="card1_simchasTime" data-label="Simchas Chosson V'Kallah Time">ten o’clock</tspan></text>
-
-  <text x="198" y="506" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_venue" data-label="Venue">Ateres Elka</text>
-
-  <text x="198" y="534" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_address" data-label="Street Address">2905 Walnut Avenue</text>
-
-  <text x="198" y="562" font-family="Alex Brush" font-size="22" font-weight="400" font-style="normal" fill="#000000" text-anchor="middle" data-field="card1_city" data-label="City and State">Owings Mills, Maryland</text>
-
+<text id="eng_venue" data-field="eng_venue" data-label="Venue" x="198" y="488" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">ATERES ELKA</text>
+<text id="eng_address" data-field="eng_address" data-label="Address" x="198" y="511" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">2905 WALNUT AVENUE</text>
+<text id="eng_city_state" data-field="eng_city_state" data-label="City, State" x="198" y="534" font-family="'Playfair Display SC', serif" font-size="7.8" font-weight="400" font-style="normal" letter-spacing="0.9" fill="#111111" text-anchor="middle">OWINGS MILLS, MARYLAND</text>
 </svg>
