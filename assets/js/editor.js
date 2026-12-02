@@ -19,9 +19,11 @@ import steps from './tour-steps.js';
 import { mountMonogramPanel } from './monogram-panel.js';
 import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages  } from './monogram.js';
 
+import { initDraft } from './draft-store.js';
 
 
 initTour({ steps });
+
 
 const $ = (s) => document.querySelector(s),
     params = new URLSearchParams(location.search),
@@ -41,6 +43,7 @@ let extraLines = [];
 let removedFields = [];
 let mono = null;
 let monogramPanel = null;
+let draft = null;
 
 let zoomPreview = null;
 let zoomStage = null;
@@ -205,6 +208,21 @@ mountEventPicker({
     console.log("Add-on controls built.");
 
     updatePrice();
+    
+
+    draft = initDraft({
+        templateId: invitation.id,
+        root: document,
+        bannerHost: $("#fieldControls").parentElement,
+        getState: getDraftState,
+        applyState: applyDraftState
+    });
+        const resetButton = document.createElement("button");
+    resetButton.type = "button";
+    resetButton.className = "field-line-button danger";
+    resetButton.textContent = "↺ Reset invitation";
+    resetButton.addEventListener("click", resetEditor);
+    $("#fieldControls").after(resetButton);
 } catch (e) {
     $("#editorTitle").textContent = "Unable to load invitation";
     $("#fieldControls").textContent = e.message;
@@ -1660,6 +1678,8 @@ if (k < 0.995) $("#pageLabel").textContent += ` · text scaled to ${Math.round(k
     $("#prevPage").disabled = activePage === 0;
     $("#nextPage").disabled = activePage === rendered.pages.length - 1;
     monogramPanel?.attach();
+    
+    document.dispatchEvent(new Event("draft:changed"));
 }
 
 function refresh() {
@@ -1768,6 +1788,8 @@ function updatePrice() {
 
     // Build the itemized invoice.
     if (!invoice) return;
+    
+    document.dispatchEvent(new Event("draft:changed"));
 
     invoice.replaceChildren();
 
@@ -1984,6 +2006,8 @@ window.pendingOrder.monogram = serializeMonogram(mono);   // '' when it's on no 
 
         if (!result.success || !result.reference)
             throw new Error(result.error || "The server did not confirm the order.");
+        
+        draft?.clear();
 
         showOrderState("done", result.reference);
     } catch (e) {
@@ -2451,4 +2475,93 @@ function applyMonogram(pageEl, pageIndex) {
 
 function syncMonogramThumbs() {
     document.querySelectorAll("#pageThumbs .thumb").forEach((b, i) => applyMonogram(b.querySelector(".thumb-frame"), i));
+}
+
+function getDraftState() {
+    return {
+        fields: Object.fromEntries(Object.entries(wording).filter(([, v]) => v)),
+        styles: fieldStyles,
+        extraLines,
+        removedFields,
+        selection: { ...selection },
+        qty: Number($("#quantity").value) || null,
+        contact: {
+            name: $("#customerName").value,
+            email: $("#customerEmail").value,
+            phone: $("#customerPhone").value,
+            notes: $("#orderNotes").value
+        }
+    };
+}
+
+async function applyDraftState(s, { valuesOnly }) {
+    const ids = new Set(rendered.fields.map((f) => f.id));
+
+    if (s.reset) {
+        wording = {};
+        ["#customerName", "#customerEmail", "#customerPhone"].forEach((sel) => ($(sel).value = ""));
+    } else if (valuesOnly) {
+        // Other template: only fill fields this template actually has.
+        for (const [k, v] of Object.entries(s.fields || {})) {
+            if (ids.has(k) && !removedFields.includes(k)) wording[k] = v;
+        }
+    } else {
+        wording = { ...(s.fields || {}) };
+        fieldStyles = { ...(s.styles || {}) };
+        extraLines = s.extraLines || [];
+        removedFields = s.removedFields || [];
+        const pick = (key, list) => { if (list?.includes(s.selection?.[key])) selection[key] = s.selection[key]; };
+        pick("format", invitation.formats);
+        pick("paper", invitation.papers);
+        pick("design", invitation.designOptions);
+    }
+
+    if (!s.reset) {
+        const c = s.contact || {};
+        if (c.name) $("#customerName").value = c.name;
+        if (c.email) $("#customerEmail").value = c.email;
+        if (c.phone) $("#customerPhone").value = c.phone;
+        if (!valuesOnly && c.notes) $("#orderNotes").value = c.notes;
+        if (s.qty && getQuantityOptions(invitation).includes(s.qty)) $("#quantity").value = String(s.qty);
+    }
+
+    await refresh();
+    buildFields();
+    if (!valuesOnly) buildOptions(); // redraws the format/paper/design dropdowns
+    updatePrice();
+}
+
+async function resetEditor() {
+    const s = getDraftState();
+const dirty =
+    Object.keys(s.fields).length || extraLines.length || removedFields.length ||
+    Object.keys(fieldStyles).length || mono;
+if (dirty && !confirm("Reset the invitation to its original wording and design?")) return;
+
+    draft?.reset();
+
+    wording = {};
+    fieldStyles = {};
+    extraLines = [];
+    removedFields = [];
+    activeFieldId = null;
+    mono = null;
+    revealedHiddenFieldIds.clear();
+    shrinkBackup.clear();
+
+    selection = {
+        format: invitation.formats[0],
+        paper: invitation.papers[0],
+        design: invitation.designOptions[0]
+    };
+
+    const quantities = getQuantityOptions(invitation);
+    $("#quantity").value = quantities.includes(50) ? "50" : String(quantities[0] ?? "");
+
+    await refresh();
+    buildFields();
+    buildOptions();
+    await buildAddOnControls();
+    syncMonogramThumbs();
+    updatePrice();
 }

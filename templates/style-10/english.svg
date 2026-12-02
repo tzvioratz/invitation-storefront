@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="5.5in"
+     height="8.5in"
+     viewBox="0 0 396 612">
+<metadata>
+  <font-declaration
+    data-font-family="Cinzel"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Cinzel"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&display=swap");
+  ]]></style>
+</defs>
+<rect id="page-background" x="0" y="0" width="396" height="612" fill="#fff"/>
+<!-- PASTE ORIGINAL <g id="wreath-top" fill="none"> ... </g> UNCHANGED -->
+<!-- PASTE ORIGINAL <g id="wreath-bottom" fill="none"> ... </g> UNCHANGED -->
+<rect id="frame-outer" x="72.5" y="230.9" width="251" height="91.5" fill="#fff" stroke="#000" stroke-width="1.1"/>
+<path id="frame-inner" d="M118.5 237.3H78.2V316.1H118.5M276.9 237.3H317.1V316.1H276.9" fill="none" stroke="#000" stroke-width="0.9"/>
+<text id="eng_opening_gratitude" data-field="eng_opening_gratitude" data-label="Opening Line" data-editor-hidden="true" x="198" y="77.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">WITH GRATITUDE TO HASHEM</text>
+<text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="99.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">RABBI AND MRS. SHMUEL ROSENBERG</text>
+<text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="121.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">RABBI AND MRS. ELI FRIEDMAN</text>
+<text id="eng_invite_line1" data-field="eng_invite_line1" data-label="Invitation Wording, Line 1" data-editor-hidden="true" x="198" y="143.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">REQUEST THE HONOR OF YOUR PRESENCE</text>
+<text id="eng_invite_line2" data-field="eng_invite_line2" data-label="Invitation Wording, Line 2" data-editor-hidden="true" x="198" y="165.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
+<text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="264.5" font-size="21" font-weight="400" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">RIVKA</text>
+<text id="eng_and" data-field="eng_and" data-label="Connector (And)" data-editor-hidden="true" x="198" y="278" font-size="7.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle" letter-spacing="1.5">AND</text>
+<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="302.5" font-size="21" font-weight="400" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">YEHUDA LEIB</text>
+<text id="eng_date" data-field="eng_date" data-label="Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="394.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">TUESDAY, THE TWENTY-EIGHTH OF JUNE</text>
+<text id="eng_year" data-field="eng_year" data-label="Year" data-autofill="year-words:upper" x="198" y="417.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">TWO THOUSAND TWENTY-FOUR</text>
+<text x="198" y="439.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle" xml:space="preserve"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">KABOLAS PONIM AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-en:upper">SIX</tspan><tspan id="eng_kabulas_punim_suffix" data-field="eng_kabulas_punim_suffix" data-label="Kabulas Punim Suffix" data-editor-hidden="true"> O’CLOCK</tspan></text>
+<text x="198" y="461.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle" xml:space="preserve"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN</tspan><tspan id="eng_chuppah_suffix" data-field="eng_chuppah_suffix" data-label="Chuppah Suffix" data-editor-hidden="true"> O’CLOCK</tspan></text>
+<text id="eng_venue" data-field="eng_venue" data-label="Venue" x="198" y="494.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">ATERES ELKA</text>
+<text id="eng_address" data-field="eng_address" data-label="Address" x="198" y="517.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">2905 WALNUT AVENUE</text>
+<text id="eng_city_state" data-field="eng_city_state" data-label="City, State" x="198" y="539.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">OWINGS MILLS, MARYLAND</text>
+</svg>
