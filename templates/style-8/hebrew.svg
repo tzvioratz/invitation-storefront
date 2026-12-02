@@ -1,64 +1,80 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="5.5in"
+     height="8.5in"
+     viewBox="0 0 396 612">
   <metadata>
     <font-declaration
-        data-font-family="Frank Ruhl Libre"
-        data-font-provider="google"
-        data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500&amp;display=swap"
-        data-font-weight="400"
-        data-font-style="normal" />
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
+      data-font-weight="300"
+      data-font-style="normal" />
     <font-declaration
-        data-font-family="Frank Ruhl Libre"
-        data-font-provider="google"
-        data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500&amp;display=swap"
-        data-font-weight="500"
-        data-font-style="normal" />
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
+      data-font-weight="400"
+      data-font-style="normal" />
+    <font-declaration
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
+      data-font-weight="500"
+      data-font-style="normal" />
+    <font-declaration
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
+      data-font-weight="700"
+      data-font-style="normal" />
   </metadata>
-
   <defs>
-    <style type="text/css"><![CDATA[
-      @import url("https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500&display=swap");
-    ]]></style>
+    <style type="text/css">
+      <![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&display=swap");
+      ]]>
+    </style>
   </defs>
 
-  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
+  <!-- White card background -->
+  <rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
 
-  <text id="heb_opening_hashem" data-field="heb_opening_hashem" data-label="Opening Hashem Wording" data-editor-hidden="true" x="198" y="80" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.5" font-weight="500" font-style="normal" fill="#262626">בעזהשי"ת</text>
+  <!-- Opening -->
+  <text id="heb_opening" data-field="heb_opening" data-label="Opening (B'ezras Hashem)" data-editor-hidden="true" x="198" y="55" font-family="Frank Ruhl Libre, serif" font-size="14" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">בעזהשי"ת</text>
 
-  <text id="heb_opening_jerusalem" data-field="heb_opening_jerusalem" data-label="Jerusalem Wording" data-editor-hidden="true" x="198" y="99" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#262626">נעלה את ירושלים על ראש שמחתנו</text>
+  <!-- Main invitation body -->
+  <text id="heb_opening_verse" data-field="heb_opening_verse" data-label="Opening Verse" data-editor-hidden="true" x="198" y="85" font-family="Frank Ruhl Libre, serif" font-size="13" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">נעלה את ירושלים על ראש שמחתנו</text>
+  <text id="heb_voice_of_joy" data-field="heb_voice_of_joy" data-label="Voice of Joy Verse" data-editor-hidden="true" x="198" y="108" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">קול ששון • וקול שמחה • קול חתן • וקול כלה</text>
+  <text id="heb_gratitude" data-field="heb_gratitude" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="130" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">ברוב שבח והודאה להשי"ת</text>
+  <text id="heb_invitation_line" data-field="heb_invitation_line" data-label="Invitation Wording (Line 1)" data-editor-hidden="true" x="198" y="152" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">מתכבדים אנו להזמין את קרובינו וידידינו</text>
+  <text id="heb_celebration_line" data-field="heb_celebration_line" data-label="Invitation Wording (Line 2)" data-editor-hidden="true" x="198" y="174" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">להשתתף בשמחת כלולת בנינו היקרים</text>
 
-  <text id="heb_wedding_verses" data-field="heb_wedding_verses" data-label="Wedding Verses" data-editor-hidden="true" x="198" y="126" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#262626">קול ששון • קול שמחה • קול חתן • קול כלה</text>
+  <!-- Couple names -->
+  <text x="198" y="220" xml:space="preserve" font-family="Frank Ruhl Libre, serif" font-size="22" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan id="heb_chosson_title" data-field="heb_chosson_title" data-label="Chosson Title" data-editor-hidden="true">החתן </tspan><tspan id="heb_chosson" data-field="heb_chosson" data-label="Chosson's Name" data-center="true">שמואל</tspan><tspan id="heb_chosson_honorific" data-field="heb_chosson_honorific" data-label="Chosson's Hebrew Honorific" data-editor-hidden="true"> נ"י</tspan></text>
+  <text id="heb_and_connector" data-field="heb_and_connector" data-label="Connector Between Names" data-editor-hidden="true" x="198" y="245" font-family="Frank Ruhl Libre, serif" font-size="13" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">עכ"ג</text>
+  <text x="198" y="280" xml:space="preserve" font-family="Frank Ruhl Libre, serif" font-size="22" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan id="heb_kallah_title" data-field="heb_kallah_title" data-label="Kallah Title" data-editor-hidden="true">הכלה </tspan><tspan id="heb_kallah" data-field="heb_kallah" data-label="Kallah's Name" data-center="true">שרה</tspan><tspan id="heb_kallah_honorific" data-field="heb_kallah_honorific" data-label="Kallah's Hebrew Honorific" data-editor-hidden="true"> תחי'</tspan></text>
 
-  <text id="heb_opening_gratitude" data-field="heb_opening_gratitude" data-label="Opening Gratitude" data-editor-hidden="true" x="198" y="154" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="11" font-weight="400" font-style="normal" fill="#262626">ברוב שבח והודאה להשי"ת</text>
+  <!-- Date / time / details -->
+  <text id="heb_taking_place" data-field="heb_taking_place" data-label="Taking Place Wording" data-editor-hidden="true" x="198" y="330" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">שמתקיים אי"ה בשעה טובה ומוצלחת</text>
+  <text x="198" y="352" xml:space="preserve" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan id="heb_weekday_prefix" data-field="heb_weekday_prefix" data-label="Weekday Prefix" data-editor-hidden="true">ב</tspan><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="day-he">יום שלישי</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> לפרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">שופטים</tspan><tspan id="heb_parsha_suffix" data-field="heb_parsha_suffix" data-label="Parsha Separator" data-editor-hidden="true">, </tspan><tspan id="heb_hebrew_date" data-field="heb_hebrew_date" data-label="Hebrew Date" data-autofill="אור ל{hday-he} {hmonth-he} {hyear-he}">אור לא' אלול תשפ"ד</tspan></text>
+  <text x="198" y="374" xml:space="preserve" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan id="heb_kabulas_punim_prefix" data-field="heb_kabulas_punim_prefix" data-label="Kabulas Punim Wording (Before Time)" data-editor-hidden="true">קבלת פנים בשעה </tspan><tspan id="heb_kabulas_punim" data-field="heb_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-he">שש</tspan><tspan id="heb_kabulas_punim_suffix" data-field="heb_kabulas_punim_suffix" data-label="Kabulas Punim Wording (After Time)" data-editor-hidden="true"> בערב</tspan><tspan id="heb_chuppah_prefix" data-field="heb_chuppah_prefix" data-label="Chuppah Wording (Before Time)" data-editor-hidden="true"> החופה בשעה </tspan><tspan id="heb_chuppah" data-field="heb_chuppah" data-label="Chuppah Time" data-autofill="chuppa-he">שבע</tspan></text>
+  <text x="198" y="396" xml:space="preserve" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan id="heb_simchas_chosson_vikallah_prefix" data-field="heb_simchas_chosson_vikallah_prefix" data-label="Simchas Chosson V'Kallah Wording (Before Time)" data-editor-hidden="true">שמחת חתן וכלה בשעה </tspan><tspan id="heb_simchas_chosson_vikallah" data-field="heb_simchas_chosson_vikallah" data-label="Simchas Chosson V'Kallah Time" data-autofill="simcha-he">תשע וחצי</tspan></text>
 
-  <text id="heb_invitation_wording" data-field="heb_invitation_wording" data-label="Invitation Wording" data-editor-hidden="true" x="198" y="173" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="11" font-weight="400" font-style="normal" fill="#262626">מתכבדים אנו להזמין את קרובינו וידידינו</text>
+  <!-- Venue -->
+  <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="198" y="435" font-family="Frank Ruhl Libre, serif" font-size="13" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl">באולם סאונטין באלווד</text>
+  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="457" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">ליקוואוד, נוא דזערזי</text>
 
-  <text id="heb_marriage_intro" data-field="heb_marriage_intro" data-label="Marriage Introduction" data-editor-hidden="true" x="198" y="192" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="11" font-weight="400" font-style="normal" fill="#262626">להשתתף בשמחת כלולת בנינו היקרים</text>
+  <!-- Parents section -->
+  <!-- Groom's parents (right side in LTR coords = visual right for RTL layout) -->
+  <text id="heb_chosson_parents_label" data-field="heb_chosson_parents_label" data-label="Chosson's Parents Heading" data-editor-hidden="true" x="280" y="500" font-family="Frank Ruhl Libre, serif" font-size="11" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl">הורי החתן</text>
+  <text id="heb_chosson_parents" data-field="heb_chosson_parents" data-label="Chosson's Parents" x="280" y="520" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">בנימין ורחל קרמר</text>
 
-  <text x="198" y="246" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="28" font-weight="400" font-style="normal" fill="#232323"><tspan id="heb_chosson_honorific" data-field="heb_chosson_honorific" data-label="Chosson's Hebrew Honorific" data-editor-hidden="true" font-size="9.5" font-weight="400">החתן </tspan><tspan id="heb_chosson" data-field="heb_chosson" data-label="Chosson's Name" data-center="true" font-size="28" font-weight="400">שמואל</tspan><tspan id="heb_chosson_suffix" data-field="heb_chosson_suffix" data-label="Chosson's Hebrew Suffix" data-editor-hidden="true" font-size="9.5" font-weight="400"> נ"י</tspan></text>
+  <!-- Bride's parents (left side) -->
+  <text id="heb_kallah_parents_label" data-field="heb_kallah_parents_label" data-label="Kallah's Parents Heading" data-editor-hidden="true" x="116" y="500" font-family="Frank Ruhl Libre, serif" font-size="11" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl">הורי הכלה</text>
+  <text id="heb_kallah_parents" data-field="heb_kallah_parents" data-label="Kallah's Parents" x="116" y="520" font-family="Frank Ruhl Libre, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">יהושע ולאה עפשטיין</text>
 
-  <text id="heb_name_connector" data-field="heb_name_connector" data-label="Wedding Name Connector" data-editor-hidden="true" x="198" y="271" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="9.5" font-weight="500" font-style="normal" fill="#262626">עב"ג</text>
+  <!-- Grandparents -->
+  <text id="heb_grandparents_caption" data-field="heb_grandparents_caption" data-label="Grandparents Caption" data-editor-hidden="true" x="198" y="555" font-family="Frank Ruhl Libre, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">תפארת בנים אבותם</text>
+  <text x="198" y="575" xml:space="preserve" font-family="Frank Ruhl Libre, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan id="heb_chosson_grandparents" data-field="heb_chosson_grandparents" data-label="Chosson's Grandparents">גדליה וטובה קרמר</tspan><tspan id="heb_grandparents_separator" data-field="heb_grandparents_separator" data-label="Grandparents Separator" data-editor-hidden="true"> • </tspan><tspan id="heb_kallah_grandparents" data-field="heb_kallah_grandparents" data-label="Kallah's Grandparents">אליהו וליבא עפשטיין</tspan></text>
 
-  <text x="198" y="299" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="28" font-weight="400" font-style="normal" fill="#232323"><tspan id="heb_kallah_honorific" data-field="heb_kallah_honorific" data-label="Kalah's Hebrew Honorific" data-editor-hidden="true" font-size="9.5" font-weight="400">הכלה </tspan><tspan id="heb_kallah" data-field="heb_kallah" data-label="Kalah's Name" data-center="true" font-size="28" font-weight="400">שרה</tspan><tspan id="heb_kallah_suffix" data-field="heb_kallah_suffix" data-label="Kalah's Hebrew Suffix" data-editor-hidden="true" font-size="9.5" font-weight="400"> תחי'</tspan></text>
-
-  <text id="heb_wedding_intro" data-field="heb_wedding_intro" data-label="Wedding Introduction Wording" data-editor-hidden="true" x="198" y="349" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#262626">שתתקיים אי"ה בשעה טובה ומוצלחת</text>
-
-  <text x="198" y="368" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#262626"><tspan id="heb_date" data-field="heb_date" data-label="Wedding Date">ביום שלישי </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha">לפרשת שופטים</tspan><tspan id="heb_date_details" data-field="heb_date_details" data-label="Hebrew Date Details" data-editor-hidden="true">, אור לא' אלול תשפ"ד</tspan></text>
-
-  <text x="198" y="387" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#262626"><tspan id="heb_kabulas_punim_prefix" data-field="heb_kabulas_punim_prefix" data-label="Kabulas Punim Wording" data-editor-hidden="true">קבלת פנים בשעה </tspan><tspan id="heb_kabulas_punim" data-field="heb_kabulas_punim" data-label="Kabulas Punim Time">שש בערב</tspan><tspan id="heb_chuppah_prefix" data-field="heb_chuppah_prefix" data-label="Chuppah Wording" data-editor-hidden="true"> החופה בשעה </tspan><tspan id="heb_chuppah" data-field="heb_chuppah" data-label="Chuppah Time">שבע</tspan></text>
-
-  <text id="heb_simchas_time" data-field="heb_simchas_time" data-label="Simchas Chosson V'Kallah Time" data-editor-hidden="true" x="198" y="406" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#262626">שמחת חתן וכלה בשעה תשע וחצי</text>
-
-  <text id="heb_venu" data-field="heb_venu" data-label="Venue" x="198" y="443" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="11.5" font-weight="500" font-style="normal" fill="#262626">עטרת עלקא</text>
-
-  <text id="heb_city_state" data-field="heb_city_state" data-label="City and State" x="198" y="463" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="11" font-weight="400" font-style="normal" fill="#262626">אוויגס מילז, מרילנד</text>
-
-  <text id="heb_chosson_parents_label" data-field="heb_chosson_parents_label" data-label="Chosson's Parents Caption" data-editor-hidden="true" x="272" y="499" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="8.8" font-weight="500" font-style="normal" fill="#262626">הורי החתן</text>
-
-  <text id="heb_chosson_parents" data-field="heb_chosson_parents" data-label="Chosson's Parents" x="272" y="515" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.2" font-weight="400" font-style="normal" fill="#262626">בנימין ורחל קרמר</text>
-
-  <text id="heb_kallahs_parents_label" data-field="heb_kallahs_parents_label" data-label="Kalah's Parents Caption" data-editor-hidden="true" x="124" y="499" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="8.8" font-weight="500" font-style="normal" fill="#262626">הורי הכלה</text>
-
-  <text id="heb_kallahs_parents" data-field="heb_kallahs_parents" data-label="Kalah's Parents" x="124" y="515" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="10.2" font-weight="400" font-style="normal" fill="#262626">יהושע ולאה עפשטיין</text>
-
-  <text id="heb_grandparents" data-field="heb_grandparents" data-label="Grandparents' Names" data-multiline="true" x="198" y="560" text-anchor="middle" font-family="Frank Ruhl Libre" font-size="9.5" font-weight="400" font-style="normal" fill="#262626">גדליה וטובה קרמר • אליהו וליבא עפשטיין</text>
 </svg>

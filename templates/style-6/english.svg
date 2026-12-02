@@ -1,61 +1,33 @@
-
-<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
-
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612" role="img" aria-label="English wedding invitation">
 <metadata>
-  <font-declaration
-      data-font-family="Montserrat"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500&amp;display=swap"
-      data-font-weight="400"
-      data-font-style="normal" />
-  <font-declaration
-      data-font-family="Montserrat"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500&amp;display=swap"
-      data-font-weight="500"
-      data-font-style="normal" />
+  <font-declaration data-font-family="Montserrat" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+  <font-declaration data-font-family="Montserrat" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&amp;display=swap" data-font-weight="600" data-font-style="normal" />
+  <font-declaration data-font-family="Montserrat" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&amp;display=swap" data-font-weight="700" data-font-style="normal" />
+  <font-declaration data-font-family="Cormorant Garamond" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400&amp;display=swap" data-font-weight="400" data-font-style="normal" />
 </metadata>
 <defs>
   <style type="text/css"><![CDATA[
-    @import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500&display=swap");
+    @import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700&display=swap");
+    @import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400&display=swap");
   ]]></style>
 </defs>
-
-<rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
-
-<text x="198" y="85" font-family="Montserrat" font-size="14" font-weight="500" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1"
-      data-field="card1_english_initial" data-label="Decorative Initial" data-editor-hidden="true">B</text>
-<line x1="179" y1="97" x2="217" y2="97" stroke="#231F20" stroke-width="0.75" />
-
-<text x="198" y="142" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_gratitude" data-label="Opening Religious Wording" data-editor-hidden="true">WITH GRATITUDE TO HASHEM</text>
-<text x="198" y="162" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_groom_parents" data-label="Groom's Parents">MR. AND MRS. DOVID STERN</text>
-<text x="198" y="182" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_bride_parents" data-label="Bride's Parents">MR. AND MRS. SHMUEL BERGER</text>
-<text x="198" y="202" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_invitation_wording" data-label="Invitation Wording" data-editor-hidden="true">REQUEST THE HONOUR OF YOUR PRESENCE</text>
-<text x="198" y="222" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_marriage_intro" data-label="Marriage Introduction" data-editor-hidden="true">AT THE MARRIAGE OF THEIR CHILDREN</text>
-
-<text x="198" y="274" font-family="Montserrat" font-size="13.5" font-weight="500" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="3.2"
-      data-field="card1_english_kallah" data-label="Bride's Name">ROCHEL LEAH</text>
-<text x="198" y="299" font-family="Montserrat" font-size="7.4" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.8"
-      data-field="card1_english_name_connector" data-label="Name Connector" data-editor-hidden="true">AND</text>
-<text x="198" y="324" font-family="Montserrat" font-size="13.5" font-weight="500" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="3.2"
-      data-field="card1_english_chosson" data-label="Groom's Name">ELIYAHU</text>
-
-<text x="198" y="381" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_date" data-label="Wedding Date">WEDNESDAY, THE TENTH OF AUGUST</text>
-<text x="198" y="401" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_year" data-label="Wedding Year">TWO THOUSAND TWENTY-FOUR</text>
-<text x="198" y="421" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75" xml:space="preserve"><tspan data-field="card1_english_reception_prefix" data-label="Reception Wording" data-editor-hidden="true">RECEPTION AT </tspan><tspan data-field="card1_english_reception_time" data-label="Reception Time">SIX-THIRTY</tspan><tspan data-field="card1_english_reception_suffix" data-label="Reception Time Suffix" data-editor-hidden="true"> IN THE EVENING</tspan></text>
-<text x="198" y="441" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75" xml:space="preserve"><tspan data-field="card1_english_chupah_prefix" data-label="Chupah Wording" data-editor-hidden="true">CHUPAH AT </tspan><tspan data-field="card1_english_chupah_time" data-label="Chupah Time">SEVEN-THIRTY</tspan></text>
-
-<text x="198" y="492" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_venue" data-label="Venue">ATERES ELKA</text>
-<text x="198" y="512" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_address" data-label="Street Address">2905 WALNUT AVENUE</text>
-<text x="198" y="532" font-family="Montserrat" font-size="7.6" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="1.75"
-      data-field="card1_english_city" data-label="City and State">OWINGS MILLS, MARYLAND</text>
+  <rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
+  <text id="eng_opening_letter" data-field="eng_opening_letter" data-label="Opening Letter" data-editor-hidden="true" x="198" y="87" font-family="Cormorant Garamond" font-size="17" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle">B</text>
+  <line x1="172" y1="99" x2="224" y2="99" stroke="#777777" stroke-width="0.55"/>
+  <text id="eng_gratitude_line" data-field="eng_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="144" font-family="Montserrat" font-size="7.3" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.45">WITH GRATITUDE TO HASHEM</text>
+  <text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="162" font-family="Montserrat" font-size="7.3" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.35">MR. AND MRS. DOVID STERN</text>
+  <text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="182" font-family="Montserrat" font-size="7.3" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.25">MR. AND MRS. SHMUEL BERGER</text>
+  <text id="eng_request_honour_line" data-field="eng_request_honour_line" data-label="Request Line" data-editor-hidden="true" x="198" y="203" font-family="Montserrat" font-size="7.2" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.15">REQUEST THE HONOUR OF YOUR PRESENCE</text>
+  <text id="eng_marriage_of_children_line" data-field="eng_marriage_of_children_line" data-label="Marriage Of Their Children Line" data-editor-hidden="true" x="198" y="224" font-family="Montserrat" font-size="7.2" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.2">AT THE MARRIAGE OF THEIR CHILDREN</text>
+  <text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="287" font-family="Montserrat" font-size="12.2" font-weight="600" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="2.15">ROCHEL LEAH</text>
+  <text id="eng_and" data-field="eng_and" data-label="Connector (And)" data-editor-hidden="true" x="198" y="308" font-family="Montserrat" font-size="7.1" font-weight="500" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.8">AND</text>
+  <text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="338" font-family="Montserrat" font-size="12.2" font-weight="600" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="2.0">ELIYAHU</text>
+  <text id="eng_date" data-field="eng_date" data-label="Date (Weekday, Day and Month)" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="384" font-family="Montserrat" font-size="7.2" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.15">WEDNESDAY, THE TENTH OF AUGUST</text>
+  <text id="eng_year" data-field="eng_year" data-label="Year" data-autofill="year-words:upper" x="198" y="406" font-family="Montserrat" font-size="7.2" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.2">TWO THOUSAND TWENTY-FOUR</text>
+  <text xml:space="preserve" x="198" y="428" font-family="Montserrat" font-size="7.0" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.05"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Reception Prefix" data-editor-hidden="true">RECEPTION AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Reception Time (Kabulas Punim)" data-autofill="kabalas-en:upper">SIX-THIRTY</tspan><tspan id="eng_kabulas_punim_suffix" data-field="eng_kabulas_punim_suffix" data-label="Reception Suffix" data-editor-hidden="true"> IN THE EVENING</tspan></text>
+  <text xml:space="preserve" x="198" y="449" font-family="Montserrat" font-size="7.1" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.45"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN-THIRTY</tspan></text>
+  <text id="eng_venue" data-field="eng_venue" data-label="Venue" x="198" y="489" font-family="Montserrat" font-size="7.3" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.55">ATERES ELKA</text>
+  <text id="eng_address" data-field="eng_address" data-label="Address" x="198" y="511" font-family="Montserrat" font-size="7.3" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.35">2905 WALNUT AVENUE</text>
+  <text id="eng_city_state" data-field="eng_city_state" data-label="City, State" x="198" y="532" font-family="Montserrat" font-size="7.3" font-weight="700" font-style="normal" fill="#111111" text-anchor="middle" letter-spacing="1.35">OWINGS MILLS, MARYLAND</text>
 </svg>
