@@ -450,3 +450,9 @@ a.journey-link:hover span {
     width: 100%;
     height: auto;
 }
+.brand img {
+  display: block;
+  width: 125px;
+  max-width: 100%;
+  height: auto;
+}

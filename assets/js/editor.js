@@ -262,7 +262,8 @@ function showOrderState(kind, reference) {
         const note = document.createElement("p");
         note.textContent =
             `We will email you a proof within 72 hours for approval. 
-            Printing begins only after approval and payment.`;
+            Printing begins only after approval and payment.
+            Price does not include delivery or shipping fees.`;
 
         const startOver = document.createElement("button");
         startOver.type = "button";
