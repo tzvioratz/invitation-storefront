@@ -1237,7 +1237,14 @@ body.zoom-preview-open {
     color: #ccc;
     text-align: center;
 }
-
+.preview-reset-button {
+    color: #d32f2f;
+    right: 56px; /* zoom button's right offset + its width + a small gap */
+}
+.preview-reset-button:hover {
+    color: #fff;
+    background: #d32f2f;
+}
 @media (max-width: 600px) {
     .zoom-toolbar {
         gap: 8px;

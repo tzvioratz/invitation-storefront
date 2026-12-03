@@ -9,7 +9,7 @@ export function createHebrewKeyboard(input, updateField) {
         ["ק", "ר", "א", "ט", "ו", "ן", "ם", "פ"],
         ["ש", "ד", "ג", "כ", "ע", "י", "ח", "ל", "ך", "ף"],
         ["ז", "ס", "ב", "ה", "נ", "מ", "צ", "ת", "ץ"],
-        [".", ",", "?", "!", ":", ";", "'", "\"", "־", "׳", "״"]
+        [".", ",", "?", "!", ":", ";", "'", '"', "־", "׳", "״"]
     ];
 
     function insertText(text) {
@@ -17,32 +17,37 @@ export function createHebrewKeyboard(input, updateField) {
 
         const start = input.selectionStart ?? input.value.length;
         const end = input.selectionEnd ?? start;
+
         const newValue = input.value.slice(0, start) + text + input.value.slice(end);
 
         if (newValue.length > input.maxLength) return;
 
         input.setRangeText(text, start, end, "end");
+
         input.dispatchEvent(new Event("input", { bubbles: true }));
         updateField();
     }
 
-    rows.forEach(chars => {
+    rows.forEach((chars) => {
         const row = document.createElement("div");
         row.className = "hebrew-keyboard-row";
 
-        chars.forEach(char => {
+        chars.forEach((char) => {
             const key = document.createElement("button");
             key.type = "button";
             key.className = "hebrew-key";
             key.textContent = char;
-            key.addEventListener("mousedown", e => e.preventDefault());
+
+            key.addEventListener("mousedown", (e) => e.preventDefault());
             key.addEventListener("click", () => insertText(char));
+
             row.appendChild(key);
         });
 
         keyboard.appendChild(row);
     });
 
+    // Special keys.
     const specialRow = document.createElement("div");
     specialRow.className = "hebrew-keyboard-row special-keys";
 
@@ -52,30 +57,47 @@ export function createHebrewKeyboard(input, updateField) {
         key.className = "hebrew-key " + className;
         key.textContent = text;
         key.title = title || text;
-        key.addEventListener("mousedown", e => e.preventDefault());
+
+        key.addEventListener("mousedown", (e) => e.preventDefault());
         key.addEventListener("click", action);
+
         specialRow.appendChild(key);
     }
 
     addSpecialKey("Space", "space-key", () => insertText(" "), "Insert space");
 
-    addSpecialKey("⌫", "backspace-key", () => {
-        input.focus();
+    addSpecialKey(
+        "⌫",
+        "backspace-key",
+        () => {
+            input.focus();
 
-        let start = input.selectionStart ?? input.value.length;
-        const end = input.selectionEnd ?? start;
+            let start = input.selectionStart ?? input.value.length;
+            let end = input.selectionEnd ?? start;
 
-        if (start === end && start > 0) start--;
+            if (start === end && start > 0) {
+                start--;
+            }
 
-        input.setRangeText("", start, end, "end");
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        updateField();
-    }, "Backspace");
+            input.setRangeText("", start, end, "end");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            updateField();
+        },
+        "Backspace"
+    );
 
-    addSpecialKey("↵ Enter", "enter-key", () => {
-        insertText(input.tagName === "TEXTAREA" ? "\n" : " ");
-    }, "Insert newline");
+    addSpecialKey(
+        "↵ Enter",
+        "enter-key",
+        () => {
+            // A single-line input cannot contain a newline.
+            // In that case Enter inserts a space instead.
+            insertText(input.tagName === "TEXTAREA" ? "\n" : " ");
+        },
+        "Insert newline"
+    );
 
     keyboard.appendChild(specialRow);
+
     return keyboard;
 }

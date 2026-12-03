@@ -2,11 +2,9 @@ import { getStoreData, getInvitation } from "./data.js";
 import { renderInvitation, updateRenderedWording, centerAnchoredText } from "./template-renderer.js";
 import {
     calculateEstimate,
-    calculateEffectiveUnitPrice,
     getQuantityOptions,
     validatePricing,
     money,
-    calculateAllAddOnsTotal,
     calculateAddOnTotal
 } from "./pricing.js";
 import { CONFIG } from "./config.js";
@@ -18,32 +16,17 @@ import { initTour } from './tour.js';
 import steps from './tour-steps.js';
 import { mountMonogramPanel } from './monogram-panel.js';
 import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages  } from './monogram.js';
-
-import { initDraft } from './draft-store.js';
-
+import { editor, hooks } from "./editor-state.js";
+import { initDraft, collectControls, restoreControls } from './draft-store.js';
+import {$,esc} from './dom.js'
+import { createHebrewKeyboard } from "./hebrew-keyboard.js";
 
 initTour({ steps });
-
-
-const $ = (s) => document.querySelector(s),
-    params = new URLSearchParams(location.search),
+const
+params = new URLSearchParams(location.search),
     id = params.get("id");
-const shrinkBackup = new Map();
-let invitation,
-    rendered,
-    wording = {},
-    selection = {},
-    activePage = 0,
-    activeFieldId = null;
-let availableAddOns = [];
-let selectedAddOns = {};
-let fieldStyles = {};
-let revealedHiddenFieldIds = new Set();
-let extraLines = [];  
-let removedFields = [];
-let mono = null;
-let monogramPanel = null;
-let draft = null;
+
+ 
 
 let zoomPreview = null;
 let zoomStage = null;
@@ -76,51 +59,52 @@ reviewActions.append($("#editOrder"), $("#submitOrder"));
 
 try {
     const data = await getStoreData();
-    invitation = getInvitation(data, id);
-    if (!invitation) throw new Error("This invitation is not available.");
-    $("#editorTitle").textContent = invitation.title;
+    editor.invitation = getInvitation(data, id);
+    if (!editor.invitation) throw new Error("This invitation is not available.");
+    $("#editorTitle").textContent = editor.invitation.title;
     $("#returnLink").href = "../invitation/?id=" + encodeURIComponent(id);
     // Make sure the invitation's pricing configuration is valid.
-    validatePricing(invitation);
+    validatePricing(editor.invitation);
 
-    selection = {
-        format: invitation.formats[0],
-        paper: invitation.papers[0],
-        design: invitation.designOptions[0]
+    editor.selection = {
+        format: editor.invitation.formats[0],
+        paper: editor.invitation.papers[0],
+        design: editor.invitation.designOptions[0]
     };
 
     buildQuantityOptions();
     buildOptions();
 
-    rendered = await renderInvitation({
-        invitation,
+    editor.rendered = await renderInvitation({
+        invitation:editor.invitation,
         target: document.createElement("div"),
-        wording,
-        options: selection
+        wording: editor.wording,
+        options: editor.selection
     });
     buildFields();
     setupZoomPreview();
+    addResetButton();
     drawPages();
     
-    monogramPanel = mountMonogramPanel($("#monogramPanel"), {
+    editor.monogramPanel = mountMonogramPanel($("#monogramPanel"), {
     getSvg: () => svgOf($("#largePreview")),
-    getMono: () => mono,
-    setMono: (m) => { mono = m; },
-    getPage: () => activePage,
-    getPageLabel: (i) => rendered.pages[i]?.page.label || `Page ${i + 1}`,
+    getMono: () => editor.mono,
+    setMono: (m) => { editor.mono = m; },
+    getPage: () => editor.activePage,
+    getPageLabel: (i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`,
     redraw: () => drawPages(),
     onChange: syncMonogramThumbs
 });
     
     // Date & times picker (autofills fields tagged with data-autofill)
-const pickerSlot = document.createElement("div");
-$("#fieldControls").before(pickerSlot);
+    editor.pickerSlot = document.createElement("div");
+$("#fieldControls").before(editor.pickerSlot);
 
 mountEventPicker({
-    container: pickerSlot,
+    container: editor.pickerSlot,
     getTargets: () =>
-        rendered.fields
-            .filter((f) => !removedFields.includes(f.id) && !extraLines.some((e) => e.id === f.id))
+        editor.rendered.fields
+            .filter((f) => !editor.removedFields.includes(f.id) && !editor.extraLines.some((e) => e.id === f.id))
             .map((f) => ({
                 id: f.id,
                 label: f.label,
@@ -131,69 +115,69 @@ mountEventPicker({
             }))
             .filter((t) => t.template),
     setField: (fieldId, value) => {
-        wording[fieldId] = value;
+        editor.wording[fieldId] = value;
         const input = document.querySelector(`#fieldControls [data-field="${CSS.escape(fieldId)}"]`);
         if (input) input.value = value;
     },
     onApplied: () => {
-        updateRenderedWording(rendered, wording, fieldStyles, extraLines);
+        updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
         drawPages();
     },
     actions: {
         canSplit: (fieldId) => {
-            const f = rendered.fields.find((x) => x.id === fieldId);
+            const f = editor.rendered.fields.find((x) => x.id === fieldId);
             return !!getLineHost(f?.occurrences[0]?.node);
         },
         split: async (fieldId, first, second) => {
-            const entry = createExtraLine(extraLines, fieldId, "below");
-            extraLines = [...extraLines, entry];
-            if (fieldStyles[fieldId]) fieldStyles[entry.id] = { ...fieldStyles[fieldId] };
-            wording[fieldId] = first;
-            wording[entry.id] = second;
+            const entry = createExtraLine(editor.extraLines, fieldId, "below");
+            editor.extraLines = [...editor.extraLines, entry];
+            if (editor.fieldStyles[fieldId]) editor.fieldStyles[entry.id] = { ...editor.fieldStyles[fieldId] };
+            editor.wording[fieldId] = first;
+            editor.wording[entry.id] = second;
             await refresh();
             buildFields();
             return entry.id;
         },
         unsplit: async (fieldId, extraId) => {
-            extraLines = removeExtraLine(extraLines, extraId);
-            delete wording[extraId];
-            delete fieldStyles[extraId];
-            revealedHiddenFieldIds.delete(extraId);
+            editor.extraLines = removeExtraLine(editor.extraLines, extraId);
+            delete editor.wording[extraId];
+            delete editor.fieldStyles[extraId];
+            editor.revealedHidden.delete(extraId);
             await refresh();
             buildFields();
         },
                 canShrink: (fieldId) => {
-            const f = rendered.fields.find((x) => x.id === fieldId);
+            const f = editor.rendered.fields.find((x) => x.id === fieldId);
             return Number.isFinite(parseFloat(f?.styleDefaults?.fontSize));
         },
         shrink: (fieldId, value) => {
-            const f = rendered.fields.find((x) => x.id === fieldId);
+            const f = editor.rendered.fields.find((x) => x.id === fieldId);
             const base = parseFloat(f.styleDefaults.fontSize);
             const wanted = Number(f.maxLength) / value.length;      // e.g. 40 / 59 = 0.68
             const ratio = Math.max(0.6, Math.min(1, wanted));       // never below 60%
 
-            if (!shrinkBackup.has(fieldId)) {
-                shrinkBackup.set(fieldId, fieldStyles[fieldId]?.fontSize);   // remember any manual size
+            if (!editor.shrinkBackup.has(fieldId)) {
+                editor.shrinkBackup.set(fieldId, editor.fieldStyles[fieldId]?.fontSize);   // remember any manual size
             }
-            fieldStyles[fieldId] = {
-                ...(fieldStyles[fieldId] || {}),
+            editor.fieldStyles[fieldId] = {
+                ...(editor.fieldStyles[fieldId] || {}),
                 fontSize: Math.max(6, Math.floor(base * ratio))
             };
 
-            updateRenderedWording(rendered, wording, fieldStyles, extraLines);
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
             drawPages();
             buildFields();            // refreshes the Size box in "Advanced"
             return wanted >= 0.6;     // false = hit the floor, may still be tight
         },
         unshrink: (fieldId) => {
-            const previous = shrinkBackup.get(fieldId);
-            shrinkBackup.delete(fieldId);
-            const next = { ...(fieldStyles[fieldId] || {}) };
+            const previous = editor.shrinkBackup.get(fieldId);
+            editor.shrinkBackup.delete(fieldId);
+            const next = { ...(editor.fieldStyles[fieldId] || {}) };
             if (previous == null) delete next.fontSize; else next.fontSize = previous;
-            if (Object.keys(next).length) fieldStyles[fieldId] = next;
-            else delete fieldStyles[fieldId];
+            if (Object.keys(next).length) editor.fieldStyles[fieldId] = next;
+            else delete editor.fieldStyles[fieldId];
 
-            updateRenderedWording(rendered, wording, fieldStyles, extraLines);
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
             drawPages();
             buildFields();
         }
@@ -201,7 +185,7 @@ mountEventPicker({
 });
     
     // Load and display optional add-ons.
-    availableAddOns = await getActiveAddOns();
+    editor.availableAddOns = await getActiveAddOns();
 
     await buildAddOnControls();
 
@@ -210,20 +194,16 @@ mountEventPicker({
     updatePrice();
     
 
-    draft = initDraft({
-        templateId: invitation.id,
+    editor.draft = initDraft({
+        templateId: editor.invitation.id,
         root: document,
         bannerHost: $("#fieldControls").parentElement,
         getState: getDraftState,
         applyState: applyDraftState
     });
-        const resetButton = document.createElement("button");
-    resetButton.type = "button";
-    resetButton.className = "field-line-button danger";
-    resetButton.textContent = "↺ Reset invitation";
-    resetButton.addEventListener("click", resetEditor);
-    $("#fieldControls").after(resetButton);
+       
 } catch (e) {
+    console.error(e);
     $("#editorTitle").textContent = "Unable to load invitation";
     $("#fieldControls").textContent = e.message;
 }
@@ -302,53 +282,32 @@ function hideOrderState() {
 }
 
 function activateField(fieldId) {
-    activeFieldId = fieldId;
+    editor.activeFieldId = fieldId;
 
-    const field = rendered.fields.find((f) => f.id === fieldId);
+    const field = editor.rendered.fields.find((f) => f.id === fieldId);
     if (!field || !field.occurrences.length) return;
 
     // Switch to the first page containing this field.
-    activePage = field.occurrences[0].pageIndex;
+    editor.activePage = field.occurrences[0].pageIndex;
 
     // Rebuild the preview with the selected field highlighted.
     drawPages();
 }
 
-function updateOptionPrice(key, values, priceElement) {
-    const selectedValue = selection[key];
 
-    // First option is the baseline/default option.
-    const defaultAdjustment = getOptionAdjustment(key, values[0]);
-    const selectedAdjustment = getOptionAdjustment(key, selectedValue);
-
-    const difference = selectedAdjustment - defaultAdjustment;
-
-    priceElement.className = "option-price";
-
-    if (difference > 0.000001) {
-        priceElement.textContent = `+${money(difference)} per invitation`;
-        priceElement.classList.add("price-increase");
-    } else if (difference < -0.000001) {
-        priceElement.textContent = `−${money(Math.abs(difference))} per invitation`;
-        priceElement.classList.add("price-decrease");
-    } else {
-        priceElement.textContent = "No price change";
-        priceElement.classList.add("price-neutral");
-    }
-}
 
 function getOptionAdjustment(key, value) {
-    if (key === "format") return Number(invitation.formatAdjustments?.[value] || 0);
+    if (key === "format") return Number(editor.invitation.formatAdjustments?.[value] || 0);
 
-    if (key === "paper") return Number(invitation.paperAdjustments?.[value] || 0);
+    if (key === "paper") return Number(editor.invitation.paperAdjustments?.[value] || 0);
 
-    if (key === "design") return Number(invitation.customizationFees?.[value] || 0);
+    if (key === "design") return Number(editor.invitation.customizationFees?.[value] || 0);
 
     return 0;
 }
 
 function getOptionBaseFee(key, value) {
-    if (key === "design") return Number(invitation.designBaseFees?.[value] || 0);
+    if (key === "design") return Number(editor.invitation.designBaseFees?.[value] || 0);
 
     return 0;
 }
@@ -371,9 +330,9 @@ function formatOptionPriceChange(perUnit, flat) {
 
 function buildOptions() {
     const groups = [
-        ["format", "Card format", invitation.formats],
-        ["paper", "Paper", invitation.papers],
-        ["design", "Design option", invitation.designOptions]
+        ["format", "Card format", editor.invitation.formats],
+        ["paper", "Paper", editor.invitation.papers],
+        ["design", "Design option", editor.invitation.designOptions]
     ];
 
     const container = $("#optionControls");
@@ -404,8 +363,8 @@ function buildOptions() {
                 menu.replaceChildren();
 
                 // Compare every option against the CURRENT selection.
-                const currentAdjustment = getOptionAdjustment(key, selection[key]);
-                const currentBaseFee = getOptionBaseFee(key, selection[key]);
+                const currentAdjustment = getOptionAdjustment(key, editor.selection[key]);
+                const currentBaseFee = getOptionBaseFee(key, editor.selection[key]);
 
                 values.forEach((value) => {
                     const difference = getOptionAdjustment(key, value) - currentAdjustment;
@@ -432,19 +391,19 @@ function buildOptions() {
                     option.append(name, price);
 
                     option.addEventListener("click", () => {
-    selection[key] = value;
+    editor.selection[key] = value;
 
     // Switching to plain Black resets all custom field colors.
     if (
         key === "design" &&
         String(value).trim().toLowerCase() === "black"
     ) {
-        Object.keys(fieldStyles).forEach(fieldId => {
-            if (fieldStyles[fieldId]) {
-                delete fieldStyles[fieldId].color;
+        Object.keys(editor.fieldStyles).forEach(fieldId => {
+            if (editor.fieldStyles[fieldId]) {
+                delete editor.fieldStyles[fieldId].color;
 
-                if (Object.keys(fieldStyles[fieldId]).length === 0) {
-                    delete fieldStyles[fieldId];
+                if (Object.keys(editor.fieldStyles[fieldId]).length === 0) {
+                    delete editor.fieldStyles[fieldId];
                 }
             }
         });
@@ -470,7 +429,7 @@ function buildOptions() {
                 trigger.replaceChildren();
 
                 const name = document.createElement("span");
-                name.textContent = selection[key];
+                name.textContent = editor.selection[key];
 
                 const price = document.createElement("span");
                 price.className = "dropdown-price price-neutral";
@@ -511,9 +470,9 @@ function buildOptions() {
 async function buildAddOnControls() {
     const container = $("#addOnControls");
     container.replaceChildren();
-    selectedAddOns = {};
+    editor.selectedAddOns = {};
 
-    const compatibleAddOns = availableAddOns.filter((addOn) => isAddOnAvailableForInvitation(addOn, id));
+    const compatibleAddOns = editor.availableAddOns.filter((addOn) => isAddOnAvailableForInvitation(addOn, id));
 
     if (!compatibleAddOns.length) {
         container.textContent = "No optional add-ons are currently available.";
@@ -551,7 +510,7 @@ async function buildAddOnControls() {
             revealedHiddenFieldIdsByDesign: {},
         };
 
-        selectedAddOns[addOn.id] = state;
+        editor.selectedAddOns[addOn.id] = state;
 
         const wrapper = document.createElement("div");
         wrapper.className = "addon-card";
@@ -1036,23 +995,7 @@ function formatAdjustment(amount) {
     return "";
 }
 
-function formatPriceDifference(amount) {
-    if (amount > 0.000001) return `+$${amount.toFixed(2)}`;
 
-    if (amount < -0.000001) return `−$${Math.abs(amount).toFixed(2)}`;
-
-    return "No price change";
-}
-
-function setPriceDifference(element, amount) {
-    element.textContent = formatPriceDifference(amount);
-
-    element.classList.remove("price-increase", "price-decrease", "price-neutral");
-
-    element.classList.add(
-        amount > 0.000001 ? "price-increase" : amount < -0.000001 ? "price-decrease" : "price-neutral"
-    );
-}
 
 function buildQuantityOptions() {
     const quantityInput = $("#quantity");
@@ -1060,7 +1003,7 @@ function buildQuantityOptions() {
     const menu = $("#mainQuantityMenu");
     const dropdown = $("#mainQuantityDropdown");
 
-    const quantities = getQuantityOptions(invitation);
+    const quantities = getQuantityOptions(editor.invitation);
 
     quantityInput.value = quantities.includes(50) ? "50" : quantities.length ? String(quantities[0]) : "";
 
@@ -1079,7 +1022,7 @@ function buildQuantityOptions() {
             return;
         }
 
-        const total = calculateEstimate(invitation, selection, qty);
+        const total = calculateEstimate(editor.invitation, editor.selection, qty);
         const perItem = total / qty;
 
         const name = document.createElement("span");
@@ -1096,7 +1039,7 @@ function buildQuantityOptions() {
         menu.replaceChildren();
 
         quantities.forEach((qty) => {
-            const total = calculateEstimate(invitation, selection, qty);
+            const total = calculateEstimate(editor.invitation, editor.selection, qty);
             const perItem = total / qty;
 
             const option = document.createElement("button");
@@ -1149,12 +1092,12 @@ function updateQuantityOptionPrices() {
     const trigger = $("#mainQuantityTrigger");
     const menu = $("#mainQuantityMenu");
 
-    if (!trigger || !menu || !invitation) return;
+    if (!trigger || !menu || !editor.invitation) return;
 
     const qty = Number($("#quantity").value);
 
     if (qty) {
-        const total = calculateEstimate(invitation, selection, qty);
+        const total = calculateEstimate(editor.invitation, editor.selection, qty);
         const perItem = total / qty;
 
         trigger.replaceChildren();
@@ -1170,11 +1113,11 @@ function updateQuantityOptionPrices() {
     }
 
     // Refresh all available quantity prices.
-    const quantities = getQuantityOptions(invitation);
+    const quantities = getQuantityOptions(editor.invitation);
     menu.replaceChildren();
 
     quantities.forEach((q) => {
-        const total = calculateEstimate(invitation, selection, q);
+        const total = calculateEstimate(editor.invitation, editor.selection, q);
         const perItem = total / q;
 
         const option = document.createElement("button");
@@ -1230,15 +1173,15 @@ function buildFields() {
     const container = $("#fieldControls");
     container.replaceChildren();
     
-    const activeFields = rendered.fields.filter((f) => !removedFields.includes(f.id));
+    const activeFields = editor.rendered.fields.filter((f) => !editor.removedFields.includes(f.id));
 
-    if (!rendered.fields.length) {
+    if (!editor.rendered.fields.length) {
         container.textContent =
             "This design has no editable wording fields.";
         return;
     }
 
-    const sections = invitation.pages.map(page => {
+    const sections = editor.invitation.pages.map(page => {
         const section = document.createElement("div");
         section.className = "field-page-section";
 
@@ -1267,7 +1210,7 @@ function buildFields() {
 
         if (
             f.hiddenFromEditor &&
-            !revealedHiddenFieldIds.has(f.id)
+            !editor.revealedHidden.has(f.id)
         ) {
             const group = hiddenGroupByField.get(f);
 
@@ -1280,7 +1223,7 @@ function buildFields() {
 
                 button.addEventListener("click", () => {
                     group.forEach(field => {
-                        revealedHiddenFieldIds.add(field.id);
+                        editor.revealedHidden.add(field.id);
                     });
                     buildFields();
                 });
@@ -1318,13 +1261,13 @@ function buildFields() {
 
         if (f.required) input.required = true;
 
-        input.value = wording[f.id] ?? f.defaultValue ?? "";
+        input.value = editor.wording[f.id] ?? f.defaultValue ?? "";
 
         input.addEventListener("focus", () => activateField(f.id));
 
         const updateField = () => {
-            wording[f.id] = input.value;
-            updateRenderedWording(rendered, wording, fieldStyles, extraLines);
+            editor.wording[f.id] = input.value;
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
             drawPages();
         };
 
@@ -1353,7 +1296,7 @@ function buildFields() {
         labelRow.className = "field-label-row";
         labelRow.appendChild(label);
         
-const isExtra = extraLines.some((e) => e.id === f.id);
+const isExtra = editor.extraLines.some((e) => e.id === f.id);
 const tools = document.createElement("span");
 tools.className = "field-line-tools";
 
@@ -1379,14 +1322,14 @@ if (isExtra) {
         if (f.advanced) {
             const adv = createAdvancedControls(
                 f,
-                fieldStyles,
+                editor.fieldStyles,
                 () => {
                     updateRenderedWording(
-                        rendered, wording, fieldStyles, extraLines
+                        editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines
                     );
                     drawPages();
                 },
-                selection.design
+                editor.selection.design
             );
 
             labelRow.append(adv.toggle);
@@ -1427,7 +1370,7 @@ if (isExtra) {
 
 // One "Hide optional fields" button after each revealed group.
 hiddenGroups.forEach((group) => {
-    const revealed = group.filter((f) => revealedHiddenFieldIds.has(f.id));
+    const revealed = group.filter((f) => editor.revealedHidden.has(f.id));
     if (!revealed.length) return;
 
     const lastField = revealed[revealed.length - 1];
@@ -1445,15 +1388,15 @@ hiddenGroups.forEach((group) => {
 
     hideButton.addEventListener("click", () => {
         // Only this group is hidden again; other open groups stay open.
-        group.forEach((f) => revealedHiddenFieldIds.delete(f.id));
+        group.forEach((f) => editor.revealedHidden.delete(f.id));
         buildFields();
     });
 
     lastWrapper.after(hideButton);
 });
 sections.forEach((section, pageIndex) => {
-    const gone = rendered.fields.filter(
-        (f) => removedFields.includes(f.id) && (f.occurrences[0]?.pageIndex ?? 0) === pageIndex
+    const gone = editor.rendered.fields.filter(
+        (f) => editor.removedFields.includes(f.id) && (f.occurrences[0]?.pageIndex ?? 0) === pageIndex
     );
     if (!gone.length) return;
 
@@ -1479,111 +1422,11 @@ sections.forEach((section, pageIndex) => {
 });    
 }
 
-function createHebrewKeyboard(input, updateField) {
-    const keyboard = document.createElement("div");
-    keyboard.className = "hebrew-keyboard";
-    keyboard.hidden = true;
 
-    const rows = [
-        ["ק", "ר", "א", "ט", "ו", "ן", "ם", "פ"],
-        ["ש", "ד", "ג", "כ", "ע", "י", "ח", "ל", "ך", "ף"],
-        ["ז", "ס", "ב", "ה", "נ", "מ", "צ", "ת", "ץ"],
-        [".", ",", "?", "!", ":", ";", "'", '"', "־", "׳", "״"]
-    ];
-
-    function insertText(text) {
-        input.focus();
-
-        const start = input.selectionStart ?? input.value.length;
-        const end = input.selectionEnd ?? start;
-
-        const newValue = input.value.slice(0, start) + text + input.value.slice(end);
-
-        if (newValue.length > input.maxLength) return;
-
-        input.setRangeText(text, start, end, "end");
-
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        updateField();
-    }
-
-    rows.forEach((chars) => {
-        const row = document.createElement("div");
-        row.className = "hebrew-keyboard-row";
-
-        chars.forEach((char) => {
-            const key = document.createElement("button");
-            key.type = "button";
-            key.className = "hebrew-key";
-            key.textContent = char;
-
-            key.addEventListener("mousedown", (e) => e.preventDefault());
-            key.addEventListener("click", () => insertText(char));
-
-            row.appendChild(key);
-        });
-
-        keyboard.appendChild(row);
-    });
-
-    // Special keys.
-    const specialRow = document.createElement("div");
-    specialRow.className = "hebrew-keyboard-row special-keys";
-
-    function addSpecialKey(text, className, action, title) {
-        const key = document.createElement("button");
-        key.type = "button";
-        key.className = "hebrew-key " + className;
-        key.textContent = text;
-        key.title = title || text;
-
-        key.addEventListener("mousedown", (e) => e.preventDefault());
-        key.addEventListener("click", action);
-
-        specialRow.appendChild(key);
-    }
-
-    addSpecialKey("Space", "space-key", () => insertText(" "), "Insert space");
-
-    addSpecialKey(
-        "⌫",
-        "backspace-key",
-        () => {
-            input.focus();
-
-            let start = input.selectionStart ?? input.value.length;
-            let end = input.selectionEnd ?? start;
-
-            if (start === end && start > 0) {
-                start--;
-            }
-
-            input.setRangeText("", start, end, "end");
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-            updateField();
-        },
-        "Backspace"
-    );
-
-    addSpecialKey(
-        "↵ Enter",
-        "enter-key",
-        () => {
-            // A single-line input cannot contain a newline.
-            // In that case Enter inserts a space instead.
-            insertText(input.tagName === "TEXTAREA" ? "\n" : " ");
-        },
-        "Insert newline"
-    );
-
-    keyboard.appendChild(specialRow);
-
-    return keyboard;
-}
 
 function highlightActiveField(activeElement) {
     const matches = [...activeElement.querySelectorAll("[data-field]")].filter(
-        (el) => el.getAttribute("data-field") === activeFieldId
+        (el) => el.getAttribute("data-field") === editor.activeFieldId
     );
 
     matches.forEach((el) => {
@@ -1623,16 +1466,16 @@ function drawPages() {
     const thumbs = $("#pageThumbs");
     const large = $("#largePreview");
 
-    if (!rendered || !rendered.pages.length) return;
+    if (!editor.rendered || !editor.rendered.pages.length) return;
 
-    activePage = Math.max(0, Math.min(activePage, rendered.pages.length - 1));
+    editor.activePage = Math.max(0, Math.min(editor.activePage, editor.rendered.pages.length - 1));
 
     thumbs.replaceChildren();
     large.replaceChildren();
 
-    rendered.pages.forEach((p, i) => {
+    editor.rendered.pages.forEach((p, i) => {
         const b = document.createElement("button");
-        b.className = "thumb" + (i === activePage ? " active" : "");
+        b.className = "thumb" + (i === editor.activePage ? " active" : "");
         b.type = "button";
 
         const thumbFrame = document.createElement("div");
@@ -1648,7 +1491,7 @@ function drawPages() {
         b.append(label);
 
         b.addEventListener("click", () => {
-            activePage = i;
+            editor.activePage = i;
             drawPages();
         });
 
@@ -1658,26 +1501,26 @@ function drawPages() {
     });
 
     // Display only the selected page in the large preview.
-    const activeElement = rendered.pages[activePage].element.cloneNode(true);
+    const activeElement = editor.rendered.pages[editor.activePage].element.cloneNode(true);
 
     large.append(activeElement);
     centerAnchoredText(activeElement);
-    applyMonogram(activeElement, activePage);
+    applyMonogram(activeElement, editor.activePage);
     syncZoomPreview();
 
-    if (activeFieldId) {
+    if (editor.activeFieldId) {
         highlightActiveField(activeElement);
     }
 
     $("#pageLabel").textContent =
-        `${rendered.pages[activePage].page.label} · Page ${activePage + 1} of ${rendered.pages.length}`;
+        `${editor.rendered.pages[editor.activePage].page.label} · Page ${editor.activePage + 1} of ${editor.rendered.pages.length}`;
     
     const k = Number(activeElement.querySelector("svg")?.dataset.flowScale || 1);
 if (k < 0.995) $("#pageLabel").textContent += ` · text scaled to ${Math.round(k * 100)}%`;
 
-    $("#prevPage").disabled = activePage === 0;
-    $("#nextPage").disabled = activePage === rendered.pages.length - 1;
-    monogramPanel?.attach();
+    $("#prevPage").disabled = editor.activePage === 0;
+    $("#nextPage").disabled = editor.activePage === editor.rendered.pages.length - 1;
+    editor.monogramPanel?.attach();
     
     document.dispatchEvent(new Event("draft:changed"));
 }
@@ -1685,22 +1528,22 @@ if (k < 0.995) $("#pageLabel").textContent += ` · text scaled to ${Math.round(k
 function refresh() {
     const target = document.createElement("div");
     return renderInvitation({
-        invitation,
+        invitation: editor.invitation,
         target,
-        wording,
-        styles: fieldStyles,
-        extraLines,
-        removedFields,
-        options: selection
+        wording:editor.wording,
+        styles: editor.fieldStyles,
+        extraLines: editor.extraLines,
+        removedFields: editor.removedFields,
+        options: editor.selection
     }).then((r) => {
-        rendered = r;
+        editor.rendered = r;
         drawPages();
         updatePrice();
     });
 }
 
 function updatePrice() {
-    if (!invitation) return;
+    if (!editor.invitation) return;
     updateQuantityOptionPrices();
     const qty = Number($("#quantity").value);
     const invoice = $("#orderInvoice");
@@ -1708,7 +1551,7 @@ function updatePrice() {
     const liveTotal = document.getElementById("liveOrderTotalAmount");
 
     // Validate quantity.
-    if (!getQuantityOptions(invitation).includes(qty)) {
+    if (!getQuantityOptions(editor.invitation).includes(qty)) {
         $("#estimate").textContent = "Estimated order total: —";
         $("#unitEstimate").textContent = "";
 
@@ -1728,19 +1571,18 @@ function updatePrice() {
     }
 
     // Calculate invitation price.
-    // Calculate invitation price.
-    const invitationTotal = calculateEstimate(invitation, selection, qty);
+    const invitationTotal = calculateEstimate(editor.invitation, editor.selection, qty);
 
     let addOnTotal = 0;
 
     const invoiceItems = []; // must come first
 
     // Invitation line item (replacement block starts here).
-    const designBaseFee = Number(invitation.designBaseFees?.[selection.design] || 0);
+    const designBaseFee = Number(editor.invitation.designBaseFees?.[editor.selection.design] || 0);
     const cardsTotal = invitationTotal - designBaseFee;
 
     invoiceItems.push({
-        title: invitation.title,
+        title: editor.invitation.title,
         description: `${qty} invitations · ${money(cardsTotal / qty)} each`,
         price: cardsTotal
     });
@@ -1748,16 +1590,16 @@ function updatePrice() {
     if (designBaseFee > 0) {
         invoiceItems.push({
             title: "Design fee",
-            description: selection.design,
+            description: editor.selection.design,
             price: designBaseFee
         });
     }
 
     // Calculate each selected add-on separately.
-    for (const [addOnId, state] of Object.entries(selectedAddOns)) {
+    for (const [addOnId, state] of Object.entries(editor.selectedAddOns)) {
         if (!state.enabled) continue;
 
-        const addOn = availableAddOns.find((a) => a.id === addOnId);
+        const addOn = editor.availableAddOns.find((a) => a.id === addOnId);
         if (!addOn) continue;
 
         const design = addOn.designs?.find((d) => d.id === state.design);
@@ -1801,7 +1643,7 @@ function updatePrice() {
     invoice.appendChild(heading);
 
     // Invoice items.
-    invoiceItems.forEach((item, index) => {
+    invoiceItems.forEach((item) => {
         const row = document.createElement("div");
         row.className = "invoice-item";
 
@@ -1850,11 +1692,11 @@ function updatePrice() {
 }
 
 $("#prevPage").addEventListener("click", () => {
-    activePage = Math.max(0, activePage - 1);
+    editor.activePage = Math.max(0, editor.activePage - 1);
     drawPages();
 });
 $("#nextPage").addEventListener("click", () => {
-    activePage = Math.min(rendered.pages.length - 1, activePage + 1);
+    editor.activePage = Math.min(editor.rendered.pages.length - 1, editor.activePage + 1);
     drawPages();
 });
 
@@ -1863,7 +1705,7 @@ $("#reviewButton").addEventListener("click", () => {
     const email = $("#customerEmail").value.trim();
     const qty = Number($("#quantity").value);
 
-    const validQuantities = getQuantityOptions(invitation);
+    const validQuantities = getQuantityOptions(editor.invitation);
 
     if (
         !name ||
@@ -1877,10 +1719,10 @@ $("#reviewButton").addEventListener("click", () => {
     }
 
     // Validate enabled add-ons.
-    for (const [addOnId, state] of Object.entries(selectedAddOns)) {
+    for (const [addOnId, state] of Object.entries(editor.selectedAddOns)) {
         if (!state.enabled) continue;
 
-        const addOn = availableAddOns.find((a) => a.id === addOnId);
+        const addOn = editor.availableAddOns.find((a) => a.id === addOnId);
         if (!addOn) continue;
 
         const wording = state.wordingByDesign?.[state.design] || {};
@@ -1911,7 +1753,7 @@ $("#reviewButton").addEventListener("click", () => {
     }
 
     // Collect selected add-ons BEFORE building the summary.
-    const orderAddOns = Object.entries(selectedAddOns)
+    const orderAddOns = Object.entries(editor.selectedAddOns)
         .filter(([addOnId, state]) => state.enabled)
         .map(([addOnId, state]) => ({
             addOnId,
@@ -1923,25 +1765,25 @@ $("#reviewButton").addEventListener("click", () => {
 
     // Build order summary.
     const summary = {
-        Invitation: invitation.title,
-        Format: selection.format,
-        Paper: selection.paper,
-        Design: selection.design,
+        Invitation: editor.invitation.title,
+        Format: editor.selection.format,
+        Paper: editor.selection.paper,
+        Design: editor.selection.design,
         Quantity: qty,
         Name: name,
         Email: email,
         Phone: $("#customerPhone").value,
         Notes: $("#orderNotes").value,
         Estimate: $("#estimate").textContent,
-        Monogram: placementPages(mono).length
-            ? "Yes — " + placementPages(mono).map((i) => rendered.pages[i]?.page.label || `Page ${i + 1}`).join(", ")
+        Monogram: placementPages(editor.mono).length
+            ? "Yes — " + placementPages(editor.mono).map((i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`).join(", ")
             : "None",
         };
 
     summary["Add-ons"] = orderAddOns.length
         ? orderAddOns
               .map((addOn) => {
-                  const definition = availableAddOns.find((a) => a.id === addOn.addOnId);
+                  const definition = editor.availableAddOns.find((a) => a.id === addOn.addOnId);
 
                   const design = definition?.designs.find((d) => d.id === addOn.designId);
 
@@ -1953,9 +1795,9 @@ $("#reviewButton").addEventListener("click", () => {
     // Save pending order.
     window.pendingOrder = {
         invitationId: id,
-        selection,
-        wording,
-        fieldStyles: { ...fieldStyles },
+        selection: editor.selection,
+        wording: editor.wording,
+        fieldStyles: { ...editor.fieldStyles },
         quantity: qty,
         addOns: orderAddOns,
         customer: {
@@ -1964,8 +1806,8 @@ $("#reviewButton").addEventListener("click", () => {
             phone: $("#customerPhone").value,
             notes: $("#orderNotes").value
         },
-        extraLines: extraLines.map((e) => ({ ...e })),
-        removedFields: [...removedFields]
+        extraLines: editor.extraLines.map((e) => ({ ...e })),
+        removedFields: [...editor.removedFields]
     };
 
     $("#reviewSummary").innerHTML =
@@ -1991,10 +1833,10 @@ $("#submitOrder").addEventListener("click", async () => {
         if (!CONFIG.backendUrl || CONFIG.backendUrl.includes("REPLACE_WITH"))
             throw new Error("The order backend has not been configured. No order was submitted.");
         
- if (mono && placementPages(mono).length && !mono.fileId) {
-    await uploadMonogram(mono, { scriptUrl: CONFIG.backendUrl });
+ if (editor.mono && placementPages(editor.mono).length && !editor.mono.fileId) {
+    await uploadMonogram(editor.mono, { scriptUrl: CONFIG.backendUrl });
 }
-window.pendingOrder.monogram = serializeMonogram(mono);   // '' when it's on no page
+window.pendingOrder.monogram = serializeMonogram(editor.mono);   // '' when it's on no page
 
         const response = await fetch(CONFIG.backendUrl, {
             method: "POST",
@@ -2007,7 +1849,7 @@ window.pendingOrder.monogram = serializeMonogram(mono);   // '' when it's on no 
         if (!result.success || !result.reference)
             throw new Error(result.error || "The server did not confirm the order.");
         
-        draft?.clear();
+        editor.draft?.clear();
 
         showOrderState("done", result.reference);
     } catch (e) {
@@ -2040,17 +1882,12 @@ document.addEventListener("click", (event) => {
         return;
     }
 
-    if (activeFieldId !== null) {
-        activeFieldId = null;
+    if (editor.activeFieldId !== null) {
+        editor.activeFieldId = null;
         drawPages();
     }
 });
-function esc(s) {
-    return String(s ?? "").replace(
-        /[&<>"']/g,
-        (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
-    );
-}
+
 
 
 /* =========================================
@@ -2125,8 +1962,8 @@ zoomPreview.innerHTML = `
     
     zoomPreview.querySelector(".zoom-page-prev")
     .addEventListener("click", () => {
-        if (activePage > 0) {
-            activePage--;
+        if (editor.activePage > 0) {
+            editor.activePage--;
             drawPages();
             resetZoom();
         }
@@ -2134,8 +1971,8 @@ zoomPreview.innerHTML = `
 
 zoomPreview.querySelector(".zoom-page-next")
     .addEventListener("click", () => {
-        if (activePage < rendered.pages.length - 1) {
-            activePage++;
+        if (editor.activePage < editor.rendered.pages.length - 1) {
+            editor.activePage++;
             drawPages();
             resetZoom();
         }
@@ -2301,10 +2138,10 @@ function syncZoomPreview() {
     }
     
     zoomPreview.querySelector(".zoom-page-prev").disabled =
-    activePage === 0;
+    editor.activePage === 0;
 
 zoomPreview.querySelector(".zoom-page-next").disabled =
-    activePage === rendered.pages.length - 1;
+    editor.activePage === editor.rendered.pages.length - 1;
 }
 
 function openZoomPreview() {
@@ -2432,10 +2269,10 @@ function lineButton(label, title, onClick, extra = "") {
 }
 
 async function insertLine(refId, position) {
-    const entry = createExtraLine(extraLines, refId, position);
-    extraLines = [...extraLines, entry];
-    if (fieldStyles[refId]) fieldStyles[entry.id] = { ...fieldStyles[refId] };
-    activeFieldId = entry.id;
+    const entry = createExtraLine(editor.extraLines, refId, position);
+    editor.extraLines = [...editor.extraLines, entry];
+    if (editor.fieldStyles[refId]) editor.fieldStyles[entry.id] = { ...editor.fieldStyles[refId] };
+    editor.activeFieldId = entry.id;
     await refresh();
     buildFields();
     const input = document.querySelector(`#fieldControls [data-field="${CSS.escape(entry.id)}"]`);
@@ -2444,23 +2281,23 @@ async function insertLine(refId, position) {
 }
 
 function removeLine(id) {
-    extraLines = removeExtraLine(extraLines, id);
-    delete wording[id];
-    delete fieldStyles[id];
-    revealedHiddenFieldIds.delete(id);
-    if (activeFieldId === id) activeFieldId = null;
+    editor.extraLines = removeExtraLine(editor.extraLines, id);
+    delete editor.wording[id];
+    delete editor.fieldStyles[id];
+    editor.revealedHidden.delete(id);
+    if (editor.activeFieldId === id) editor.activeFieldId = null;
     refresh().then(buildFields);
 }
 
 function removeTemplateLine(id) {
-    if (!removedFields.includes(id)) removedFields = [...removedFields, id];
-    revealedHiddenFieldIds.delete(id);
-    if (activeFieldId === id) activeFieldId = null;
+    if (!editor.removedFields.includes(id)) editor.removedFields = [...editor.removedFields, id];
+    editor.revealedHidden.delete(id);
+    if (editor.activeFieldId === id) editor.activeFieldId = null;
     refresh().then(buildFields);
 }
 
 function restoreLine(id) {
-    removedFields = removedFields.filter((x) => x !== id);
+    editor.removedFields = editor.removedFields.filter((x) => x !== id);
     refresh().then(buildFields);
 }
 
@@ -2470,7 +2307,7 @@ function svgOf(el) {
 
 function applyMonogram(pageEl, pageIndex) {
     const svg = svgOf(pageEl);
-    if (svg) renderMonogram(svg, mono, pageIndex);
+    if (svg) renderMonogram(svg, editor.mono, pageIndex);
 }
 
 function syncMonogramThumbs() {
@@ -2479,12 +2316,13 @@ function syncMonogramThumbs() {
 
 function getDraftState() {
     return {
-        fields: Object.fromEntries(Object.entries(wording).filter(([, v]) => v)),
-        styles: fieldStyles,
-        extraLines,
-        removedFields,
-        selection: { ...selection },
+        fields: Object.fromEntries(Object.entries(editor.wording).filter(([, v]) => v)),
+        styles: editor.fieldStyles,
+        extraLines: editor.extraLines,
+        removedFields: editor.removedFields,
+        selection: { ...editor.selection },
         qty: Number($("#quantity").value) || null,
+        picker: collectControls(editor.pickerSlot),
         contact: {
             name: $("#customerName").value,
             email: $("#customerEmail").value,
@@ -2495,25 +2333,25 @@ function getDraftState() {
 }
 
 async function applyDraftState(s, { valuesOnly }) {
-    const ids = new Set(rendered.fields.map((f) => f.id));
+    const ids = new Set(editor.rendered.fields.map((f) => f.id));
 
     if (s.reset) {
-        wording = {};
+        editor.wording = {};
         ["#customerName", "#customerEmail", "#customerPhone"].forEach((sel) => ($(sel).value = ""));
     } else if (valuesOnly) {
         // Other template: only fill fields this template actually has.
         for (const [k, v] of Object.entries(s.fields || {})) {
-            if (ids.has(k) && !removedFields.includes(k)) wording[k] = v;
+            if (ids.has(k) && !editor.removedFields.includes(k)) editor.wording[k] = v;
         }
     } else {
-        wording = { ...(s.fields || {}) };
-        fieldStyles = { ...(s.styles || {}) };
-        extraLines = s.extraLines || [];
-        removedFields = s.removedFields || [];
-        const pick = (key, list) => { if (list?.includes(s.selection?.[key])) selection[key] = s.selection[key]; };
-        pick("format", invitation.formats);
-        pick("paper", invitation.papers);
-        pick("design", invitation.designOptions);
+        editor.wording = { ...(s.fields || {}) };
+        editor.fieldStyles = { ...(s.styles || {}) };
+        editor.extraLines = s.extraLines || [];
+        editor.removedFields = s.removedFields || [];
+        const pick = (key, list) => { if (list?.includes(s.selection?.[key])) editor.selection[key] = s.selection[key]; };
+        pick("format", editor.invitation.formats);
+        pick("paper", editor.invitation.papers);
+        pick("design", editor.invitation.designOptions);
     }
 
     if (!s.reset) {
@@ -2522,11 +2360,13 @@ async function applyDraftState(s, { valuesOnly }) {
         if (c.email) $("#customerEmail").value = c.email;
         if (c.phone) $("#customerPhone").value = c.phone;
         if (!valuesOnly && c.notes) $("#orderNotes").value = c.notes;
-        if (s.qty && getQuantityOptions(invitation).includes(s.qty)) $("#quantity").value = String(s.qty);
+        if (s.qty && getQuantityOptions(editor.invitation).includes(s.qty)) $("#quantity").value = String(s.qty);
     }
 
     await refresh();
     buildFields();
+        if (s.reset) restoreControls(editor.pickerSlot, {}, { clear: true });
+    else if (s.picker) restoreControls(editor.pickerSlot, s.picker);
     if (!valuesOnly) buildOptions(); // redraws the format/paper/design dropdowns
     updatePrice();
 }
@@ -2534,34 +2374,59 @@ async function applyDraftState(s, { valuesOnly }) {
 async function resetEditor() {
     const s = getDraftState();
 const dirty =
-    Object.keys(s.fields).length || extraLines.length || removedFields.length ||
-    Object.keys(fieldStyles).length || mono;
+    Object.keys(s.fields).length || editor.extraLines.length || editor.removedFields.length ||
+    Object.keys(editor.fieldStyles).length || editor.mono;
 if (dirty && !confirm("Reset the invitation to its original wording and design?")) return;
 
-    draft?.reset();
+    editor.draft?.reset();
 
-    wording = {};
-    fieldStyles = {};
-    extraLines = [];
-    removedFields = [];
-    activeFieldId = null;
-    mono = null;
-    revealedHiddenFieldIds.clear();
-    shrinkBackup.clear();
+    editor.wording = {};
+    editor.fieldStyles = {};
+    editor.extraLines = [];
+    editor.removedFields = [];
+    editor.activeFieldId = null;
+    editor.mono = null;
+    editor.revealedHidden.clear();
+    editor.shrinkBackup.clear();
 
-    selection = {
-        format: invitation.formats[0],
-        paper: invitation.papers[0],
-        design: invitation.designOptions[0]
+    editor.selection = {
+        format: editor.invitation.formats[0],
+        paper: editor.invitation.papers[0],
+        design: editor.invitation.designOptions[0]
     };
 
-    const quantities = getQuantityOptions(invitation);
+    const quantities = getQuantityOptions(editor.invitation);
     $("#quantity").value = quantities.includes(50) ? "50" : String(quantities[0] ?? "");
 
     await refresh();
     buildFields();
     buildOptions();
     await buildAddOnControls();
+    restoreControls(editor.pickerSlot, {}, { clear: true });
     syncMonogramThumbs();
     updatePrice();
 }
+
+function addResetButton() {
+    const previewWrap = document.querySelector(".large-preview-wrap");
+    if (!previewWrap || previewWrap.querySelector(".preview-reset-button")) return;
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    // Reuses the zoom button's look, then .preview-reset-button shifts it over.
+    btn.className = "preview-zoom-button preview-reset-button";
+    btn.title = "Reset invitation";
+    btn.setAttribute("aria-label", "Reset invitation");
+    btn.innerHTML = `
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 6h18"/>
+            <path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/>
+            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+            <path d="M10 11v6M14 11v6"/>
+        </svg>`;
+    btn.addEventListener("click", resetEditor);
+    previewWrap.appendChild(btn);
+}
+
+Object.assign(hooks, { refresh, redraw: drawPages, rebuildFields: buildFields, updatePrice });
