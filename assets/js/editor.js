@@ -1,12 +1,6 @@
 import { getStoreData, getInvitation } from "./data.js";
 import { renderInvitation, updateRenderedWording, centerAnchoredText } from "./template-renderer.js";
-import {
-    calculateEstimate,
-    getQuantityOptions,
-    validatePricing,
-    money,
-    calculateAddOnTotal
-} from "./pricing.js";
+import {calculateEstimate,getQuantityOptions,validatePricing,money,calculateAddOnTotal} from "./pricing.js";
 import { CONFIG } from "./config.js";
 import { getActiveAddOns, isAddOnAvailableForInvitation } from "./addons-data.js";
 import { createAdvancedControls } from "./field-advanced.js";
@@ -26,10 +20,6 @@ initTour({ steps });
 const
 params = new URLSearchParams(location.search),
     id = params.get("id");
-
- 
-
-
 
 // Where "Start over" goes. Change this if your home screen is elsewhere.
 const HOME_URL = new URL("../", location.href).href;
