@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="5.5in"
+     height="4.25in"
+     viewBox="0 0 396 306">
+  <metadata>
+    <font-declaration
+      data-font-family="Archivo"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,400&amp;display=swap"
+      data-font-weight="400"
+      data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,400&display=swap");
+    ]]></style>
+  </defs>
+
+  <rect x="0" y="0" width="396" height="306" fill="#ffffff" />
+
+  <text x="198.8" y="55" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="middle">YOUR PRESENCE WILL ENHANCE OUR SIMCHA</text>
+
+  <line x1="43" y1="148" x2="343" y2="148" stroke="#000000" stroke-width="0.6" />
+
+  <line x1="43" y1="189" x2="83" y2="189" stroke="#000000" stroke-width="0.6" />
+  <text x="90" y="189" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">WILL ATTEND DINNER</text>
+
+  <line x1="43" y1="219" x2="83" y2="219" stroke="#000000" stroke-width="0.6" />
+  <text x="90" y="219" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">CHUPAH/SIMCHAS CHOSSON V’KALLAH</text>
+
+  <line x1="43" y1="251" x2="83" y2="251" stroke="#000000" stroke-width="0.6" />
+  <text x="90" y="251" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">WILL BE UNABLE TO ATTEND</text>
+</svg>

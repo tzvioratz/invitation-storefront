@@ -17,18 +17,16 @@ import steps from './tour-steps.js';
 import { mountMonogramPanel } from './monogram-panel.js';
 import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages  } from './monogram.js';
 import { editor, hooks } from "./editor-state.js";
-import { initDraft } from './draft-store.js';
-
+import { initDraft, collectControls, restoreControls } from './draft-store.js';
+import {$,esc} from './dom.js'
+import { createHebrewKeyboard } from "./hebrew-keyboard.js";
 
 initTour({ steps });
-
-
-const $ = (s) => document.querySelector(s),
-    params = new URLSearchParams(location.search),
+const
+params = new URLSearchParams(location.search),
     id = params.get("id");
+
  
-let monogramPanel = null;
-let draft = null;
 
 let zoomPreview = null;
 let zoomStage = null;
@@ -88,7 +86,7 @@ try {
     addResetButton();
     drawPages();
     
-    monogramPanel = mountMonogramPanel($("#monogramPanel"), {
+    editor.monogramPanel = mountMonogramPanel($("#monogramPanel"), {
     getSvg: () => svgOf($("#largePreview")),
     getMono: () => editor.mono,
     setMono: (m) => { editor.mono = m; },
@@ -99,11 +97,11 @@ try {
 });
     
     // Date & times picker (autofills fields tagged with data-autofill)
-const pickerSlot = document.createElement("div");
-$("#fieldControls").before(pickerSlot);
+    editor.pickerSlot = document.createElement("div");
+$("#fieldControls").before(editor.pickerSlot);
 
 mountEventPicker({
-    container: pickerSlot,
+    container: editor.pickerSlot,
     getTargets: () =>
         editor.rendered.fields
             .filter((f) => !editor.removedFields.includes(f.id) && !editor.extraLines.some((e) => e.id === f.id))
@@ -196,7 +194,7 @@ mountEventPicker({
     updatePrice();
     
 
-    draft = initDraft({
+    editor.draft = initDraft({
         templateId: editor.invitation.id,
         root: document,
         bannerHost: $("#fieldControls").parentElement,
@@ -1424,107 +1422,7 @@ sections.forEach((section, pageIndex) => {
 });    
 }
 
-function createHebrewKeyboard(input, updateField) {
-    const keyboard = document.createElement("div");
-    keyboard.className = "hebrew-keyboard";
-    keyboard.hidden = true;
 
-    const rows = [
-        ["ק", "ר", "א", "ט", "ו", "ן", "ם", "פ"],
-        ["ש", "ד", "ג", "כ", "ע", "י", "ח", "ל", "ך", "ף"],
-        ["ז", "ס", "ב", "ה", "נ", "מ", "צ", "ת", "ץ"],
-        [".", ",", "?", "!", ":", ";", "'", '"', "־", "׳", "״"]
-    ];
-
-    function insertText(text) {
-        input.focus();
-
-        const start = input.selectionStart ?? input.value.length;
-        const end = input.selectionEnd ?? start;
-
-        const newValue = input.value.slice(0, start) + text + input.value.slice(end);
-
-        if (newValue.length > input.maxLength) return;
-
-        input.setRangeText(text, start, end, "end");
-
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        updateField();
-    }
-
-    rows.forEach((chars) => {
-        const row = document.createElement("div");
-        row.className = "hebrew-keyboard-row";
-
-        chars.forEach((char) => {
-            const key = document.createElement("button");
-            key.type = "button";
-            key.className = "hebrew-key";
-            key.textContent = char;
-
-            key.addEventListener("mousedown", (e) => e.preventDefault());
-            key.addEventListener("click", () => insertText(char));
-
-            row.appendChild(key);
-        });
-
-        keyboard.appendChild(row);
-    });
-
-    // Special keys.
-    const specialRow = document.createElement("div");
-    specialRow.className = "hebrew-keyboard-row special-keys";
-
-    function addSpecialKey(text, className, action, title) {
-        const key = document.createElement("button");
-        key.type = "button";
-        key.className = "hebrew-key " + className;
-        key.textContent = text;
-        key.title = title || text;
-
-        key.addEventListener("mousedown", (e) => e.preventDefault());
-        key.addEventListener("click", action);
-
-        specialRow.appendChild(key);
-    }
-
-    addSpecialKey("Space", "space-key", () => insertText(" "), "Insert space");
-
-    addSpecialKey(
-        "⌫",
-        "backspace-key",
-        () => {
-            input.focus();
-
-            let start = input.selectionStart ?? input.value.length;
-            let end = input.selectionEnd ?? start;
-
-            if (start === end && start > 0) {
-                start--;
-            }
-
-            input.setRangeText("", start, end, "end");
-            input.dispatchEvent(new Event("input", { bubbles: true }));
-            updateField();
-        },
-        "Backspace"
-    );
-
-    addSpecialKey(
-        "↵ Enter",
-        "enter-key",
-        () => {
-            // A single-line input cannot contain a newline.
-            // In that case Enter inserts a space instead.
-            insertText(input.tagName === "TEXTAREA" ? "\n" : " ");
-        },
-        "Insert newline"
-    );
-
-    keyboard.appendChild(specialRow);
-
-    return keyboard;
-}
 
 function highlightActiveField(activeElement) {
     const matches = [...activeElement.querySelectorAll("[data-field]")].filter(
@@ -1622,7 +1520,7 @@ if (k < 0.995) $("#pageLabel").textContent += ` · text scaled to ${Math.round(k
 
     $("#prevPage").disabled = editor.activePage === 0;
     $("#nextPage").disabled = editor.activePage === editor.rendered.pages.length - 1;
-    monogramPanel?.attach();
+    editor.monogramPanel?.attach();
     
     document.dispatchEvent(new Event("draft:changed"));
 }
@@ -1951,7 +1849,7 @@ window.pendingOrder.monogram = serializeMonogram(editor.mono);   // '' when it's
         if (!result.success || !result.reference)
             throw new Error(result.error || "The server did not confirm the order.");
         
-        draft?.clear();
+        editor.draft?.clear();
 
         showOrderState("done", result.reference);
     } catch (e) {
@@ -1989,12 +1887,7 @@ document.addEventListener("click", (event) => {
         drawPages();
     }
 });
-function esc(s) {
-    return String(s ?? "").replace(
-        /[&<>"']/g,
-        (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]
-    );
-}
+
 
 
 /* =========================================
@@ -2429,6 +2322,7 @@ function getDraftState() {
         removedFields: editor.removedFields,
         selection: { ...editor.selection },
         qty: Number($("#quantity").value) || null,
+        picker: collectControls(editor.pickerSlot),
         contact: {
             name: $("#customerName").value,
             email: $("#customerEmail").value,
@@ -2471,6 +2365,8 @@ async function applyDraftState(s, { valuesOnly }) {
 
     await refresh();
     buildFields();
+        if (s.reset) restoreControls(editor.pickerSlot, {}, { clear: true });
+    else if (s.picker) restoreControls(editor.pickerSlot, s.picker);
     if (!valuesOnly) buildOptions(); // redraws the format/paper/design dropdowns
     updatePrice();
 }
@@ -2482,7 +2378,7 @@ const dirty =
     Object.keys(editor.fieldStyles).length || editor.mono;
 if (dirty && !confirm("Reset the invitation to its original wording and design?")) return;
 
-    draft?.reset();
+    editor.draft?.reset();
 
     editor.wording = {};
     editor.fieldStyles = {};
@@ -2506,6 +2402,7 @@ if (dirty && !confirm("Reset the invitation to its original wording and design?"
     buildFields();
     buildOptions();
     await buildAddOnControls();
+    restoreControls(editor.pickerSlot, {}, { clear: true });
     syncMonogramThumbs();
     updatePrice();
 }

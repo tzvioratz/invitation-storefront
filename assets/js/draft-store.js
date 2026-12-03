@@ -146,6 +146,34 @@ function addCSS() {
   document.head.appendChild(style);
 }
 
+const CONTROLS = 'input, select, textarea';
+const keyOf = (c, i) => c.name || c.id || `#${i}`;
+const fire = (c) => {
+  c.dispatchEvent(new Event('input', { bubbles: true }));
+  c.dispatchEvent(new Event('change', { bubbles: true }));
+};
+
+export function collectControls(el) {
+  const out = {};
+  el?.querySelectorAll(CONTROLS).forEach((c, i) => {
+    out[keyOf(c, i)] = c.type === 'checkbox' || c.type === 'radio' ? c.checked : c.value;
+  });
+  return out;
+}
+
+// clear: true sets every control back to empty / first option
+export function restoreControls(el, values = {}, { clear = false } = {}) {
+  el?.querySelectorAll(CONTROLS).forEach((c, i) => {
+    const key = keyOf(c, i);
+    if (!clear && !(key in values)) return;
+    const v = clear ? null : values[key];
+    if (c.type === 'checkbox' || c.type === 'radio') c.checked = !!v;
+    else if (c.tagName === 'SELECT' && clear) c.selectedIndex = 0;
+    else c.value = clear ? '' : v;
+    fire(c);
+  });
+}
+
 export function initDraft({
   templateId,
   root,
@@ -188,11 +216,8 @@ export function initDraft({
       if (v) fields[k] = v;
     }
 
-    write('shared', {
-      fields,
-      contact: s.contact || prev.contact,
-      qty: s.qty
-    });
+        write('shared', { fields, contact: s.contact || prev.contact, qty: s.qty,
+                         picker: s.picker || prev.picker });
   }
 
   function schedule() {
