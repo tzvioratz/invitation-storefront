@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="5.5in"
+     height="4.25in"
+     viewBox="0 0 396 306">
+  <metadata>
+    <font-declaration
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
+      data-font-weight="300"
+      data-font-style="normal" />
+    <font-declaration
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
+      data-font-weight="400"
+      data-font-style="normal" />
+    <font-declaration
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
+      data-font-weight="500"
+      data-font-style="normal" />
+    <font-declaration
+      data-font-family="Frank Ruhl Libre"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
+      data-font-weight="700"
+      data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css">
+      <![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&display=swap");
+      ]]>
+    </style>
+  </defs>
+
+  <!-- White card background -->
+  <rect x="0" y="0" width="396" height="306" fill="#ffffff"/>
+
+  <!-- Subtle top decorative line -->
+  <line x1="120" y1="26" x2="276" y2="26" stroke="#1a1a1a" stroke-width="0.7" opacity="0.5"/>
+
+  <!-- Opening line -->
+  <text id="heb_opening_line" data-field="heb_opening_line" data-label="Opening Line" data-editor-hidden="true" x="198" y="66" font-family="Frank Ruhl Libre, serif" font-size="18" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">העליה לתורה תתקיים אי״ה</text>
+
+  <!-- Parasha -->
+  <text x="198" y="98" font-family="Frank Ruhl Libre, serif" font-size="20" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl" xml:space="preserve"><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true">בשבת קודש פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">שלח</tspan></text>
+
+  <!-- Synagogue name -->
+  <text id="heb_venue" data-field="heb_venue" data-label="Synagogue / Venue" x="198" y="135" font-family="Frank Ruhl Libre, serif" font-size="22" font-weight="700" fill="#1a1a1a" text-anchor="middle" direction="rtl">קהל אנשי ספרד</text>
+
+  <!-- Address (English) -->
+  <text id="heb_address" data-field="heb_address" data-label="Street Address" x="198" y="165" font-family="Frank Ruhl Libre, serif" font-size="15" font-weight="400" fill="#1a1a1a" text-anchor="middle">1250 MADISON AVENUE</text>
+  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="185" font-family="Frank Ruhl Libre, serif" font-size="15" font-weight="400" fill="#1a1a1a" text-anchor="middle">LAKEWOOD, NEW JERSEY</text>
+
+  <!-- Time -->
+  <text x="198" y="224" font-family="Frank Ruhl Libre, serif" font-size="18" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl" xml:space="preserve"><tspan id="heb_time_prefix" data-field="heb_time_prefix" data-label="Time Prefix" data-editor-hidden="true">שחרית בשעה </tspan><tspan id="heb_time" data-field="heb_time" data-label="Davening Time">8:30</tspan></text>
+
+  <!-- Kiddush -->
+  <text id="heb_kiddush" data-field="heb_kiddush" data-label="Kiddush Line" data-editor-hidden="true" x="198" y="254" font-family="Frank Ruhl Libre, serif" font-size="16" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">קידוש אחר התפילה</text>
+
+  <!-- Subtle bottom decorative line -->
+  <line x1="120" y1="280" x2="276" y2="280" stroke="#1a1a1a" stroke-width="0.7" opacity="0.5"/>
+
+</svg>
