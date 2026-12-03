@@ -31,7 +31,7 @@
   <text id="eng_marriage_of_children" data-field="eng_marriage_of_children" data-label="Marriage Line" data-editor-hidden="true" x="198" y="195" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
 
   <!-- Script names -->
-  <text xml:space="preserve" x="192" y="281" font-family="Ballet, cursive" font-size="46" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle"><tspan id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" data-center="true">Miri</tspan><tspan id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" font-size="25"> and</tspan></text>
+  <text xml:space="preserve" x="192" y="281" font-family="Ballet, cursive" font-size="46" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle"><tspan id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" data-center="true">Miri</tspan><tspan id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" font-size="25" dy="15"> and</tspan></text>
   <text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="216" y="334" font-family="Ballet, cursive" font-size="46" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle">Moishe</text>
 
   <!-- Date and time -->
