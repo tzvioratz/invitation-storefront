@@ -1,0 +1,165 @@
+/* Font picker window (font-picker.js). Appended to <body>, positioned next to its button. */
+.fp-pop {
+  --fp-bg: #fff;
+  --fp-fg: #1d1d1f;
+  --fp-muted: #6b6b70;
+  --fp-line: #e3e3e6;
+  --fp-hover: #f4f4f6;
+  --fp-accent: #3b5bdb;
+  --fp-accent-soft: #e8edff;
+
+  position: fixed;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  min-height: 220px;
+  background: var(--fp-bg);
+  color: var(--fp-fg);
+  border: 1px solid var(--fp-line);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
+  overflow: hidden;
+  font: 14px/1.3 system-ui, sans-serif;
+}
+
+/* Row 1: sample text + px */
+.fp-top {
+  display: flex;
+  gap: 8px;
+  padding: 12px 12px 8px;
+}
+.fp-text {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--fp-line);
+  border-radius: 8px;
+  font: inherit;
+}
+.fp-size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  border: 1px solid var(--fp-line);
+  border-radius: 8px;
+  color: var(--fp-muted);
+}
+.fp-size input {
+  width: 3.2em;
+  border: 0;
+  padding: 6px 0;
+  font: inherit;
+  color: var(--fp-fg);
+  text-align: end;
+  background: transparent;
+}
+.fp-text:focus, .fp-size:focus-within {
+  outline: 2px solid var(--fp-accent);
+  outline-offset: -1px;
+}
+
+/* Row 2: filters */
+.fp-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 12px 10px;
+  border-bottom: 1px solid var(--fp-line);
+}
+.fp-lang, .fp-chip {
+  padding: 5px 10px;
+  border: 1px solid var(--fp-line);
+  border-radius: 999px;
+  background: var(--fp-bg);
+  color: var(--fp-fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.fp-chip[aria-pressed="true"] {
+  background: var(--fp-accent-soft);
+  border-color: var(--fp-accent);
+  color: var(--fp-accent);
+}
+
+/* Font list */
+.fp-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 6px;
+}
+.fp-row {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.fp-row:hover, .fp-row:focus-visible {
+  background: var(--fp-hover);
+  outline: none;
+}
+.fp-row.is-current {
+  border-color: var(--fp-accent);
+  background: var(--fp-accent-soft);
+}
+.fp-row.is-pinned + .fp-row:not(.is-pinned) {
+  margin-top: 6px;
+  position: relative;
+}
+.fp-row.is-pinned + .fp-row:not(.is-pinned)::before {
+  content: "";
+  position: absolute;
+  inset: -4px 4px auto;
+  border-top: 1px solid var(--fp-line);
+}
+.fp-name {
+  font-size: 12px;
+  color: var(--fp-muted);
+}
+.fp-sample {
+  font-size: var(--fp-size, 28px);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fp-empty {
+  margin: 16px 8px;
+  color: var(--fp-muted);
+  text-align: center;
+}
+
+/* Footer */
+.fp-foot {
+  padding: 8px 12px;
+  border-top: 1px solid var(--fp-line);
+}
+.fp-google {
+  border: 0;
+  background: none;
+  padding: 4px 0;
+  color: var(--fp-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+@media (prefers-color-scheme: dark) {
+  .fp-pop {
+    --fp-bg: #1f1f22;
+    --fp-fg: #ececef;
+    --fp-muted: #9a9aa2;
+    --fp-line: #34343a;
+    --fp-hover: #2a2a2f;
+    --fp-accent: #8ea4ff;
+    --fp-accent-soft: #262d48;
+  }
+}
