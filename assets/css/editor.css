@@ -1428,3 +1428,11 @@ body.order-overlay-open { overflow: hidden; }
     gap: 1rem;
     margin: 1.5rem 0 .75rem;
 }
+
+.palette-colors { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 7px; }
+.control-section .palette-color { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .85rem; }
+.palette-color input[type="color"] { width: 38px; height: 30px; padding: 2px; border: 1px solid #d8d5cf; border-radius: 6px; background: #fff; cursor: pointer; }
+.palette-heading { font-weight: 600; }
+.color-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.color-swatch { width: 26px; height: 26px; padding: 0; border: 1px solid #bbb; border-radius: 50%; cursor: pointer; }
+.color-swatch[aria-pressed="true"] { outline: 2px solid #26384d; outline-offset: 2px; }

@@ -7,7 +7,7 @@ import { getHiddenFieldGroups } from "./field-discovery.js";
 // One wording field: input, Hebrew keyboard, Advanced panel, line tools.
 export function createFieldControl(f, {
     value, onInput, onFocus,
-    styles = null, onStyleChange = () => {}, designOption = "",
+    styles = null, onStyleChange = () => {}, designOption = "",palette = null,
     lines = null   // { isExtra, add(position), remove(), removeTemplate() }
 }) {
     const wrap = document.createElement("div");
@@ -57,7 +57,7 @@ export function createFieldControl(f, {
 
     let panel = null;
     if (f.advanced && styles) {
-        const adv = createAdvancedControls(f, styles, onStyleChange, designOption);
+        const adv = createAdvancedControls(f, styles, onStyleChange, designOption, palette);
         labelRow.append(adv.toggle);
         panel = adv.panel;
     }

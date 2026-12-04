@@ -12,6 +12,7 @@ draft: null,           // was the local `let draft`
     pickerSlot: null,
     fontSlot: null,
     get styles() { return this.fieldStyles; },
+    palette: [],
     fontMap: {}
 };
 

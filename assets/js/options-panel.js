@@ -1,6 +1,8 @@
 import { editor, hooks } from "./editor-state.js";
 import { $ } from "./dom.js";
 import { calculateEstimate, getQuantityOptions, money } from "./pricing.js";
+import { syncPalette, buildPaletteControls } from "./color-palette.js";
+import { updateRenderedWording } from "./template-renderer.js";
 
 function getOptionAdjustment(key, value) {
     if (key === "format") return Number(editor.invitation.formatAdjustments?.[value] || 0);
@@ -97,35 +99,19 @@ export function buildOptions() {
                     option.append(name, price);
 
                     option.addEventListener("click", () => {
-    editor.selection[key] = value;
+                        editor.selection[key] = value;
 
-    // Switching to plain Black resets all custom field colors.
-    if (
-        key === "design" &&
-        String(value).trim().toLowerCase() === "black"
-    ) {
-        Object.keys(editor.fieldStyles).forEach(fieldId => {
-            if (editor.fieldStyles[fieldId]) {
-                delete editor.fieldStyles[fieldId].color;
+                        updateTrigger();
+                        updateMenu();
+                        closeMenu();
 
-                if (Object.keys(editor.fieldStyles[fieldId]).length === 0) {
-                    delete editor.fieldStyles[fieldId];
-                }
-            }
-        });
-    }
-    
-    updateTrigger();
-    updateMenu();
-    closeMenu();
-
-    hooks.refresh();
-
-    // Rebuild advanced panels to show/hide the color controls.
-    if (key === "design") {
-        hooks.rebuildFields();
-    }
-});
+                        if (key === "design") {
+                            buildOptions(); // shows the right number of color pickers and drops disallowed line colors
+                            hooks.refresh().then(() => hooks.rebuildFields());
+                        } else {
+                            hooks.refresh();
+                        }
+                    });
 
                     menu.appendChild(option);
                 });
@@ -171,10 +157,18 @@ export function buildOptions() {
             wrapper.appendChild(heading);
             container.appendChild(wrapper);
         });
-        // The font picker lives in this section too; put it back after the rebuild.
+    
+        const palette = syncPalette(editor);
+    if (palette?.length) {
+        container.append(buildPaletteControls(editor, (final) => {
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+            hooks.redraw();
+            if (final) hooks.rebuildFields();   // refresh the swatches in each Advanced panel
+        }));
+    }
+    // The font picker lives in this section too; put it back after the rebuild.
     if (editor.fontSlot) container.append(editor.fontSlot);
 }
-
 
 function formatAdjustment(amount) {
     if (amount > 0.000001) return `+${money(amount)} / invitation`;
@@ -183,8 +177,6 @@ function formatAdjustment(amount) {
 
     return "";
 }
-
-
 
 export function buildQuantityOptions() {
     const quantityInput = $("#quantity");
@@ -335,4 +327,3 @@ export function updateQuantityOptionPrices() {
         menu.appendChild(option);
     });
 }
-

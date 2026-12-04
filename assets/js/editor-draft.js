@@ -17,6 +17,7 @@ export function getDraftState() {
         selection: { ...editor.selection },
         qty: Number($("#quantity").value) || null,
         picker: collectControls(editor.pickerSlot),
+        palette: [...(editor.palette || [])],
         contact: {
             name: $("#customerName").value,
             email: $("#customerEmail").value,
@@ -44,6 +45,7 @@ export async function applyDraftState(s, { valuesOnly }) {
         editor.fontMap = { ...(s.fontMap || {}) };
         editor.extraLines = s.extraLines || [];
         editor.removedFields = s.removedFields || [];
+        editor.palette = [...(s.palette || [])];
         const pick = (key, list) => { if (list?.includes(s.selection?.[key])) editor.selection[key] = s.selection[key]; };
         pick("format", editor.invitation.formats);
         pick("paper", editor.invitation.papers);
@@ -79,6 +81,7 @@ if (dirty && !confirm("Reset the invitation to its original wording and design?"
 
     editor.wording = {};
     editor.fieldStyles = {};
+    editor.palette = [];
     editor.fontMap = {};
     editor.extraLines = [];
     editor.removedFields = [];

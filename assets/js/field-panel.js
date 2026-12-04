@@ -4,6 +4,7 @@ import { updateRenderedWording } from "./template-renderer.js";
 import { insertLine, removeLine, removeTemplateLine, restoreLine } from "./line-actions.js";
 import { activateField, drawPages } from "./preview.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
+import { activePalette } from "./color-palette.js";
 
 
 
@@ -36,6 +37,8 @@ export function buildFields() {
             styles: editor.fieldStyles,
             designOption: editor.selection.design,
             onStyleChange: redraw,
+            designOption: editor.selection.design,
+            palette: activePalette(editor),
             lines: {
                 isExtra: editor.extraLines.some((e) => e.id === f.id),
                 add: (position) => insertLine(f.id, position),

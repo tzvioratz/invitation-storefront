@@ -1,4 +1,3 @@
-
 import { ensureGoogleFont } from "./template-renderer.js";
 
 // Kept for compatibility if used elsewhere.
@@ -15,8 +14,17 @@ function toHex(color) {
     return "#000000";
 }
 
-export function createAdvancedControls(field, styles, onChange, designOption = "") {
-    const showColor = String(designOption).trim().toLowerCase() !== "black";
+/**
+ * palette (optional):
+ *   undefined / null -> free color picker (print page, unlimited designs)
+ *   []               -> no color choice (e.g. "Black")
+ *   ["#..", ...]     -> swatches: the template's original color + these colors only
+ */
+export function createAdvancedControls(field, styles, onChange, designOption = "", palette = null) {
+    const limited = Array.isArray(palette);
+    const showColor = limited
+        ? palette.length > 0
+        : String(designOption).trim().toLowerCase() !== "black";
     const defaults = field.styleDefaults || {};
 
     const toggle = document.createElement("button");
@@ -30,15 +38,16 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     panel.className = "field-advanced";
     panel.hidden = true;
 
- function row(text, control) {
-    const wrap = document.createElement("label");
-    wrap.className = "field-advanced-row";
-    const span = document.createElement("span");
-    span.textContent = text;
-    wrap.append(span, control);
-    panel.appendChild(wrap);
-    return wrap;
-}
+    // tag "div" for rows holding buttons, so clicking the row name doesn't press one.
+    function row(text, control, tag = "label") {
+        const wrap = document.createElement(tag);
+        wrap.className = "field-advanced-row";
+        const span = document.createElement("span");
+        span.textContent = text;
+        wrap.append(span, control);
+        panel.appendChild(wrap);
+        return wrap;
+    }
 
     function update(patch) {
         const next = { ...(styles[field.id] || {}), ...patch };
@@ -54,15 +63,56 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         onChange();
     }
 
-// Color
-const color = document.createElement("input");
-color.type = "color";
-color.value = toHex(defaults.color);
-color.addEventListener("input", () => update({ color: color.value }));
+    // Color
+    let showColorValue = () => {};
 
-const colorRow = row("Color", color);
-colorRow.style.display = showColor ? "" : "none";
-    
+    if (limited) {
+        const swatches = document.createElement("div");
+        swatches.className = "color-swatches";
+        swatches.setAttribute("role", "group");
+        swatches.setAttribute("aria-label", `Color for ${field.label}`);
+
+        const choices = [
+            { value: "", color: toHex(defaults.color), title: "Original color" },
+            ...palette.map((c, i) => ({ value: c, color: c, title: `Color ${i + 1}` }))
+        ];
+
+        const buttons = choices.map(choice => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.className = "color-swatch";
+            b.style.background = choice.color;
+            b.title = choice.title;
+            b.setAttribute("aria-label", choice.title);
+            b.addEventListener("click", () => {
+                update({ color: choice.value });
+                showColorValue(choice.value);
+            });
+            swatches.appendChild(b);
+            return { b, value: choice.value };
+        });
+
+        showColorValue = (value) => {
+            const cur = String(value || "").toLowerCase();
+            buttons.forEach(({ b, value: v }) =>
+                b.setAttribute("aria-pressed", String(v.toLowerCase() === cur)));
+        };
+        showColorValue("");
+
+        const colorRow = row("Color", swatches, "div");
+        colorRow.style.display = showColor ? "" : "none";
+    } else {
+        const color = document.createElement("input");
+        color.type = "color";
+        color.value = toHex(defaults.color);
+        color.addEventListener("input", () => update({ color: color.value }));
+
+        showColorValue = (value) => { color.value = toHex(value || defaults.color); };
+
+        const colorRow = row("Color", color);
+        colorRow.style.display = showColor ? "" : "none";
+    }
+
     // Font controls
     const fontControls = document.createElement("div");
     fontControls.className = "field-advanced-font-controls";
@@ -100,15 +150,8 @@ colorRow.style.display = showColor ? "" : "none";
         const width = 1100;
         const height = 800;
 
-        const left = Math.max(
-            0,
-            (window.screen.width - width) / 2
-        );
-
-        const top = Math.max(
-            0,
-            (window.screen.height - height) / 2
-        );
+        const left = Math.max(0, (window.screen.width - width) / 2);
+        const top = Math.max(0, (window.screen.height - height) / 2);
 
         const popup = window.open(
             "https://fonts.google.com/",
@@ -147,15 +190,13 @@ colorRow.style.display = showColor ? "" : "none";
             fontStatus.textContent = "Enter a font name first.";
             return;
         }
-//createAdvancedControls
+
         applyFontButton.disabled = true;
         fontStatus.textContent = "Loading font...";
 
         try {
             await ensureGoogleFont(family);
-
             update({ fontFamily: family });
-
             fontStatus.textContent = "Font applied!";
         } catch (error) {
             console.warn("Could not load Google Font:", family, error);
@@ -174,12 +215,7 @@ colorRow.style.display = showColor ? "" : "none";
         }
     });
 
-    fontControls.append(
-        fontInputWrap,
-        applyFontButton,
-        fontLink,
-        fontStatus
-    );
+    fontControls.append(fontInputWrap, applyFontButton, fontLink, fontStatus);
 
     row("Font", fontControls);
 
@@ -202,7 +238,7 @@ colorRow.style.display = showColor ? "" : "none";
     // Restore saved styles
     const saved = styles[field.id] || {};
 
-    if (saved.color) color.value = toHex(saved.color);
+    if (saved.color) showColorValue(saved.color);
     if (saved.fontFamily) fontInput.value = saved.fontFamily;
     if (saved.fontSize) size.value = saved.fontSize;
 
@@ -215,7 +251,7 @@ colorRow.style.display = showColor ? "" : "none";
     reset.textContent = "Reset to template";
 
     reset.addEventListener("click", () => {
-        color.value = toHex(defaults.color);
+        showColorValue("");
         fontInput.value = "";
         fontStatus.textContent = "";
         size.value = "";
