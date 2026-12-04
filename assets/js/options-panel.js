@@ -114,7 +114,7 @@ export function buildOptions() {
             }
         });
     }
-
+    
     updateTrigger();
     updateMenu();
     closeMenu();
@@ -171,7 +171,10 @@ export function buildOptions() {
             wrapper.appendChild(heading);
             container.appendChild(wrapper);
         });
+        // The font picker lives in this section too; put it back after the rebuild.
+    if (editor.fontSlot) container.append(editor.fontSlot);
 }
+
 
 function formatAdjustment(amount) {
     if (amount > 0.000001) return `+${money(amount)} / invitation`;

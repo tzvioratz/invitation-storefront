@@ -5,11 +5,13 @@ import { buildOptions } from "./options-panel.js";
 import { buildAddOnControls } from "./addons-panel.js";
 import { syncMonogramThumbs } from "./preview.js";
 import { collectControls, restoreControls } from "./draft-store.js";
+import { createFontPanel } from "./font-picker.js";
 
 export function getDraftState() {
     return {
         fields: Object.fromEntries(Object.entries(editor.wording).filter(([, v]) => v)),
         styles: editor.fieldStyles,
+        fontMap: { ...(editor.fontMap || {}) },
         extraLines: editor.extraLines,
         removedFields: editor.removedFields,
         selection: { ...editor.selection },
@@ -29,6 +31,7 @@ export async function applyDraftState(s, { valuesOnly }) {
 
     if (s.reset) {
         editor.wording = {};
+        editor.fontMap = {};
         ["#customerName", "#customerEmail", "#customerPhone"].forEach((sel) => ($(sel).value = ""));
     } else if (valuesOnly) {
         // Other template: only fill fields this template actually has.
@@ -38,6 +41,7 @@ export async function applyDraftState(s, { valuesOnly }) {
     } else {
         editor.wording = { ...(s.fields || {}) };
         editor.fieldStyles = { ...(s.styles || {}) };
+        editor.fontMap = { ...(s.fontMap || {}) };
         editor.extraLines = s.extraLines || [];
         editor.removedFields = s.removedFields || [];
         const pick = (key, list) => { if (list?.includes(s.selection?.[key])) editor.selection[key] = s.selection[key]; };
@@ -57,6 +61,7 @@ export async function applyDraftState(s, { valuesOnly }) {
 
     await hooks.refresh();
     hooks.rebuildFields();
+    hooks.syncFonts?.(true); 
         if (s.reset) restoreControls(editor.pickerSlot, {}, { clear: true });
     else if (s.picker) restoreControls(editor.pickerSlot, s.picker);
     if (!valuesOnly) buildOptions(); // redraws the format/paper/design dropdowns
@@ -65,15 +70,16 @@ export async function applyDraftState(s, { valuesOnly }) {
 
 async function resetEditor() {
     const s = getDraftState();
-const dirty =
-    Object.keys(s.fields).length || editor.extraLines.length || editor.removedFields.length ||
-    Object.keys(editor.fieldStyles).length || editor.mono;
+        const dirty =
+        Object.keys(s.fields).length || editor.extraLines.length || editor.removedFields.length ||
+        Object.keys(editor.fieldStyles).length || Object.keys(editor.fontMap || {}).length || editor.mono;
 if (dirty && !confirm("Reset the invitation to its original wording and design?")) return;
 
     editor.draft?.reset();
 
     editor.wording = {};
     editor.fieldStyles = {};
+    editor.fontMap = {};
     editor.extraLines = [];
     editor.removedFields = [];
     editor.activeFieldId = null;
@@ -92,6 +98,7 @@ if (dirty && !confirm("Reset the invitation to its original wording and design?"
 
     await hooks.refresh();
     hooks.rebuildFields();
+    hooks.syncFonts?.(true);
     buildOptions();
     await buildAddOnControls();
     restoreControls(editor.pickerSlot, {}, { clear: true });

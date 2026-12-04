@@ -1,5 +1,7 @@
 import { editor, hooks } from "./editor-state.js";
 import { createExtraLine, removeExtraLine } from "./line-manager.js";
+import { addLineTo, removeLineFrom, hideTemplateLine, restoreTemplateLine } from "./line-manager.js";
+
 
 export function lineButton(label, title, onClick, extra = "") {
     const b = document.createElement("button");
@@ -13,9 +15,7 @@ export function lineButton(label, title, onClick, extra = "") {
 }
 
 export async function insertLine(refId, position) {
-    const entry = createExtraLine(editor.extraLines, refId, position);
-    editor.extraLines = [...editor.extraLines, entry];
-    if (editor.fieldStyles[refId]) editor.fieldStyles[entry.id] = { ...editor.fieldStyles[refId] };
+    const entry = addLineTo(editor, refId, position);
     editor.activeFieldId = entry.id;
     await hooks.refresh();
     hooks.rebuildFields();
@@ -25,22 +25,20 @@ export async function insertLine(refId, position) {
 }
 
 export function removeLine(id) {
-    editor.extraLines = removeExtraLine(editor.extraLines, id);
-    delete editor.wording[id];
-    delete editor.fieldStyles[id];
+    removeLineFrom(editor, id);
     editor.revealedHidden.delete(id);
     if (editor.activeFieldId === id) editor.activeFieldId = null;
     hooks.refresh().then(hooks.rebuildFields);
 }
 
 export function removeTemplateLine(id) {
-    if (!editor.removedFields.includes(id)) editor.removedFields = [...editor.removedFields, id];
+    hideTemplateLine(editor, id);
     editor.revealedHidden.delete(id);
     if (editor.activeFieldId === id) editor.activeFieldId = null;
     hooks.refresh().then(hooks.rebuildFields);
 }
 
 export function restoreLine(id) {
-    editor.removedFields = editor.removedFields.filter((x) => x !== id);
+    restoreTemplateLine(editor, id);
     hooks.refresh().then(hooks.rebuildFields);
 }

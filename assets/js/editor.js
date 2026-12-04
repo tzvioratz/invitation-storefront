@@ -1,21 +1,20 @@
 import { getStoreData, getInvitation } from "./data.js";
-import { renderInvitation, updateRenderedWording, } from "./template-renderer.js";
-import {validatePricing} from "./pricing.js";
+import { renderInvitation, updateRenderedWording } from "./template-renderer.js";
+import { validatePricing } from "./pricing.js";
 import { CONFIG } from "./config.js";
 import { getActiveAddOns, isAddOnAvailableForInvitation } from "./addons-data.js";
 import { createAdvancedControls } from "./field-advanced.js";
 import { getLineHost, createExtraLine, removeExtraLine } from "./line-manager.js";
 import { mountEventPicker } from "./event-autofill.js";
-import { initTour } from './tour.js';
-import steps from './tour-steps.js';
-import { mountMonogramPanel } from './monogram-panel.js';
-import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages  } from './monogram.js';
+import { initTour } from "./tour.js";
+import steps from "./tour-steps.js";
+import { mountMonogramPanel } from "./monogram-panel.js";
+import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages } from "./monogram.js";
 import { editor, hooks } from "./editor-state.js";
-import { initDraft, } from './draft-store.js';
-import {$,esc,svgOf } from './dom.js'
+import { initDraft } from "./draft-store.js";
+import { $, esc, svgOf } from "./dom.js";
 import { createHebrewKeyboard } from "./hebrew-keyboard.js";
 import { setupZoomPreview } from "./zoom-preview.js";
-
 import { initReviewFlow } from "./review-flow.js";
 import { initReviewButton } from "./order-model.js";
 import { buildOptions, buildQuantityOptions } from "./options-panel.js";
@@ -25,10 +24,11 @@ import { createEventActions } from "./event-actions.js";
 import { drawPages, syncMonogramThumbs, initPreviewControls } from "./preview.js";
 import { updatePrice } from "./invoice.js";
 import { getDraftState, applyDraftState, addResetButton } from "./editor-draft.js";
+import { createFontPanel } from "./font-picker.js";
+
 
 initTour({ steps });
-const
-params = new URLSearchParams(location.search),
+const params = new URLSearchParams(location.search),
     id = params.get("id");
 
 Object.assign(hooks, { refresh, redraw: drawPages, rebuildFields: buildFields, updatePrice });
@@ -56,7 +56,7 @@ try {
     buildOptions();
 
     editor.rendered = await renderInvitation({
-        invitation:editor.invitation,
+        invitation: editor.invitation,
         target: document.createElement("div"),
         wording: editor.wording,
         options: editor.selection
@@ -65,46 +65,64 @@ try {
     setupZoomPreview();
     addResetButton();
     drawPages();
-    
+
     editor.monogramPanel = mountMonogramPanel($("#monogramPanel"), {
-    getSvg: () => svgOf($("#largePreview")),
-    getMono: () => editor.mono,
-    setMono: (m) => { editor.mono = m; },
-    getPage: () => editor.activePage,
-    getPageLabel: (i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`,
-    redraw: () => drawPages(),
-    onChange: syncMonogramThumbs
-});
-    
+        getSvg: () => svgOf($("#largePreview")),
+        getMono: () => editor.mono,
+        setMono: (m) => {
+            editor.mono = m;
+        },
+        getPage: () => editor.activePage,
+        getPageLabel: (i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`,
+        redraw: () => drawPages(),
+        onChange: syncMonogramThumbs
+    });
+
     // Date & times picker (autofills fields tagged with data-autofill)
     editor.pickerSlot = document.createElement("div");
-$("#fieldControls").before(editor.pickerSlot);
+    $("#fieldControls").before(editor.pickerSlot);
 
-mountEventPicker({
-    container: editor.pickerSlot,
-    getTargets: () =>
-        editor.rendered.fields
-            .filter((f) => !editor.removedFields.includes(f.id) && !editor.extraLines.some((e) => e.id === f.id))
-            .map((f) => ({
-                id: f.id,
-                label: f.label,
-                maxLength: f.maxLength,
-                template:
-                    f.autofill ??
-                    f.occurrences.map((o) => o.node?.getAttribute?.("data-autofill")).find(Boolean)
-            }))
-            .filter((t) => t.template),
-    setField: (fieldId, value) => {
-        editor.wording[fieldId] = value;
-        const input = document.querySelector(`#fieldControls [data-field="${CSS.escape(fieldId)}"]`);
-        if (input) input.value = value;
-    },
-    onApplied: () => {
-        updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
-        drawPages();
-    },
-    actions: createEventActions()
-});
+    mountEventPicker({
+        container: editor.pickerSlot,
+        getTargets: () =>
+            editor.rendered.fields
+                .filter((f) => !editor.removedFields.includes(f.id) && !editor.extraLines.some((e) => e.id === f.id))
+                .map((f) => ({
+                    id: f.id,
+                    label: f.label,
+                    maxLength: f.maxLength,
+                    template:
+                        f.autofill ?? f.occurrences.map((o) => o.node?.getAttribute?.("data-autofill")).find(Boolean)
+                }))
+                .filter((t) => t.template),
+        setField: (fieldId, value) => {
+            editor.wording[fieldId] = value;
+            const input = document.querySelector(`#fieldControls [data-field="${CSS.escape(fieldId)}"]`);
+            if (input) input.value = value;
+        },
+        onApplied: () => {
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+            drawPages();
+        },
+        actions: createEventActions()
+    });
+
+    editor.fontSlot = document.createElement("div");
+    $("#optionControls").append(editor.fontSlot);
+
+    const fontPanel = createFontPanel({
+        host: editor.fontSlot,
+        layout: "dropdown",
+        label: "Fonts",
+        getSvgs: () => [...document.querySelectorAll("#largePreview svg, #pageThumbs svg")],
+        state: editor,
+        isLocked: (el) => {
+            const id = el.closest("[data-field]")?.dataset.field;
+            return !!(id && editor.fieldStyles[id]?.fontFamily);
+        },
+        onChange: () => document.dispatchEvent(new Event("draft:changed"))
+    });
+    hooks.syncFonts = fontPanel.sync;
     
     // Load and display optional add-ons.
     editor.availableAddOns = await getActiveAddOns();
@@ -114,7 +132,6 @@ mountEventPicker({
     console.log("Add-on controls built.");
 
     updatePrice();
-    
 
     editor.draft = initDraft({
         templateId: editor.invitation.id,
@@ -123,21 +140,18 @@ mountEventPicker({
         getState: getDraftState,
         applyState: applyDraftState
     });
-       
 } catch (e) {
     console.error(e);
     $("#editorTitle").textContent = "Unable to load invitation";
     $("#fieldControls").textContent = e.message;
 }
 
-
-
 function refresh() {
     const target = document.createElement("div");
     return renderInvitation({
         invitation: editor.invitation,
         target,
-        wording:editor.wording,
+        wording: editor.wording,
         styles: editor.fieldStyles,
         extraLines: editor.extraLines,
         removedFields: editor.removedFields,
@@ -148,6 +162,3 @@ function refresh() {
         updatePrice();
     });
 }
-
-
-

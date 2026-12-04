@@ -9,8 +9,10 @@ export const editor = {
   availableAddOns: [], selectedAddOns: {},
     monogramPanel: null,   // was the local `let monogramPanel`
 draft: null,           // was the local `let draft`
-    pickerSlot: null
-    
+    pickerSlot: null,
+    fontSlot: null,
+    get styles() { return this.fieldStyles; },
+    fontMap: {}
 };
 
 // Filled in by editor.js. Modules call hooks.refresh() etc.,

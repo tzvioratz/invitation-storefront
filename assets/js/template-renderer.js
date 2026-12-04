@@ -94,6 +94,11 @@ export async function loadPage(page) {
         const importStart = performance.now();
 
         wrapper.appendChild(document.importNode(svg, true));
+                // Tell CSS the page's real shape (e.g. 396 / 612 for 5.5 x 8.5).
+        const vb = wrapper.firstElementChild.viewBox?.baseVal;
+        if (vb && vb.width > 0 && vb.height > 0) {
+            wrapper.style.setProperty("--page-ratio", `${vb.width} / ${vb.height}`);
+        }
 
         console.log(
             page.file, "SVG IMPORT:",

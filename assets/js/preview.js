@@ -1,9 +1,8 @@
-import { editor } from "./editor-state.js";
-import { $, svgOf } from "./dom.js";
+import { editor, hooks } from "./editor-state.js";
+import { $, svgOf, highlightField } from "./dom.js";
 import { centerAnchoredText } from "./template-renderer.js";
 import { renderMonogram } from "./monogram.js";
 import { syncZoomPreview } from "./zoom-preview.js";
-
 export function activateField(fieldId) {
     editor.activeFieldId = fieldId;
 
@@ -16,44 +15,8 @@ export function activateField(fieldId) {
     // Rebuild the preview with the selected field highlighted.
     drawPages();
 }
+import { createFontPanel } from "./font-picker.js";
 
-function highlightActiveField(activeElement) {
-    const matches = [...activeElement.querySelectorAll("[data-field]")].filter(
-        (el) => el.getAttribute("data-field") === editor.activeFieldId
-    );
-
-    matches.forEach((el) => {
-        el.classList.add("field-highlight");
-
-        // HTML fields use CSS outlines.
-        if (el.namespaceURI !== "http://www.w3.org/2000/svg") {
-            return;
-        }
-
-        // SVG fields get a rectangular outline around the text.
-        const svg = el.ownerSVGElement;
-        if (!svg) return;
-
-        try {
-            const bounds = el.getBBox();
-
-            const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-
-            rect.setAttribute("x", bounds.x - 8);
-            rect.setAttribute("y", bounds.y - 8);
-            rect.setAttribute("width", bounds.width + 16);
-            rect.setAttribute("height", bounds.height + 16);
-            rect.setAttribute("rx", "5");
-            rect.setAttribute("class", "field-highlight-box");
-            const t = el.closest("text")?.getAttribute("transform");
-            if (t) rect.setAttribute("transform", t);
-
-            svg.appendChild(rect);
-        } catch (error) {
-            console.warn("Could not highlight SVG field:", error);
-        }
-    });
-}
 
 export function drawPages() {
     const thumbs = $("#pageThumbs");
@@ -102,7 +65,7 @@ export function drawPages() {
     syncZoomPreview();
 
     if (editor.activeFieldId) {
-        highlightActiveField(activeElement);
+        highlightField(activeElement, editor.activeFieldId);
     }
 
     $("#pageLabel").textContent =
@@ -116,6 +79,8 @@ if (k < 0.995) $("#pageLabel").textContent += ` · text scaled to ${Math.round(k
     editor.monogramPanel?.attach();
     
     document.dispatchEvent(new Event("draft:changed"));
+    
+hooks.syncFonts?.();
 }
 
 

@@ -200,7 +200,8 @@ export function initDraft({
       !Object.keys(s.fields || {}).length &&
       !(s.extraLines || []).length &&
       !(s.removedFields || []).length &&
-      !Object.keys(s.styles || {}).length;
+      !Object.keys(s.styles || {}).length &&
+      !Object.keys(s.fontMap || {}).length;
 
     if (blank) remove(ownKey);
     else write(ownKey, s);

@@ -103,6 +103,7 @@ export function initReviewButton() {
         selection: editor.selection,
         wording: editor.wording,
         fieldStyles: { ...editor.fieldStyles },
+        fontMap: { ...(editor.fontMap || {}) },
         quantity: qty,
         addOns: orderAddOns,
         customer: {

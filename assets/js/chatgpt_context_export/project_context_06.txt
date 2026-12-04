@@ -1,1018 +1,1652 @@
 
 =========================
-FILE: /monogram-panel.js
-=========================
-/* monogram-panel.js — the monogram controls, shared by the editor and the print page.
- *
- * One uploaded file can appear on several pages, each with its own position and size.
- * "Behind the text" and opacity apply to every page.
- *
- * Built for hosts that rebuild their preview <svg> on every redraw (the editor does), so it
- * never holds on to an svg. The host:
- *   - calls renderMonogram(svg, mono, pageIndex) for every page SVG it draws
- *   - calls panel.attach() at the end of every redraw, so the drag handles land on the new SVG
- *
- * mountMonogramPanel(container, {
- *   getSvg,         // () => the live (large) preview <svg> right now
- *   getMono,        // () => current mono object or null (host owns the state)
- *   setMono,        // (mono|null) => void
- *   getPage,        // () => index of the page currently shown, or -1 when the current view can't carry
- *                   //    a monogram (add-on pages, HTML pages): the add/remove button is then hidden
- *   getPageLabel,   // (index) => label for a page, e.g. "Response card"
- *   redraw,         // () => full redraw of the host's preview (must end by calling panel.attach())
- *   onChange,       // optional, light: called while dragging/resizing/fading (e.g. refresh thumbnails)
- *   allowUpload,    // false on the print page: no new files
- * }) → { attach, destroy }
- */
-import {
-  newMonogram, readMonogramFile, renderMonogram, initMonogramDrag, monogramOverlaps,
-  placementOf, placementPages, hasPlacements, addPlacement, removePlacement,
-} from './monogram.js';
-
-export function mountMonogramPanel(container, {
-  getSvg, getMono, setMono, getPage = () => 0, getPageLabel = (i) => `Page ${i + 1}`,
-  redraw, onChange = () => {}, allowUpload = true,
-}) {
-  container.classList.add('monogram-panel');
-  container.innerHTML = `
-    <div class="monogram-upload"${allowUpload ? '' : ' hidden'}>
-      <label>Upload a monogram (PNG or SVG)
-        <input type="file" accept=".png,.svg,image/png,image/svg+xml">
-      </label>
-    </div>
-    <div class="monogram-msg" role="status"></div>
-    <div class="monogram-controls" hidden>
-      <p class="monogram-pages"></p>
-      <button type="button" class="monogram-here"></button>
-      <p class="monogram-hint">Drag the monogram on the preview to move it. Drag the round handle to resize.</p>
-      <label><input type="checkbox" class="monogram-behind"> Place behind the text (all pages)</label>
-      <label>Opacity <input type="range" class="monogram-opacity" min="10" max="100" step="5"></label>
-      <button type="button" class="monogram-remove">Remove monogram</button>
-    </div>`;
-
-  const fileInput = container.querySelector('input[type=file]');
-  const msg = container.querySelector('.monogram-msg');
-  const controls = container.querySelector('.monogram-controls');
-  const pagesLine = container.querySelector('.monogram-pages');
-  const hereBtn = container.querySelector('.monogram-here');
-  const hint = container.querySelector('.monogram-hint');
-  const behind = container.querySelector('.monogram-behind');
-  const opacity = container.querySelector('.monogram-opacity');
-  const removeBtn = container.querySelector('.monogram-remove');
-
-  let drag = null;
-  let lowRes = false;
-  let notice = '';
-
-  const doRedraw = redraw || (() => { renderMonogram(getSvg(), getMono(), getPage()); attach(); });
-
-  function showMessages() {
-    const parts = [];
-    if (notice) parts.push(notice);
-    if (lowRes && getMono()) parts.push('This image is small and may print blurry. A larger PNG (900 px or more) or an SVG is better.');
-    const svg = getSvg();
-    if (drag && svg && monogramOverlaps(svg).length) {
-      parts.push('The monogram overlaps some wording. Move it, or tick "Place behind the text".');
-    }
-    msg.textContent = parts.join(' ');
-  }
-
-  // Call at the end of every redraw of the host's preview.
-  function attach() {
-    if (drag) { drag.destroy(); drag = null; }
-    const m = getMono();
-    const svg = getSvg();
-    const page = getPage();
-    const usable = page >= 0;
-    const here = usable && !!placementOf(m, page);
-
-    controls.hidden = !m;
-    if (m) {
-      const pages = placementPages(m);
-      pagesLine.textContent = pages.length
-        ? 'Shown on: ' + pages.map(getPageLabel).join(', ') + '.'
-        : 'Not shown on any page yet.';
-      hereBtn.textContent = here ? 'Remove from this page' : 'Add to this page';
-      hereBtn.hidden = !usable;
-      hint.hidden = !here;
-      behind.checked = !!m.behind;
-      opacity.value = Math.round((m.opacity ?? 1) * 100);
-    }
-    if (here && svg) {
-      drag = initMonogramDrag(svg, getMono, getPage, (mm) => {
-        setMono(mm);
-        showMessages();
-        onChange(mm);
-      });
-    }
-    showMessages();
-  }
-
-  fileInput.addEventListener('change', async () => {
-    const file = fileInput.files[0];
-    if (!file) return;
-    notice = 'Reading file…';
-    showMessages();
-    try {
-      const r = await readMonogramFile(file);
-      lowRes = r.lowRes;
-      notice = '';
-      const old = getMono();
-      const next = newMonogram({ ...r, page: getPage() });
-      if (old) { // replacing the file keeps where it was placed
-        next.behind = old.behind;
-        next.opacity = old.opacity;
-        if (hasPlacements(old)) next.pages = JSON.parse(JSON.stringify(old.pages));
-      }
-      setMono(next);
-      doRedraw();
-    } catch (err) {
-      notice = err.message || 'Could not use that file.';
-      fileInput.value = '';
-      showMessages();
-    }
-  });
-
-  hereBtn.addEventListener('click', () => {
-    const m = getMono(); if (!m) return;
-    if (placementOf(m, getPage())) removePlacement(m, getPage());
-    else addPlacement(m, getPage());
-    setMono(m);
-    doRedraw();
-  });
-
-  behind.addEventListener('change', () => {
-    const m = getMono(); if (!m) return;
-    m.behind = behind.checked;
-    setMono(m);
-    doRedraw();
-  });
-
-  opacity.addEventListener('input', () => {
-    const m = getMono(); if (!m) return;
-    m.opacity = Number(opacity.value) / 100;
-    setMono(m);
-    const svg = getSvg();
-    if (svg && getPage() >= 0) renderMonogram(svg, m, getPage());
-    onChange(m);
-  });
-
-  removeBtn.addEventListener('click', () => {
-    lowRes = false;
-    notice = '';
-    fileInput.value = '';
-    setMono(null);
-    doRedraw();
-  });
-
-  attach();
-  return {
-    attach,
-    destroy() {
-      if (drag) drag.destroy();
-      container.innerHTML = '';
-    },
-  };
-}
-
-=========================
-FILE: /monogram.js
-=========================
-/* monogram.js — shared by the editor, the print page and the order review.
- *
- * mono = { src, mime, fileId, aspect, behind, opacity, pages }
- *   pages   { [pageIndex]: { x, y, w } }, one placement per invitation page it appears on
- *   x, y    centre of the monogram, as 0–1 fractions of that page's viewBox
- *   w       width as a fraction of the viewBox width (height follows aspect)
- *   aspect  natural width / height
- *   src     data URI (never saved to the sheet; only fileId is)
- *   behind, opacity apply to every page the monogram is on
- */
-
-export const MONOGRAM_LIMITS = {
-  maxBytes: 2 * 1024 * 1024, // keep in sync with MONO_MAX_BYTES in the Apps Script
-  maxPx: 1200,               // PNGs are downscaled to this on the longest side
-  minPrintPx: 900,           // below this, warn about print quality
-  types: ['image/png', 'image/svg+xml'],
-};
-
-// Keep identical to MONO_SVG_BAD_ in the Apps Script.
-const SVG_BAD = /<script|<foreignObject|<iframe|<embed|<object|<!ENTITY|javascript:|\bon[a-z]+\s*=|(?:xlink:)?href\s*=\s*["']\s*(?:https?:)?\/\//i;
-
-const NS = 'http://www.w3.org/2000/svg';
-const XLINK = 'http://www.w3.org/1999/xlink';
-const LAYER_ID = 'monogram-layer';
-const UI_ID = 'monogram-ui';
-
-/* ───────────── model ───────────── */
-
-const DEFAULT_PLACEMENT = { x: 0.5, y: 0.5, w: 0.3 };
-const r4 = (n) => Math.round(n * 10000) / 10000;
-
-export function newMonogram({ src, mime, aspect, page = 0 }) {
-  return { src, mime, aspect, fileId: '', behind: true, opacity: 1, pages: { [page]: { ...DEFAULT_PLACEMENT } } };
-}
-
-export const placementOf = (m, page) => (m && m.pages && m.pages[page]) || null;
-
-export const placementPages = (m) =>
-  m && m.pages ? Object.keys(m.pages).map(Number).filter(Number.isInteger).sort((a, b) => a - b) : [];
-
-export const hasPlacements = (m) => placementPages(m).length > 0;
-
-// New pages start with the same position and size as the first existing one.
-export function addPlacement(m, page) {
-  if (placementOf(m, page)) return;
-  const first = placementOf(m, placementPages(m)[0]);
-  m.pages[page] = { ...(first || DEFAULT_PLACEMENT) };
-}
-
-export function removePlacement(m, page) {
-  delete m.pages[page];
-}
-
-// Returns '' when the monogram is on no page (nothing to save).
-export function serializeMonogram(m) {
-  if (!m || !hasPlacements(m)) return '';
-  const pages = {};
-  placementPages(m).forEach((i) => {
-    const p = m.pages[i];
-    pages[i] = { x: r4(p.x), y: r4(p.y), w: r4(p.w) };
-  });
-  return JSON.stringify({ fileId: m.fileId, aspect: r4(m.aspect), behind: !!m.behind, opacity: r4(m.opacity ?? 1), pages });
-}
-
-export function parseMonogram(str) {
-  if (!str) return null;
-  try {
-    const o = typeof str === 'string' ? JSON.parse(str) : str;
-    if (!o || !o.fileId) return null;
-    let pages = o.pages;
-    if (!pages && o.x !== undefined) pages = { [o.page | 0]: { x: o.x, y: o.y, w: o.w } }; // older single-page format
-    if (!pages) return null;
-    return { src: '', mime: '', behind: true, opacity: 1, aspect: 1, ...o, pages };
-  } catch { return null; }
-}
-
-/* ───────────── reading + validating an upload ───────────── */
-
-export async function readMonogramFile(file) {
-  const { types, maxBytes, maxPx, minPrintPx } = MONOGRAM_LIMITS;
-  const mime = file.type || (/\.svg$/i.test(file.name) ? 'image/svg+xml' : '');
-  if (!types.includes(mime)) throw new Error('Please upload a PNG or SVG file.');
-
-  if (mime === 'image/svg+xml') {
-    if (file.size > maxBytes) throw new Error('That SVG is over 2 MB. Please use a smaller file.');
-    const text = await file.text();
-    if (SVG_BAD.test(text)) throw new Error('This SVG contains scripts or external links, which are not allowed.');
-    return { src: textToDataUri(text, mime), mime, aspect: svgAspect(text), lowRes: false };
-  }
-
-  // PNG: re-encode through a canvas (downscales big files, strips anything odd)
-  const url = URL.createObjectURL(file);
-  try {
-    const img = await loadImage(url);
-    const nw = img.naturalWidth, nh = img.naturalHeight;
-    if (!nw || !nh) throw new Error('Could not read that image.');
-    const scale = Math.min(1, maxPx / Math.max(nw, nh));
-    const c = document.createElement('canvas');
-    c.width = Math.round(nw * scale);
-    c.height = Math.round(nh * scale);
-    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-    const src = c.toDataURL('image/png');
-    if (src.length * 0.75 > maxBytes) throw new Error('That PNG is too large even after resizing. Please use a simpler image.');
-    return { src, mime, aspect: nw / nh, lowRes: Math.max(nw, nh) < minPrintPx };
-  } finally {
-    URL.revokeObjectURL(url);
-  }
-}
-
-function loadImage(url) {
-  return new Promise((res, rej) => {
-    const i = new Image();
-    i.onload = () => res(i);
-    i.onerror = () => rej(new Error('Could not read that image.'));
-    i.src = url;
-  });
-}
-
-function svgAspect(text) {
-  const el = new DOMParser().parseFromString(text, 'image/svg+xml').documentElement;
-  if (!el || el.nodeName.toLowerCase() !== 'svg') throw new Error('That file is not a valid SVG.');
-  const vb = (el.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
-  if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) return vb[2] / vb[3];
-  const w = parseFloat(el.getAttribute('width')), h = parseFloat(el.getAttribute('height'));
-  return w > 0 && h > 0 ? w / h : 1;
-}
-
-function textToDataUri(text, mime) {
-  const bytes = new TextEncoder().encode(text);
-  let bin = '';
-  bytes.forEach((b) => { bin += String.fromCharCode(b); });
-  return `data:${mime};base64,${btoa(bin)}`;
-}
-
-/* ───────────── rendering ───────────── */
-
-function viewBoxOf(svg) {
-  const vb = svg.viewBox && svg.viewBox.baseVal;
-  if (vb && vb.width) return { x: vb.x, y: vb.y, w: vb.width, h: vb.height };
-  return { x: 0, y: 0, w: 396, h: 612 };
-}
-
-function geom(svg, aspect, p) {
-  const vb = viewBoxOf(svg);
-  const w = p.w * vb.w;
-  const h = w / aspect;
-  return { vb, w, h, cx: vb.x + p.x * vb.w, cy: vb.y + p.y * vb.h };
-}
-
-// Idempotent: call after every (re)render of a page's SVG, passing that page's index.
-// Removes the monogram from the SVG if it has no placement on that page.
-export function renderMonogram(svg, m, page = 0) {
-  let layer = svg.querySelector('#' + LAYER_ID);
-  const p = placementOf(m, page);
-  if (!m || !m.src || !p) { if (layer) layer.remove(); return; }
-
-  if (!layer) {
-    layer = document.createElementNS(NS, 'g');
-    layer.setAttribute('id', LAYER_ID);
-    layer.appendChild(document.createElementNS(NS, 'image'));
-  }
-  const img = layer.firstChild;
-  const g = geom(svg, m.aspect, p);
-  img.setAttribute('href', m.src);
-  img.setAttributeNS(XLINK, 'xlink:href', m.src); // older editors (Illustrator, Inkscape) want this one
-  img.setAttribute('x', g.cx - g.w / 2);
-  img.setAttribute('y', g.cy - g.h / 2);
-  img.setAttribute('width', g.w);
-  img.setAttribute('height', g.h);
-  img.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-  img.setAttribute('opacity', m.opacity ?? 1);
-  placeLayer(svg, layer, !!m.behind);
-}
-
-function topLevelAncestor(svg, el) {
-  while (el && el.parentNode !== svg) el = el.parentNode;
-  return el;
-}
-
-function placeLayer(svg, layer, behind) {
-  const ui = svg.querySelector('#' + UI_ID);
-  let before = null;
-  if (behind) {
-    // Template can mark where text starts with data-monogram-anchor; otherwise use the first data-field.
-    const marker = svg.querySelector('[data-monogram-anchor]') || svg.querySelector('[data-field]');
-    before = marker ? topLevelAncestor(svg, marker) : null;
-  }
-  if (!before) before = ui; // "in front": just under the editing handles (or at the end)
-  if (before === layer) return;
-  if (layer.parentNode === svg && layer.nextElementSibling === before) return; // already right
-  if (before) svg.insertBefore(layer, before); else svg.appendChild(layer);
-}
-
-// Re-adds the monogram if the template renderer wipes and rebuilds the SVG's children.
-export function keepMonogram(svg, getMono, page = 0) {
-  let busy = false;
-  const mo = new MutationObserver(() => {
-    if (busy) return;
-    busy = true;
-    mo.disconnect();
-    renderMonogram(svg, getMono(), page);
-    mo.observe(svg, { childList: true });
-    busy = false;
-  });
-  mo.observe(svg, { childList: true });
-  return () => mo.disconnect();
-}
-
-// Fields whose text box overlaps the monogram (advisory only).
-export function monogramOverlaps(svg) {
-  const img = svg.querySelector('#' + LAYER_ID + ' image');
-  if (!img) return [];
-  const a = img.getBoundingClientRect();
-  const hit = new Set();
-  svg.querySelectorAll('[data-field]').forEach((el) => {
-    if (el.closest('#' + LAYER_ID) || el.closest('#' + UI_ID)) return;
-    const b = el.getBoundingClientRect();
-    if (!b.width || !b.height) return;
-    if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
-      hit.add(el.getAttribute('data-field'));
-    }
-  });
-  return [...hit];
-}
-
-// Call on a clone before exporting/printing SVG so the drag handles don't come along.
-export function stripMonogramUi(root) {
-  root.querySelectorAll('#' + UI_ID).forEach((n) => n.remove());
-}
-
-/* ───────────── drag + resize ───────────── */
-
-export function initMonogramDrag(svg, getMono, getPage, onChange) {
-  const ui = document.createElementNS(NS, 'g');
-  ui.setAttribute('id', UI_ID);
-  const box = document.createElementNS(NS, 'rect');
-  box.setAttribute('fill', 'rgba(0,0,0,0)');
-  box.setAttribute('stroke', '#2a6df4');
-  box.setAttribute('stroke-width', '1');
-  box.setAttribute('stroke-dasharray', '4 3');
-  box.style.cursor = 'move';
-  box.style.touchAction = 'none';
-  const knob = document.createElementNS(NS, 'circle');
-  knob.setAttribute('r', '6');
-  knob.setAttribute('fill', '#fff');
-  knob.setAttribute('stroke', '#2a6df4');
-  knob.setAttribute('stroke-width', '1.5');
-  knob.style.cursor = 'nwse-resize';
-  knob.style.touchAction = 'none';
-  ui.append(box, knob);
-  svg.appendChild(ui);
-
-  const place = () => placementOf(getMono(), getPage());
-  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-  let grab = { dx: 0, dy: 0 };
-
-  function update() {
-    const m = getMono();
-    const p = place();
-    if (!m || !p) return;
-    const g = geom(svg, m.aspect, p);
-    box.setAttribute('x', g.cx - g.w / 2);
-    box.setAttribute('y', g.cy - g.h / 2);
-    box.setAttribute('width', g.w);
-    box.setAttribute('height', g.h);
-    knob.setAttribute('cx', g.cx + g.w / 2);
-    knob.setAttribute('cy', g.cy + g.h / 2);
-    if (svg.lastElementChild !== ui) svg.appendChild(ui);
-  }
-
-  function toSvg(evt) {
-    const pt = svg.createSVGPoint();
-    pt.x = evt.clientX; pt.y = evt.clientY;
-    return pt.matrixTransform(svg.getScreenCTM().inverse());
-  }
-
-  function start(target, onMove) {
-    return (e) => {
-      const p0 = place();
-      if (!p0) return;
-      e.preventDefault();
-      target.setPointerCapture(e.pointerId);
-      const vb = viewBoxOf(svg);
-      const pt0 = toSvg(e);
-      grab = { dx: (pt0.x - vb.x) / vb.w - p0.x, dy: (pt0.y - vb.y) / vb.h - p0.y };
-
-      const move = (ev) => {
-        const m = getMono();
-        const p = place();
-        if (!m || !p) return;
-        onMove(ev, p, m);
-        renderMonogram(svg, m, getPage());
-        update();
-        onChange(m);
-      };
-      const done = () => {
-        target.removeEventListener('pointermove', move);
-        target.removeEventListener('pointerup', done);
-        target.removeEventListener('pointercancel', done);
-      };
-      target.addEventListener('pointermove', move);
-      target.addEventListener('pointerup', done);
-      target.addEventListener('pointercancel', done);
-    };
-  }
-
-  box.addEventListener('pointerdown', start(box, (ev, p) => {
-    const pt = toSvg(ev);
-    const vb = viewBoxOf(svg);
-    p.x = clamp((pt.x - vb.x) / vb.w - grab.dx, 0, 1);
-    p.y = clamp((pt.y - vb.y) / vb.h - grab.dy, 0, 1);
-  }));
-
-  knob.addEventListener('pointerdown', start(knob, (ev, p, m) => {
-    const pt = toSvg(ev);
-    const g = geom(svg, m.aspect, p);
-    p.w = clamp((2 * (pt.x - g.cx)) / g.vb.w, 0.05, 1);
-  }));
-
-  update();
-  return { update, destroy: () => ui.remove() };
-}
-
-/* ───────────── talking to the Apps Script ───────────── */
-
-const srcCache = new Map();
-
-// Sends the file to the private Drive folder; sets and returns m.fileId.
-export async function uploadMonogram(m, { scriptUrl }) {
-  const res = await fetch(scriptUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' }, // avoids a CORS preflight
-    body: JSON.stringify({ action: 'monogramUpload', mime: m.mime, data: m.src.split(',')[1] }),
-  });
-  const j = await res.json();
-  if (!j.ok) throw new Error(j.error || 'Monogram upload failed.');
-  m.fileId = j.fileId;
-  return j.fileId;
-}
-
-// Print page: turns a saved fileId back into a data URI (cached, so reloads cost no script calls).
-export async function loadMonogramSrc(m, { scriptUrl, key }) {
-  if (m.src) return m.src;
-  if (srcCache.has(m.fileId)) return srcCache.get(m.fileId);
-  try {
-    const s = sessionStorage.getItem('mono:' + m.fileId);
-    if (s) { srcCache.set(m.fileId, s); return s; }
-  } catch { /* storage unavailable */ }
-
-  const url = `${scriptUrl}?action=monogram&id=${encodeURIComponent(m.fileId)}&key=${encodeURIComponent(key)}`;
-  const j = await (await fetch(url)).json();
-  if (!j.ok) throw new Error(j.error || 'Could not load the monogram.');
-  const src = `data:${j.mime};base64,${j.data}`;
-  srcCache.set(m.fileId, src);
-  try { sessionStorage.setItem('mono:' + m.fileId, src); } catch { /* too big or unavailable */ }
-  return src;
-}
-
-// The key lives in the admin's browser only, never in the shipped source.
-export function getReadKey() {
-  let k = '';
-  try { k = localStorage.getItem('monogramKey') || ''; } catch { /* ignore */ }
-  if (!k) {
-    k = (prompt('Monogram access key (MONOGRAM_READ_KEY from Script Properties):') || '').trim();
-    if (k) { try { localStorage.setItem('monogramKey', k); } catch { /* ignore */ } }
-  }
-  return k;
-}
-
-=========================
-FILE: /options-panel.js
+FILE: /preview.js
 =========================
 import { editor, hooks } from "./editor-state.js";
-import { $ } from "./dom.js";
-import { calculateEstimate, getQuantityOptions, money } from "./pricing.js";
+import { $, svgOf, highlightField } from "./dom.js";
+import { centerAnchoredText } from "./template-renderer.js";
+import { renderMonogram } from "./monogram.js";
+import { syncZoomPreview } from "./zoom-preview.js";
+export function activateField(fieldId) {
+    editor.activeFieldId = fieldId;
 
-function getOptionAdjustment(key, value) {
-    if (key === "format") return Number(editor.invitation.formatAdjustments?.[value] || 0);
+    const field = editor.rendered.fields.find((f) => f.id === fieldId);
+    if (!field || !field.occurrences.length) return;
 
-    if (key === "paper") return Number(editor.invitation.paperAdjustments?.[value] || 0);
+    // Switch to the first page containing this field.
+    editor.activePage = field.occurrences[0].pageIndex;
 
-    if (key === "design") return Number(editor.invitation.customizationFees?.[value] || 0);
-
-    return 0;
+    // Rebuild the preview with the selected field highlighted.
+    drawPages();
 }
+import { createFontPanel } from "./font-picker.js";
 
-function getOptionBaseFee(key, value) {
-    if (key === "design") return Number(editor.invitation.designBaseFees?.[value] || 0);
 
-    return 0;
-}
+export function drawPages() {
+    const thumbs = $("#pageThumbs");
+    const large = $("#largePreview");
 
-// Combines the per-invitation change and the flat per-order change
-// into one label, e.g. "+$0.25 per invitation, +$10.00 per order".
-function formatOptionPriceChange(perUnit, flat) {
-    const EPS = 0.000001;
-    const parts = [];
+    if (!editor.rendered || !editor.rendered.pages.length) return;
 
-    if (Math.abs(perUnit) > EPS) parts.push(formatAdjustment(perUnit));
+    editor.activePage = Math.max(0, Math.min(editor.activePage, editor.rendered.pages.length - 1));
 
-    if (Math.abs(flat) > EPS) {
-        parts.push(`${flat > 0 ? "+" : "−"}${money(Math.abs(flat))} / order`);
-    }
+    thumbs.replaceChildren();
+    large.replaceChildren();
 
-    // Nothing changes: reuse your existing "no change" wording.
-    return parts.length ? parts.join(", ") : formatAdjustment(0);
-}
+    editor.rendered.pages.forEach((p, i) => {
+        const b = document.createElement("button");
+        b.className = "thumb" + (i === editor.activePage ? " active" : "");
+        b.type = "button";
 
-export function buildOptions() {
-    const groups = [
-        ["format", "Card format", editor.invitation.formats],
-        ["paper", "Paper", editor.invitation.papers],
-        ["design", "Design option", editor.invitation.designOptions]
-    ];
+        const thumbFrame = document.createElement("div");
+        thumbFrame.className = "thumb-frame";
+        thumbFrame.append(p.element.cloneNode(true));
 
-    const container = $("#optionControls");
-    container.replaceChildren();
+        b.append(thumbFrame);
 
-    groups
-        .filter((g) => g[2].length)
-        .forEach(([key, label, values]) => {
-            const wrapper = document.createElement("div");
-            wrapper.className = "option-price-group";
+        const label = document.createElement("span");
+        label.className = "thumb-label";
+        label.textContent = p.page.label;
 
-            const heading = document.createElement("label");
-            heading.textContent = label;
+        b.append(label);
 
-            const dropdown = document.createElement("div");
-            dropdown.className = "custom-price-dropdown";
-
-            const trigger = document.createElement("button");
-            trigger.type = "button";
-            trigger.className = "custom-price-trigger";
-            trigger.setAttribute("aria-expanded", "false");
-
-            const menu = document.createElement("div");
-            menu.className = "custom-price-menu";
-            menu.hidden = true;
-
-            function updateMenu() {
-                menu.replaceChildren();
-
-                // Compare every option against the CURRENT selection.
-                const currentAdjustment = getOptionAdjustment(key, editor.selection[key]);
-                const currentBaseFee = getOptionBaseFee(key, editor.selection[key]);
-
-                values.forEach((value) => {
-                    const difference = getOptionAdjustment(key, value) - currentAdjustment;
-                    const baseDifference = getOptionBaseFee(key, value) - currentBaseFee;
-
-                    const EPS = 0.000001;
-                    const up = difference > EPS || baseDifference > EPS;
-                    const down = difference < -EPS || baseDifference < -EPS;
-
-                    const option = document.createElement("button");
-                    option.type = "button";
-                    option.className = "custom-price-option";
-
-                    const name = document.createElement("span");
-                    name.textContent = value;
-
-                    const price = document.createElement("span");
-                    price.className =
-                        "dropdown-price " +
-                        (up && !down ? "price-increase" : down && !up ? "price-decrease" : "price-neutral");
-
-                    price.textContent = formatOptionPriceChange(difference, baseDifference);
-
-                    option.append(name, price);
-
-                    option.addEventListener("click", () => {
-    editor.selection[key] = value;
-
-    // Switching to plain Black resets all custom field colors.
-    if (
-        key === "design" &&
-        String(value).trim().toLowerCase() === "black"
-    ) {
-        Object.keys(editor.fieldStyles).forEach(fieldId => {
-            if (editor.fieldStyles[fieldId]) {
-                delete editor.fieldStyles[fieldId].color;
-
-                if (Object.keys(editor.fieldStyles[fieldId]).length === 0) {
-                    delete editor.fieldStyles[fieldId];
-                }
-            }
+        b.addEventListener("click", () => {
+            editor.activePage = i;
+            drawPages();
         });
+
+        thumbs.append(b);
+        centerAnchoredText(thumbFrame);  
+        applyMonogram(thumbFrame, i);
+    });
+
+    // Display only the selected page in the large preview.
+    const activeElement = editor.rendered.pages[editor.activePage].element.cloneNode(true);
+
+    large.append(activeElement);
+    centerAnchoredText(activeElement);
+    applyMonogram(activeElement, editor.activePage);
+    syncZoomPreview();
+
+    if (editor.activeFieldId) {
+        highlightField(activeElement, editor.activeFieldId);
     }
 
-    updateTrigger();
-    updateMenu();
-    closeMenu();
+    $("#pageLabel").textContent =
+        `${editor.rendered.pages[editor.activePage].page.label} · Page ${editor.activePage + 1} of ${editor.rendered.pages.length}`;
+    
+    const k = Number(activeElement.querySelector("svg")?.dataset.flowScale || 1);
+if (k < 0.995) $("#pageLabel").textContent += ` · text scaled to ${Math.round(k * 100)}%`;
 
-    hooks.refresh();
+    $("#prevPage").disabled = editor.activePage === 0;
+    $("#nextPage").disabled = editor.activePage === editor.rendered.pages.length - 1;
+    editor.monogramPanel?.attach();
+    
+    document.dispatchEvent(new Event("draft:changed"));
+    
+hooks.syncFonts?.();
+}
 
-    // Rebuild advanced panels to show/hide the color controls.
-    if (key === "design") {
-        hooks.buildFields();
-    }
+
+
+
+function applyMonogram(pageEl, pageIndex) {
+    const svg = svgOf(pageEl);
+    if (svg) renderMonogram(svg, editor.mono, pageIndex);
+}
+
+export function syncMonogramThumbs() {
+    document.querySelectorAll("#pageThumbs .thumb").forEach((b, i) => applyMonogram(b.querySelector(".thumb-frame"), i));
+}
+
+
+
+export function initPreviewControls() {
+    $("#prevPage").addEventListener("click", () => {
+    editor.activePage = Math.max(0, editor.activePage - 1);
+    drawPages();
+});
+$("#nextPage").addEventListener("click", () => {
+    editor.activePage = Math.min(editor.rendered.pages.length - 1, editor.activePage + 1);
+    drawPages();
+});
+    
+    const togglePageSelector = $("#togglePageSelector");
+const previewPanel = document.querySelector(".preview-panel");
+
+togglePageSelector?.addEventListener("click", () => {
+    const isCollapsed = previewPanel.classList.toggle("page-selector-collapsed");
+
+    togglePageSelector.setAttribute("aria-expanded", String(!isCollapsed));
+
+    togglePageSelector.setAttribute("aria-label", isCollapsed ? "Show page selector" : "Hide page selector");
+
+    togglePageSelector.title = isCollapsed ? "Show page selector" : "Hide page selector";
 });
 
-                    menu.appendChild(option);
-                });
-            }
-
-            function updateTrigger() {
-                trigger.replaceChildren();
-
-                const name = document.createElement("span");
-                name.textContent = editor.selection[key];
-
-                const price = document.createElement("span");
-                price.className = "dropdown-price price-neutral";
-                price.textContent = "";
-
-                trigger.append(name, price);
-            }
-
-            function closeMenu() {
-                menu.hidden = true;
-                trigger.setAttribute("aria-expanded", "false");
-            }
-
-            trigger.addEventListener("click", () => {
-                const opening = menu.hidden;
-
-                if (opening) updateMenu();
-
-                menu.hidden = !opening;
-                trigger.setAttribute("aria-expanded", String(opening));
-            });
-
-            updateTrigger();
-            updateMenu();
-
-            dropdown.append(trigger, menu);
-            document.addEventListener("click", (event) => {
-                if (!dropdown.contains(event.target)) {
-                    closeMenu();
-                }
-            });
-            heading.appendChild(dropdown);
-            wrapper.appendChild(heading);
-            container.appendChild(wrapper);
-        });
-}
-
-function formatAdjustment(amount) {
-    if (amount > 0.000001) return `+${money(amount)} / invitation`;
-
-    if (amount < -0.000001) return `−${money(Math.abs(amount))} / invitation`;
-
-    return "";
-}
-
-
-
-export function buildQuantityOptions() {
-    const quantityInput = $("#quantity");
-    const trigger = $("#mainQuantityTrigger");
-    const menu = $("#mainQuantityMenu");
-    const dropdown = $("#mainQuantityDropdown");
-
-    const quantities = getQuantityOptions(editor.invitation);
-
-    quantityInput.value = quantities.includes(50) ? "50" : quantities.length ? String(quantities[0]) : "";
-
-    function closeMenu() {
-        menu.hidden = true;
-        trigger.setAttribute("aria-expanded", "false");
-    }
-
-    function updateTrigger() {
-        trigger.replaceChildren();
-
-        const qty = Number(quantityInput.value);
-
-        if (!qty) {
-            trigger.textContent = "Select quantity";
-            return;
-        }
-
-        const total = calculateEstimate(editor.invitation, editor.selection, qty);
-        const perItem = total / qty;
-
-        const name = document.createElement("span");
-        name.textContent = qty;
-
-        const price = document.createElement("span");
-        price.className = "dropdown-price";
-        price.textContent = `( $ ${total.toFixed(2)} · $ ${perItem.toFixed(2)}/each)`;
-
-        trigger.append(name, price);
-    }
-
-    function updateMenu() {
-        menu.replaceChildren();
-
-        quantities.forEach((qty) => {
-            const total = calculateEstimate(editor.invitation, editor.selection, qty);
-            const perItem = total / qty;
-
-            const option = document.createElement("button");
-            option.type = "button";
-            option.className = "custom-price-option";
-
-            const name = document.createElement("span");
-            name.textContent = qty;
-
-            const price = document.createElement("span");
-            price.className = "dropdown-price";
-            price.textContent = `( $ ${total.toFixed(2)} · $ ${perItem.toFixed(2)}/each)`;
-
-            option.append(name, price);
-
-            option.addEventListener("click", () => {
-                quantityInput.value = String(qty);
-
-                updateTrigger();
-                closeMenu();
-                hooks.updatePrice();
-            });
-
-            menu.appendChild(option);
-        });
-    }
-
-    trigger.addEventListener("click", () => {
-        const opening = menu.hidden;
-
-        if (opening) {
-            updateMenu();
-        }
-
-        menu.hidden = !opening;
-        trigger.setAttribute("aria-expanded", String(opening));
-    });
-
     document.addEventListener("click", (event) => {
-        if (!dropdown.contains(event.target)) {
-            closeMenu();
-        }
-    });
-
-    updateMenu();
-    updateTrigger();
-}
-
-export function updateQuantityOptionPrices() {
-    const trigger = $("#mainQuantityTrigger");
-    const menu = $("#mainQuantityMenu");
-
-    if (!trigger || !menu || !editor.invitation) return;
-
-    const qty = Number($("#quantity").value);
-
-    if (qty) {
-        const total = calculateEstimate(editor.invitation, editor.selection, qty);
-        const perItem = total / qty;
-
-        trigger.replaceChildren();
-
-        const name = document.createElement("span");
-        name.textContent = qty;
-
-        const price = document.createElement("span");
-        price.className = "dropdown-price";
-        price.textContent = `( $ ${total.toFixed(2)} · $ ${perItem.toFixed(2)}/each)`;
-
-        trigger.append(name, price);
-    }
-
-    // Refresh all available quantity prices.
-    const quantities = getQuantityOptions(editor.invitation);
-    menu.replaceChildren();
-
-    quantities.forEach((q) => {
-        const total = calculateEstimate(editor.invitation, editor.selection, q);
-        const perItem = total / q;
-
-        const option = document.createElement("button");
-        option.type = "button";
-        option.className = "custom-price-option";
-
-        const name = document.createElement("span");
-        name.textContent = q;
-
-        const price = document.createElement("span");
-        price.className = "dropdown-price";
-        price.textContent = `( $ ${total.toFixed(2)} · $ ${perItem.toFixed(2)}/each)`;
-
-        option.append(name, price);
-
-        option.addEventListener("click", () => {
-            $("#quantity").value = String(q);
-
-            updateQuantityOptionPrices();
-            hooks.updatePrice();
-
-            menu.hidden = true;
-            trigger.setAttribute("aria-expanded", "false");
-        });
-
-        menu.appendChild(option);
-    });
-}
-
-=========================
-FILE: /order-model.js
-=========================
-import { editor, invitationId } from "./editor-state.js";
-import { $, esc } from "./dom.js";
-import { getQuantityOptions } from "./pricing.js";
-import { placementPages } from "./monogram.js";
-import { showReview } from "./review-flow.js";
-
-export function initReviewButton() { 
-        $("#reviewButton").addEventListener("click", () => {
-    const name = $("#customerName").value.trim();
-    const email = $("#customerEmail").value.trim();
-    const qty = Number($("#quantity").value);
-
-    const validQuantities = getQuantityOptions(editor.invitation);
-
-    if (
-        !name ||
-        !email ||
-        !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-        !Number.isInteger(qty) ||
-        !validQuantities.includes(qty)
-    ) {
-        alert("Enter your name, a valid email, and select one of the available quantities.");
+    // Keep the highlight while interacting with the wording controls.
+    if (event.target.closest("#fieldControls input, #fieldControls textarea, .hebrew-keyboard")) {
         return;
     }
 
-    // Validate enabled add-ons.
-    for (const [addOnId, state] of Object.entries(editor.selectedAddOns)) {
-        if (!state.enabled) continue;
+    if (editor.activeFieldId !== null) {
+        editor.activeFieldId = null;
+        drawPages();
+    }
+});
+  // paste inside: the #prevPage and #nextPage listeners,
+  // the togglePageSelector block (with its two consts),
+  // and the document "click" listener that clears activeFieldId
+}
+
+=========================
+FILE: /pricing.js
+=========================
+
+export function getQuantityOptions(invitation) {
+  const standard = invitation.standardQuantities || [];
+  const intermediate = invitation.intermediateQuantities || [];
+
+  return [...new Set([...standard, ...intermediate])]
+    .map(Number)
+    .filter(q => Number.isInteger(q) && q > 0)
+    .sort((a, b) => a - b);
+}
+
+export function isIntermediateQuantity(invitation, quantity) {
+  return (invitation.intermediateQuantities || [])
+    .map(Number)
+    .includes(Number(quantity));
+}
+
+export function getAdjustedUnitPrice(invitation, selection = {}) {
+  const format = Number(
+    invitation.formatAdjustments?.[selection.format] ?? 0
+  );
+
+  const paper = Number(
+    invitation.paperAdjustments?.[selection.paper] ?? 0
+  );
+
+  const custom = Number(
+    invitation.customizationFees?.[selection.design] ?? 0
+  );
+
+  return Number(invitation.unitPrice || 0) + format + paper + custom;
+}
+
+export function calculateEstimate(invitation, selection, quantity) {
+  const qty = Number(quantity);
+
+  if (!Number.isInteger(qty) || qty <= 0) {
+    return 0;
+  }
+
+  const baseCharge = Number(invitation.baseCharge || 0);
+const designBaseFee = Number(invitation.designBaseFees?.[selection.design] ?? 0 );
+  const unitPrice = getAdjustedUnitPrice(invitation, selection);
+
+  const premium = isIntermediateQuantity(invitation, qty)
+    ? Number(invitation.intermediatePremium || 0)
+    : 0;
+
+  return Math.max(0, baseCharge +designBaseFee+ qty * unitPrice + premium);
+}
+
+export function calculateEffectiveUnitPrice(invitation, selection, quantity) {
+  const qty = Number(quantity);
+  if (!Number.isInteger(qty) || qty <= 0) return 0;
+
+  return calculateEstimate(invitation, selection, qty) / qty;
+}
+
+function adjustmentBounds(map) {
+  const values = Object.values(map || {})
+    .map(Number)
+    .filter(Number.isFinite);
+
+  // 0 covers options that have no entry in the map
+  return {
+    min: Math.min(0, ...values),
+    max: Math.max(0, ...values)
+  };
+}
+
+export function getPriceRange(invitation) {
+  const quantities = getQuantityOptions(invitation);
+  if (!quantities.length) return null;
+
+  const f = adjustmentBounds(invitation.formatAdjustments);
+  const p = adjustmentBounds(invitation.paperAdjustments);
+  const c = adjustmentBounds(invitation.customizationFees);
+  const d = adjustmentBounds(invitation.designBaseFees);
+
+  const base = Number(invitation.baseCharge || 0);
+  const unit = Number(invitation.unitPrice || 0);
+  const premium = Number(invitation.intermediatePremium || 0);
+
+  const perInvitation = (q, adj, flat) => {
+    const extra = isIntermediateQuantity(invitation, q) ? premium : 0;
+    return Math.max(0, base + flat + q * (unit + adj) + extra) / q;
+  };
+
+  const minAdj = f.min + p.min + c.min;
+  const maxAdj = f.max + p.max + c.max;
+
+  return {
+    min: Math.min(...quantities.map(q => perInvitation(q, minAdj, d.min))),
+    max: Math.max(...quantities.map(q => perInvitation(q, maxAdj, d.max)))
+  };
+}
+
+export function validatePricing(invitation) {
+  const standard = (invitation.standardQuantities || []).map(Number).sort((a, b) => a - b);
+  const intermediate = (invitation.intermediateQuantities || []).map(Number);
+  const unitPrice = Number(invitation.unitPrice || 0);
+  const premium = Number(invitation.intermediatePremium || 0);
+
+  if (!standard.length) {
+    throw new Error("At least one standard quantity is required.");
+  }
+
+  if (standard.some(q => !Number.isInteger(q) || q <= 0)) {
+    throw new Error("Standard quantities must be positive whole numbers.");
+  }
+
+  if (intermediate.some(q => !Number.isInteger(q) || q <= 0)) {
+    throw new Error("Intermediate quantities must be positive whole numbers.");
+  }
+
+  if (new Set([...standard, ...intermediate]).size !== standard.length + intermediate.length) {
+    throw new Error("Quantity values cannot be duplicated.");
+  }
+
+  for (const q of intermediate) {
+    const nextStandard = standard.find(s => s > q);
+
+    if (!nextStandard) {
+      throw new Error(`Intermediate quantity ${q} needs a higher standard quantity.`);
+    }
+
+    if (premium >= (nextStandard - q) * unitPrice) {
+      throw new Error(
+        `The intermediate price for ${q} invitations must be less than the price at ${nextStandard}.`
+      );
+    }
+  }
+
+  return true;
+}
+
+export function money(n) {
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD"
+  }).format(Number(n) || 0);
+}
+
+/**
+ * Gets the per-unit price for an add-on at a given quantity.
+ *
+ * quantityPricing example:
+ * [
+ *   { min: 1, max: 50, unitPrice: 0.50 },
+ *   { min: 51, max: 100, unitPrice: 0.40 },
+ *   { min: 101, max: null, unitPrice: 0.35 }
+ * ]
+ */
+export function getAddOnUnitPrice(addOn, quantity) {
+  const qty = Number(quantity);
+
+  if (!Number.isInteger(qty) || qty <= 0) return 0;
+
+  const pricing = Array.isArray(addOn.quantityPricing)
+    ? addOn.quantityPricing
+    : [];
+
+  const tier = pricing.find(tier => {
+    const min = Number(tier.min);
+    const max = tier.max === "" || tier.max == null
+      ? Infinity
+      : Number(tier.max);
+
+    return qty >= min && qty <= max;
+  });
+
+  return Number(tier?.unitPrice ?? 0);
+}
+
+
+/**
+ * Calculates the price of one selected add-on.
+ */
+export function calculateAddOnTotal(addOn, design, quantity) {
+  const qty = Number(quantity);
+
+  if (!Number.isInteger(qty) || qty <= 0) return 0;
+
+  // Fixed charge for selecting the add-on.
+  const baseCharge = Number(addOn.baseCharge || 0);
+
+  // Quantity-based price.
+  const unitPrice = getAddOnUnitPrice(addOn, qty);
+  const quantityTotal = unitPrice * qty;
+
+  // Selected design adjustment.
+  const adjustment = Number(design?.priceAdjustment || 0);
+
+  let designTotal = 0;
+
+  if (design?.priceAdjustmentType === "perUnit") {
+    designTotal = adjustment * qty;
+  } else if (design?.priceAdjustmentType === "perOrder") {
+    designTotal = adjustment;
+  }
+
+  return Math.max(0, baseCharge + quantityTotal + designTotal);
+}
+
+
+/**
+ * Calculates the combined total of all enabled add-ons.
+ */
+export function calculateAllAddOnsTotal(addOns, selectedAddOns) {
+  let total = 0;
+
+  for (const addOn of addOns) {
+    const state = selectedAddOns[addOn.id];
+
+    if (!state?.enabled) continue;
+
+    const design = addOn.designs?.find(
+      design => design.id === state.design
+    );
+
+    total += calculateAddOnTotal(
+      addOn,
+      design,
+      state.quantity
+    );
+  }
+
+  return total;
+}
+
+=========================
+FILE: /review-flow.js
+=========================
+import { editor } from "./editor-state.js";
+import { $ } from "./dom.js";
+import { CONFIG } from "./config.js";
+import { uploadMonogram, serializeMonogram, placementPages } from "./monogram.js";
 
-        const addOn = editor.availableAddOns.find((a) => a.id === addOnId);
-        if (!addOn) continue;
+const HOME_URL = new URL("../", location.href).href;
 
-        const wording = state.wordingByDesign?.[state.design] || {};
+function setOverlayOpen(open) {
+    document.body.classList.toggle("order-overlay-open", open);
+}
 
-        // Validate required template wording.
-        if (state.rendered) {
-            for (const field of state.rendered.fields) {
-                if (!field.required) continue;
+export function showReview() {
+    const panel = $("#reviewPanel");
+    $("#submitStatus").textContent = "";
+    panel.hidden = false;
+    panel.scrollTop = 0;
+    setOverlayOpen(true);
+    panel.setAttribute("tabindex", "-1");
+    panel.focus();
+}
 
-                const value = wording[field.id] ?? field.defaultValue ?? "";
+function hideReview() {
+    $("#reviewPanel").hidden = true;
+    setOverlayOpen(false);
+}
 
-                if (!String(value).trim()) {
-                    alert(`Please complete "${field.label}" for ${addOn.title}.`);
-                    return;
+let orderState = null;
+
+function showOrderState(kind, reference) {
+    if (!orderState) {
+        orderState = document.createElement("div");
+        orderState.className = "order-state";
+        orderState.setAttribute("role", "status");
+        orderState.setAttribute("aria-live", "polite");
+        document.body.append(orderState);
+    }
+
+    const box = document.createElement("div");
+    box.className = "order-state-box";
+
+    if (kind === "loading") {
+        const spinner = document.createElement("div");
+        spinner.className = "order-spinner";
+
+        const text = document.createElement("p");
+        text.textContent = "Submitting your order…";
+
+        box.append(spinner, text);
+    } else {
+        const title = document.createElement("h2");
+        title.textContent = "Order request received";
+
+        const ref = document.createElement("p");
+        ref.innerHTML = "Reference: <strong></strong>";
+        ref.querySelector("strong").textContent = reference;
+
+        const note = document.createElement("p");
+        note.textContent =
+            `We will email you a proof within 72 hours for approval. 
+            Printing begins only after approval and payment.
+            Price does not include delivery or shipping fees.`;
+
+        const startOver = document.createElement("button");
+        startOver.type = "button";
+        startOver.className = $("#submitOrder").className;
+        startOver.textContent = "Start over";
+        startOver.addEventListener("click", () => { location.href = HOME_URL; });
+
+        box.append(title, ref, note, startOver);
+    }
+
+    orderState.replaceChildren(box);
+    orderState.hidden = false;
+    setOverlayOpen(true);
+}
+
+function hideOrderState() {
+    if (orderState) orderState.hidden = true;
+}
+
+export function initReviewFlow() { 
+    // Move the review panel to the end of <body> so it can cover the whole screen.
+$("#reviewPanel").classList.add("review-overlay");
+document.body.append($("#reviewPanel"));
+
+// Make "Continue editing" look like the Submit button.
+$("#editOrder").className = $("#submitOrder").className;
+$("#editOrder").textContent = "Continue editing";
+
+// Put both buttons in one row so they can be spaced and centered.
+const reviewActions = document.createElement("div");
+reviewActions.className = "review-actions";
+$("#editOrder").before(reviewActions);
+reviewActions.append($("#editOrder"), $("#submitOrder"));
+
+
+$("#editOrder").addEventListener("click", hideReview);
+$("#submitOrder").addEventListener("click", async () => {
+    const status = $("#submitStatus");
+    status.textContent = "";
+    $("#submitOrder").disabled = true;
+
+    $("#reviewPanel").hidden = true;   // the page stays locked; the loader takes over
+    showOrderState("loading");
+
+    try {
+        if (!CONFIG.backendUrl || CONFIG.backendUrl.includes("REPLACE_WITH"))
+            throw new Error("The order backend has not been configured. No order was submitted.");
+        
+ if (editor.mono && placementPages(editor.mono).length && !editor.mono.fileId) {
+    await uploadMonogram(editor.mono, { scriptUrl: CONFIG.backendUrl });
+}
+window.pendingOrder.monogram = serializeMonogram(editor.mono);   // '' when it's on no page
+
+        const response = await fetch(CONFIG.backendUrl, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=utf-8" },
+            body: JSON.stringify(window.pendingOrder)
+        });
+
+        const result = await response.json();
+
+        if (!result.success || !result.reference)
+            throw new Error(result.error || "The server did not confirm the order.");
+        
+        editor.draft?.clear();
+
+        showOrderState("done", result.reference);
+    } catch (e) {
+        // Back to the review screen so they can try again.
+        hideOrderState();
+        $("#reviewPanel").hidden = false;
+        status.textContent =
+            `We could not confirm your order: ${e.message}. Please try again or contact the business. Do not assume your request was received.`;
+    } finally {
+        $("#submitOrder").disabled = false;
+    }
+});
+}
+
+=========================
+FILE: /template-renderer.js
+=========================
+
+import { discoverFields, applyWording } from "./field-discovery.js";
+import { applyExtraLines, applyRemovedFields, reflowPages } from "./line-manager.js";
+
+const cache = new Map();
+const SVG_CACHE_NAME = "invitation-templates-v1";
+const refreshing = new Map();
+
+const DISABLE_SVG_CACHE = false;
+const fontLoadCache = new Map();
+const fontStylesheetCache = new Map();
+
+let svgCachePromise = null;
+
+function getSvgCache() {
+    if (!("caches" in window)) {
+        return Promise.resolve(null);
+    }
+
+    if (!svgCachePromise) {
+        svgCachePromise = caches.open(SVG_CACHE_NAME)
+            .catch(error => {
+                console.warn("SVG cache unavailable:", error);
+                svgCachePromise = null;
+                return null;
+            });
+    }
+
+    return svgCachePromise;
+}
+
+// --------------------------------------------------
+// LOAD TEMPLATE PAGE
+// --------------------------------------------------
+
+
+export async function loadPage(page) {
+
+    const totalStart = performance.now();
+    const url = new URL("../../" + page.file, import.meta.url).href;
+
+    // 1. Retrieve SVG source from cache or network.
+    const sourceStart = performance.now();
+
+    const source = await getTemplateSource(url, page);
+
+    console.log(
+        page.file, "SOURCE RETRIEVAL:",
+        (performance.now() - sourceStart).toFixed(0), "ms"
+    );
+
+    const wrapper = document.createElement("div");
+
+    wrapper.className =
+        "invitation-page " +
+        (page.type === "svg" ? "svg-page" : "html-page");
+
+    if (page.type === "svg") {
+
+        // 2. Parse SVG.
+        const parseStart = performance.now();
+
+        const doc = new DOMParser().parseFromString(
+            source,
+            "image/svg+xml"
+        );
+
+        if (doc.querySelector("parsererror")) {
+            throw new Error(`Invalid SVG: ${page.file}`);
+        }
+
+        const svg = doc.documentElement;
+
+        if (svg.tagName.toLowerCase() !== "svg") {
+            throw new Error(`Template is not an SVG: ${page.file}`);
+        }
+
+        console.log(
+            page.file, "SVG PARSING:",
+            (performance.now() - parseStart).toFixed(0), "ms"
+        );
+
+        // 3. Load fonts.
+        const fontStart = performance.now();
+
+        await loadSvgFonts(svg, url);
+
+        console.log(
+            page.file, "FONT LOADING:",
+            (performance.now() - fontStart).toFixed(0), "ms"
+        );
+
+        // 4. Import SVG into the document.
+        const importStart = performance.now();
+
+        wrapper.appendChild(document.importNode(svg, true));
+
+        console.log(
+            page.file, "SVG IMPORT:",
+            (performance.now() - importStart).toFixed(0), "ms"
+        );
+
+    } else {
+
+        const doc = new DOMParser().parseFromString(
+            source,
+            "text/html"
+        );
+
+        const body = doc.body;
+
+        [...body.childNodes].forEach(n =>
+            wrapper.appendChild(document.importNode(n, true))
+        );
+
+        const styles = [...doc.querySelectorAll("style")];
+
+        styles.forEach(s =>
+            wrapper.prepend(document.importNode(s, true))
+        );
+    }
+
+    console.log(
+        page.file, "LOAD PAGE TOTAL:",
+        (performance.now() - totalStart).toFixed(0), "ms"
+    );
+
+    return wrapper;
+}
+
+
+
+
+export async function loadSvgFonts(svg, templateUrl) {
+
+    const declarations = [
+        ...svg.querySelectorAll(
+            "[data-font-family][data-font-provider][data-font-source]"
+        )
+    ];
+
+    const fonts = new Map();
+
+    declarations.forEach(el => {
+
+        const family = el.getAttribute("data-font-family")?.trim();
+        const provider = el.getAttribute("data-font-provider")?.trim().toLowerCase();
+        const source = el.getAttribute("data-font-source")?.trim();
+        const weight = el.getAttribute("data-font-weight")?.trim() || "400";
+        const style = el.getAttribute("data-font-style")?.trim() || "normal";
+
+        if (!family || !provider || !source) {
+            console.warn("Incomplete SVG font declaration:", el);
+            return;
+        }
+
+        const key = [
+            provider,
+            family,
+            source,
+            weight,
+            style
+        ].join("|");
+
+        fonts.set(key, { family, provider, source, weight, style });
+    });
+
+    const results = await Promise.allSettled(
+        [...fonts.values()].map(font => loadFont(font, templateUrl))
+    );
+
+    results.forEach((result, index) => {
+        if (result.status === "rejected") {
+            console.warn(
+                "Could not load SVG font:",
+                [...fonts.values()][index],
+                result.reason
+            );
+        }
+    });
+
+}
+
+
+async function loadFont(font, templateUrl) {
+
+    const key = [
+        font.provider,
+        font.family,
+        font.source,
+        font.weight,
+        font.style
+    ].join("|");
+
+    if (!fontLoadCache.has(key)) {
+
+        const promise = (async () => {
+
+            if (font.provider === "google") {
+
+                await loadGoogleStylesheet(font.source);
+
+            } else if (
+                font.provider === "url" ||
+                font.provider === "local"
+            ) {
+
+                await loadDirectFont(font, templateUrl);
+
+            } else {
+
+                throw new Error(
+                    `Unsupported font provider: ${font.provider}`
+                );
+            }
+
+            const descriptor =
+                `${font.style} ${font.weight} 16px "${font.family.replace(/["\\]/g, "\\$&")}"`;
+
+            await document.fonts.load(descriptor, "אבג ABC");
+
+        })();
+
+        fontLoadCache.set(key, promise);
+
+        promise.catch(() => {
+            fontLoadCache.delete(key);
+        });
+    }
+
+    return fontLoadCache.get(key);
+}
+
+
+// --------------------------------------------------
+// GOOGLE FONTS
+// --------------------------------------------------
+
+async function loadGoogleStylesheet(source) {
+
+    const start = performance.now();
+
+    const url = new URL(source);
+
+    if (
+        url.protocol !== "https:" ||
+        url.hostname !== "fonts.googleapis.com"
+    ) {
+        throw new Error("Invalid Google Fonts stylesheet URL.");
+    }
+
+    if (!fontStylesheetCache.has(source)) {
+
+        const promise = new Promise((resolve, reject) => {
+
+            const link = document.createElement("link");
+
+            link.rel = "stylesheet";
+            link.href = source;
+
+            link.onload = resolve;
+
+            link.onerror = () => {
+                link.remove();
+                reject(new Error("Google Fonts stylesheet failed to load."));
+            };
+
+            document.head.appendChild(link);
+        });
+
+        fontStylesheetCache.set(source, promise);
+
+        promise.catch(() => {
+            fontStylesheetCache.delete(source);
+        });
+    }
+
+    await fontStylesheetCache.get(source);
+
+    console.log(
+        "GOOGLE STYLESHEET:",
+        (performance.now() - start).toFixed(0),
+        "ms"
+    );
+}
+
+
+// --------------------------------------------------
+// DIRECT / LOCALLY HOSTED FONTS
+// --------------------------------------------------
+
+async function loadDirectFont(font, templateUrl) {
+
+    const url = new URL(font.source, templateUrl);
+
+    if (font.provider === "local" && url.origin !== location.origin) {
+        throw new Error("Local fonts must be hosted on this website.");
+    }
+
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+        throw new Error("Invalid font URL protocol.");
+    }
+
+    if (font.provider === "url" && url.protocol !== "https:") {
+        throw new Error("External font URLs must use HTTPS.");
+    }
+
+    // Check whether this exact font face is already registered.
+    const existing = [...document.fonts].find(face =>
+        face.family === font.family &&
+        face.weight === font.weight &&
+        face.style === font.style
+    );
+
+    if (existing) {
+        await existing.load();
+        return;
+    }
+
+    const face = new FontFace(
+        font.family,
+        `url("${url.href}")`,
+        {
+            weight: font.weight,
+            style: font.style
+        }
+    );
+
+    await face.load();
+
+    document.fonts.add(face);
+}
+
+// --------------------------------------------------
+// RENDER INVITATION
+// --------------------------------------------------
+
+export async function renderInvitation({
+    invitation,
+    wording = {},
+    styles = {},
+    extraLines = [],
+    removedFields = [],
+    options = {},
+    target,
+    size = "large"
+}) {
+
+    const totalStart = performance.now();
+
+    target.replaceChildren();
+       // 1. Measure SVG loading, parsing, and font loading.
+    const pageStart = performance.now();
+   
+    
+
+const pages = await Promise.all(
+    invitation.pages.map(async (page, i) => {
+
+        try {
+            const el = await loadPage(page);
+
+            el.dataset.pageIndex = i;
+            el.dataset.pageLabel = page.label;
+
+            applyOptions(el, options);
+
+            return { page, element: el };
+
+        } catch (err) {
+
+            const fallback = document.createElement("div");
+
+            fallback.className = "invitation-page template-error";
+            fallback.textContent = err.message;
+
+            return { page, element: fallback };
+        }
+    })
+);
+
+
+    console.log(
+        `${invitation.title} - PAGE LOADING:`,
+        (performance.now() - pageStart).toFixed(0),
+        "ms"
+    );
+
+    // 2. Measure field discovery.
+    const fieldStart = performance.now();
+    
+    applyExtraLines(pages, extraLines);
+    applyRemovedFields(pages, removedFields);
+    const fields = discoverFields(pages);
+
+    console.log(
+        `${invitation.title} - FIELD DISCOVERY:`,
+        (performance.now() - fieldStart).toFixed(0),
+        "ms"
+    );
+
+    // 3. Measure applying wording.
+    const wordingStart = performance.now();
+
+    applyWording(fields, wording, styles);
+    reflowPages(pages, fields, extraLines, styles);
+
+    console.log(
+        `${invitation.title} - APPLY WORDING:`,
+        (performance.now() - wordingStart).toFixed(0),
+        "ms"
+    );
+
+    // 4. Build preview.
+    if (size === "thumb") {
+
+        const stack = document.createElement("div");
+        stack.className = "catalog-page-stack";
+
+        pages.forEach((p, index) => {
+
+            p.element.classList.add("catalog-preview-page");
+
+            p.element.style.setProperty("--page-index", index);
+            p.element.style.setProperty("--page-count", pages.length);
+            p.element.style.setProperty("--page-offset", `${index * 100}px`);
+
+            stack.appendChild(p.element);
+        });
+
+        target.appendChild(stack);
+
+    } else {
+
+        pages.forEach(p => {
+            target.appendChild(p.element);
+        });
+    }
+
+    console.log(
+        `${invitation.title} - TOTAL RENDER:`,
+        (performance.now() - totalStart).toFixed(0),
+        "ms"
+    );
+    
+    if (target.isConnected) centerAnchoredText(target);
+
+    return { pages, fields };
+}
+
+// --------------------------------------------------
+// OPTIONS
+// --------------------------------------------------
+
+function applyOptions(root, options) {
+
+    if (options.color) {
+        root.style.setProperty(
+            "--invite-color",
+            colorValue(options.color)
+        );
+    }
+
+    if (options.font) {
+        root.style.setProperty(
+            "--invite-font",
+            fontValue(options.font)
+        );
+    }
+
+    root.querySelectorAll("[data-option]").forEach(el => {
+
+        const key = el.getAttribute("data-option");
+
+        if (options[key] != null) {
+            el.textContent = String(options[key]);
+        }
+    });
+
+    root.dataset.paper = options.paper || "";
+    root.dataset.design = options.design || "";
+}
+
+
+function colorValue(v) {
+
+    return {
+        Navy: "#26384d",
+        Sage: "#788b78",
+        Terracotta: "#b76d54",
+        Burgundy: "#713b4c"
+    }[v] || v;
+}
+
+
+function fontValue(v) {
+
+    return (
+        {
+            Cormorant: '"Cormorant Garamond",serif',
+            Garamond: "Garamond,serif",
+            "DM Sans": '"DM Sans",sans-serif'
+        }[v] || "serif"
+    );
+}
+
+
+// --------------------------------------------------
+// UPDATE WORDING
+// --------------------------------------------------
+
+export function updateRenderedWording(rendered, values, styles = {}, extraLines = []) {
+    applyWording(rendered.fields, values, styles);
+    reflowPages(rendered.pages, rendered.fields, extraLines, styles);
+    rendered.pages.forEach(p => { if (p.element.isConnected) centerAnchoredText(p.element); });
+}
+// google fonts
+export async function ensureGoogleFont(family) {
+    family = String(family || "").trim();
+
+    if (!family) {
+        throw new Error("Font name is required.");
+    }
+
+    const url = "https://fonts.googleapis.com/css2?family=" +
+        encodeURIComponent(family).replace(/%20/g, "+") +
+        "&display=swap";
+
+    await loadGoogleStylesheet(url);
+
+    const loaded = await document.fonts.load(
+        `16px "${family.replace(/["\\]/g, "\\$&")}"`,
+        "אבג ABC"
+    );
+
+    if (!loaded.length) {
+        throw new Error(`Font "${family}" could not be found.`);
+    }
+
+    return loaded;
+}
+
+//cache
+
+
+
+
+async function getTemplateSource(url, page) {
+
+    // Development mode: always fetch fresh.
+    if (DISABLE_SVG_CACHE) {
+        const response = await fetch(url, {
+            cache: "no-store"
+        });
+
+        if (!response.ok) {
+            throw new Error(`Could not load template page: ${page.file}`);
+        }
+
+        return response.text();
+    }
+
+    // Reuse an existing in-memory result.
+    if (cache.has(url)) {
+        return cache.get(url);
+    }
+
+    const promise = (async () => {
+
+        const cacheStorage = await getSvgCache();
+
+        // Try persistent cache first.
+        if (cacheStorage) {
+            try {
+                const cached = await cacheStorage.match(url);
+
+                if (cached) {
+                    const cachedText = await cached.text();
+
+                    // Return cached SVG immediately.
+                    // Update the cache in the background.
+                    refreshTemplate(url, page, cacheStorage);
+
+                    return cachedText;
                 }
+            } catch (error) {
+                console.warn("Could not read SVG cache:", error);
             }
         }
 
-        // Validate extra information, such as a return address.
-        for (const field of addOn.customFields || []) {
-            if (!field.required) continue;
+        // No cached version: download it now.
+        return await downloadTemplate(url, page, cacheStorage);
 
-            if (!String(state.customInfo?.[field.id] || "").trim()) {
-                alert(`Please enter "${field.label}" for ${addOn.title}.`);
-                return;
-            }
+    })();
+
+    cache.set(url, promise);
+
+    promise.catch(() => {
+        cache.delete(url);
+    });
+
+    return promise;
+}
+
+
+
+// --------------------------------------------------
+// BACKGROUND TEMPLATE UPDATE
+// --------------------------------------------------
+
+function refreshTemplate(url, page, cacheStorage) {
+
+    // Don't start duplicate background requests.
+    if (refreshing.has(url)) {
+        return refreshing.get(url);
+    }
+
+    const promise = downloadTemplate(url, page, cacheStorage)
+        .then(freshText => {
+
+            // Update the in-memory copy too.
+            cache.set(url, Promise.resolve(freshText));
+
+            return freshText;
+
+        })
+        .catch(error => {
+            console.warn(`Background update failed: ${page.file}`, error);
+        })
+        .finally(() => {
+            refreshing.delete(url);
+        });
+
+    refreshing.set(url, promise);
+
+    return promise;
+}
+
+
+// --------------------------------------------------
+// DOWNLOAD TEMPLATE
+// --------------------------------------------------
+
+async function downloadTemplate(url, page, cacheStorage) {
+
+    const response = await fetch(url, {
+        cache: "no-cache"
+    });
+
+    if (!response.ok) {
+        throw new Error(`Could not load template page: ${page.file}`);
+    }
+
+    const freshText = await response.text();
+
+    // Save the latest version for the next visit.
+    if (cacheStorage) {
+        try {
+            await cacheStorage.put(
+                url,
+                new Response(freshText, {
+                    headers: {
+                        "Content-Type": response.headers.get("Content-Type") || "image/svg+xml"
+                    }
+                })
+            );
+        } catch (error) {
+            console.warn("Could not update SVG cache:", error);
         }
     }
 
-    // Collect selected add-ons BEFORE building the summary.
-    const orderAddOns = Object.entries(editor.selectedAddOns)
-        .filter(([addOnId, state]) => state.enabled)
-        .map(([addOnId, state]) => ({
-            addOnId,
-            quantity: Number(state.quantity),
-            designId: state.design,
-            wording: state.wordingByDesign?.[state.design] || {},
-            customInfo: { ...(state.customInfo || {}) }
-        }));
+    return freshText;
+}
 
-    // Build order summary.
-    const summary = {
-        Invitation: editor.invitation.title,
-        Format: editor.selection.format,
-        Paper: editor.selection.paper,
-        Design: editor.selection.design,
-        Quantity: qty,
-        Name: name,
-        Email: email,
-        Phone: $("#customerPhone").value,
-        Notes: $("#orderNotes").value,
-        Estimate: $("#estimate").textContent,
-        Monogram: placementPages(editor.mono).length
-            ? "Yes — " + placementPages(editor.mono).map((i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`).join(", ")
-            : "None",
-        };
 
-    summary["Add-ons"] = orderAddOns.length
-        ? orderAddOns
-              .map((addOn) => {
-                  const definition = editor.availableAddOns.find((a) => a.id === addOn.addOnId);
 
-                  const design = definition?.designs.find((d) => d.id === addOn.designId);
 
-                  return `${definition?.title || addOn.addOnId} — ${design?.title || ""} — Quantity: ${addOn.quantity}`;
-              })
-              .join("; ")
-        : "None";
+export async function preloadInvitation(invitation) {
 
-    // Save pending order.
-    window.pendingOrder = {
-        invitationId: invitationId,
-        selection: editor.selection,
-        wording: editor.wording,
-        fieldStyles: { ...editor.fieldStyles },
-        quantity: qty,
-        addOns: orderAddOns,
-        customer: {
-            name,
-            email,
-            phone: $("#customerPhone").value,
-            notes: $("#orderNotes").value
-        },
-        extraLines: editor.extraLines.map((e) => ({ ...e })),
-        removedFields: [...editor.removedFields]
+    // Load all pages concurrently instead of one at a time.
+    const pages = await Promise.all(
+        invitation.pages.map(async (page, index) => {
+
+            const element = await loadPage(page);
+
+            element.dataset.pageIndex = index;
+            element.dataset.pageLabel = page.label;
+
+            return {
+                page,
+                element
+            };
+        })
+    );
+
+    // Discover editable fields while the templates are loaded.
+    const fields = discoverFields(pages);
+
+    return {
+        pages,
+        fields
     };
+}
+// --------------------------------------------------
+// PRELOAD INVITATION TEMPLATES
+// --------------------------------------------------
 
-    $("#reviewSummary").innerHTML =
-        "<dl>" +
-        Object.entries(summary)
-            .map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`)
-            .join("") +
-        "</dl>";
 
-    showReview();
-});
+export async function preloadInvitationTemplates(invitations) {
 
+    const pages = invitations.flatMap(invitation =>
+        invitation.pages.map(page => ({
+            page,
+            url: new URL("../../" + page.file, import.meta.url).href
+        }))
+    );
+
+    // Avoid loading the same template page more than once.
+    const uniquePages = [
+        ...new Map(pages.map(item => [item.url, item])).values()
+    ];
+
+    await Promise.all(
+        uniquePages.map(async ({ page, url }) => {
+
+            try {
+                // 1. Retrieve and cache the SVG source.
+                const source = await getTemplateSource(url, page);
+
+                // 2. Preload fonts used by SVG templates.
+                if (page.type === "svg") {
+
+                    const doc = new DOMParser().parseFromString(
+                        source,
+                        "image/svg+xml"
+                    );
+
+                    if (doc.querySelector("parsererror")) {
+                        throw new Error(`Invalid SVG: ${page.file}`);
+                    }
+
+                    await loadSvgFonts(doc.documentElement, url);
+                }
+
+            } catch (error) {
+                console.warn(
+                    `Could not preload template or fonts for ${page.file}:`,
+                    error
+                );
+            }
+        })
+    );
+
+    console.log(
+        `Preloaded ${uniquePages.length} invitation pages and their fonts.`
+    );
+}
+
+// Shift each <text> so the tspan marked data-center sits on the text's original x.
+// Call only on elements that are attached to the document and visible.
+export function centerAnchoredText(root) {
+    root.querySelectorAll("text").forEach(text => {
+        if (text.closest("[data-line-removed]")) return;   
+        const anchor = text.querySelector("[data-center]");
+        if (!anchor) return;
+        if (anchor.closest("[data-line-removed]")) return; 
+
+        // Always start from the template's original x.
+        if (!text.hasAttribute("data-orig-x")) {
+            text.setAttribute("data-orig-x", text.getAttribute("x"));
+        }
+        const origX = parseFloat(text.getAttribute("data-orig-x"));
+        text.setAttribute("x", origX);
+
+        // Find the character range of the anchor tspan within the whole <text>.
+        const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+        let offset = 0, start = -1, end = -1, node;
+        while ((node = walker.nextNode())) {
+            if (anchor.contains(node)) {
+                if (start < 0) start = offset;
+                end = offset + node.data.length;
+            }
+            offset += node.data.length;
+        }
+        if (start < 0 || end <= start) return;
+
+        try {
+            // Union of the visual extents of the name's characters.
+            let minX = Infinity, maxX = -Infinity;
+            for (let i = start; i < end; i++) {
+                const r = text.getExtentOfChar(i);
+                if (!r.width) continue;
+                minX = Math.min(minX, r.x);
+                maxX = Math.max(maxX, r.x + r.width);
+            }
+            if (!isFinite(minX)) return;   // not rendered yet / hidden
+
+            const center = (minX + maxX) / 2;
+            text.setAttribute("x", origX + (origX - center));
+        } catch (e) {
+            console.warn("Could not center text:", e);
+        }
+    });
+}
+
+=========================
+FILE: /tour-steps.js
+=========================
+// tour-steps.js - edit this file to change the tour. Nothing else needs touching.
+//
+// target : CSS selector (or array of fallbacks). Omit for a centered message.
+// before : optional function run before the step shows (e.g. open a panel).
+// after  : optional function run when leaving the step (undo what before() did).
+// Steps whose target isn't on the page (or is hidden) are skipped automatically.
+
+// --- helper: open the first line's "advanced" panel for the add/remove-lines step ---
+const ADV_TOGGLE = '#fieldControls .field-label-row > :not(label):not(.field-line-tools)';
+let openedByTour = null;
+
+const firstToolsWrap = () =>
+  document.querySelector('#fieldControls .field-line-tools')?.closest('.field-control-wrap');
+
+const visible = (el) => !!el && el.getClientRects().length > 0;
+
+function openAdvanced() {
+  const wrap = firstToolsWrap();
+  const tools = wrap?.querySelector('.field-line-tools');
+  if (!wrap || visible(tools)) return;                 // already open (or tools not inside a panel)
+  const toggle = wrap.querySelector(ADV_TOGGLE);
+  if (toggle) { toggle.click(); openedByTour = toggle; }
+}
+function closeAdvanced() {
+  if (openedByTour && visible(firstToolsWrap()?.querySelector('.field-line-tools'))) openedByTour.click();
+  openedByTour = null;
+}
+
+export default [
+  {
+    title: 'Welcome to the editor',
+    body: 'A quick tour of everything you can customize. Skip it any time, and reopen it later with the "Take the tour" button.',
+  },
+  {
+    target: '.large-preview-wrap',
+    title: 'Live preview',
+    body: 'Your invitation updates as you type.',
+  },
+  {
+    target: '#pageThumbs',
+    title: 'Pages',
+    body: 'Select a page to preview, or use the arrows beside the preview. The arrow button next to the pages hides this strip to give you more room.',
+  },
+  {
+    target: '.preview-zoom-button',
+    waitFor: '.preview-zoom-button',
+    title: 'Full-screen zoom',
+    body: 'Open the invitation full screen, then zoom with the slider, mouse wheel or a pinch, and drag to look closely at the details.',
+  },
+  {
+    target: '#mainQuantityDropdown',
+    title: '1. Quantity',
+    body: 'Choose how many invitations you need. Each quantity shows the total and the price per invitation.',
+  },
+  {
+    target: '#optionControls',
+    title: '2. Invitation options',
+    body: 'Choose the card format, paper and design option. Each choice shows how it changes the price, per invitation or per order.',
+  },
+  {
+    target: '.control-section > h2 + div:not(#fieldControls)',
+    waitFor: '.control-section > h2 + div:not(#fieldControls) *',
+    title: 'Date and times',
+    body: 'Pick the date and the Kabalas Ponim and Chuppa times. The English and Hebrew date, times, day and parsha fill in automatically.',
+  },
+  {
+    target: '#fieldControls .field-control-wrap',
+    waitFor: '#fieldControls [data-field]',
+    title: 'Your wording',
+    body: 'Type your own wording for each line. Click a field and the matching text is outlined in the preview, so you always know what you are editing.',
+  },
+  {
+    target: '#fieldControls .hebrew-keyboard-toggle',
+    waitFor: '#fieldControls .hebrew-keyboard-toggle',
+    title: 'Hebrew keyboard',
+    body: 'Tap the keyboard button beside any field to type Hebrew without switching your device keyboard.',
+  },
+  {
+    target: ADV_TOGGLE,
+    title: 'Advanced options',
+    body: 'Click "advanced" next to a line to change that line\'s font, size and color.',
+  },
+  {
+    before: openAdvanced,
+    after: closeAdvanced,
+    target: '#fieldControls .field-line-tools',
+    title: 'Add or remove lines',
+    body: 'Inside Advanced, add a line above or below, or remove a line you do not need. New lines copy the style of the line they came from. Removed lines can be restored from the "Removed lines" box.',
+  },
+  {
+    target: '#addOnControls',
+    waitFor: () => { const c = document.querySelector('#addOnControls'); return !!c && (c.querySelector('.addon-card') || c.textContent.trim()); },
+    title: '3. Optional add-ons',
+    body: 'Add matching cards and other extras. Choose Yes, then pick a quantity and design, and personalize the wording.',
+  },
+  {
+    target: '#orderInvoice',
+    waitFor: '#orderInvoice .invoice-item',
+    title: 'Order summary',
+    body: 'An itemized summary of your invitations, design fee and add-ons. Nothing is paid online.',
+  },
+  {
+    target: '#liveOrderTotal',
+    title: 'Current order total',
+    body: 'This stays on screen and updates with every change, including add-ons.',
+  },
+  {
+    target: '#reviewButton',
+    title: 'Review your order',
+    body: 'When you are happy, enter your name and email, then review everything. We will email you a proof to approve before anything is printed.',
+  },
+  {
+    title: 'You are all set',
+    body: 'Reopen this tour any time with the "Take the tour" button.',
+  },
+];
+
+=========================
+FILE: /tour.js
+=========================
+// tour.js - shared guided-tour module. No page templates need changes.
+// Usage (in editor.js):  import { initTour } from './tour.js';
+//                        import steps from './tour-steps.js';
+//                        initTour({ steps });
+// Steps live in tour-steps.js, so the engine never needs editing.
+
+const CSS = `
+.tour-blocker{position:fixed;inset:0;z-index:10000;}
+.tour-spot{position:fixed;z-index:10001;pointer-events:none;border-radius:8px;
+  box-shadow:0 0 0 9999px rgba(20,16,10,.62);transition:all .25s ease;}
+.tour-spot.tour-none{box-shadow:none;width:0;height:0;}
+.tour-dim{position:fixed;inset:0;z-index:10001;background:rgba(20,16,10,.62);pointer-events:none;}
+.tour-pop{position:fixed;z-index:10002;width:min(340px,calc(100vw - 24px));background:#fff;color:#2b2620;
+  border-radius:12px;padding:16px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.3);
+  font:15px/1.5 system-ui,sans-serif;}
+.tour-pop h3{margin:0 0 6px;font-size:17px;}
+.tour-pop p{margin:0 0 14px;}
+.tour-foot{display:flex;align-items:center;gap:8px;}
+.tour-count{flex:1;font-size:12px;color:#8a8175;}
+.tour-pop button{font:inherit;font-size:14px;padding:7px 14px;border-radius:8px;cursor:pointer;
+  border:1px solid #cfc7ba;background:#fff;color:#2b2620;}
+.tour-pop button.tour-primary{background:#2b2620;color:#fff;border-color:#2b2620;}
+.tour-pop button.tour-skip{border:0;background:none;color:#8a8175;padding:7px 4px;}
+.tour-reopen{position:fixed;right:16px;bottom:16px;z-index:9000;font:600 14px system-ui,sans-serif;
+  padding:9px 14px;border-radius:999px;border:1px solid #cfc7ba;background:#fff;color:#2b2620;
+  cursor:pointer;box-shadow:0 4px 14px rgba(0,0,0,.15);}
+.tour-reopen:hover{background:#f6f1e8;}
+@media (prefers-reduced-motion:reduce){.tour-spot{transition:none;}}
+`;
+
+const isVisible = (el) => !!el && el.getClientRects().length > 0;
+const find = (sel) => {
+  if (!sel) return null;
+  for (const s of [].concat(sel)) {          // selector or list of fallbacks
+    for (const el of document.querySelectorAll(s)) if (isVisible(el)) return el; // first VISIBLE match
+  }
+  return null;
+};
+const store = {
+  get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+
+export function initTour({
+  steps,
+  storageKey = 'invStudioTour.v1',   // bump the version to re-show after big changes
+  autoStart = true,
+  button = true,                     // true = floating button, or { mount: '#some-selector', label: '? Tour' }
+  padding = 6,
+  settle = 500,                      // extra ms after the page looks ready
+} = {}) {
+  if (!steps?.length) return null;
+
+  if (!document.getElementById('tour-css')) {
+    const st = document.createElement('style');
+    st.id = 'tour-css';
+    st.textContent = CSS;
+    document.head.appendChild(st);
+  }
+
+  let blocker, spot, dim, pop, active = [], idx = 0, lastFocus = null;
+
+  function start() {
+    if (blocker) return;
+    // Keep only steps whose target exists right now (centered steps have no target).
+    active = steps.filter((s) => !s.target || find(s.target) || s.before);
+    if (!active.length) return;
+    lastFocus = document.activeElement;
+    blocker = el('div', 'tour-blocker');
+    spot = el('div', 'tour-spot');
+    dim = el('div', 'tour-dim');
+    pop = el('div', 'tour-pop');
+    pop.setAttribute('role', 'dialog');
+    pop.setAttribute('aria-modal', 'true');
+    pop.setAttribute('aria-live', 'polite');
+    document.body.append(blocker, dim, spot, pop);
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    document.addEventListener('keydown', onKey, true);
+    idx = 0;
+    show();
+  }
+
+  function leave() { try { active[idx]?.after?.(); } catch {} }   // undo what a step's before() did
+  function go(d) { leave(); idx += d; show(); }
+
+  function end(markSeen = true) {
+    if (!blocker) return;
+    leave();
+    [blocker, spot, dim, pop].forEach((n) => n.remove());
+    blocker = spot = dim = pop = null;
+    window.removeEventListener('resize', place);
+    window.removeEventListener('scroll', place, true);
+    document.removeEventListener('keydown', onKey, true);
+    if (markSeen) store.set(storageKey, 'done');
+    lastFocus?.focus?.();
+  }
+
+  function el(tag, cls) { const n = document.createElement(tag); n.className = cls; return n; }
+
+  function show() {
+    const step = active[idx];
+    try { step.before?.(); } catch {}
+    // Let the page react to before() (e.g. opening an Advanced panel), then draw.
+    requestAnimationFrame(() => {
+      const target = find(step.target);
+      if (step.target && !target) {            // target vanished: skip forward
+        if (idx < active.length - 1) return go(1);
+      }
+      target?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      const last = idx === active.length - 1;
+      pop.innerHTML = '';
+      const h = document.createElement('h3'); h.textContent = step.title || '';
+      const p = document.createElement('p'); p.textContent = step.body || '';
+      const foot = el('div', 'tour-foot');
+      const count = el('span', 'tour-count'); count.textContent = `${idx + 1} of ${active.length}`;
+      const skip = btn('Skip', 'tour-skip', () => end());
+      const back = btn('Back', '', () => go(-1));
+      const next = btn(last ? 'Done' : 'Next', 'tour-primary', () => (last ? end() : go(1)));
+      back.disabled = idx === 0;
+      if (idx === 0) back.style.visibility = 'hidden';
+      foot.append(count, ...(last ? [] : [skip]), back, next);
+      pop.append(h, p, foot);
+      next.focus();
+      setTimeout(place, target ? 320 : 0);     // after smooth scroll settles
+      place();
+    });
+  }
+
+  function btn(label, cls, fn) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; if (cls) b.className = cls;
+    b.addEventListener('click', fn);
+    return b;
+  }
+
+  function place() {
+    if (!pop) return;
+    const step = active[idx];
+    const target = find(step.target);
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (!target) {                              // centered modal
+      spot.className = 'tour-spot tour-none';
+      dim.style.display = '';
+      pop.style.left = Math.max(12, (vw - pop.offsetWidth) / 2) + 'px';
+      pop.style.top = Math.max(12, (vh - pop.offsetHeight) / 2) + 'px';
+      return;
+    }
+    dim.style.display = 'none';                 // spotlight's shadow does the dimming
+    const r = target.getBoundingClientRect();
+    spot.className = 'tour-spot';
+    Object.assign(spot.style, {
+      left: r.left - padding + 'px', top: r.top - padding + 'px',
+      width: r.width + padding * 2 + 'px', height: r.height + padding * 2 + 'px',
+    });
+    const pw = pop.offsetWidth, ph = pop.offsetHeight, gap = 14;
+    const below = r.bottom + gap + ph <= vh - 8;
+    const above = r.top - gap - ph >= 8;
+    let top = below ? r.bottom + gap : above ? r.top - gap - ph : Math.max(12, vh - ph - 12);
+    let left = Math.min(Math.max(12, r.left + r.width / 2 - pw / 2), vw - pw - 12);
+    pop.style.top = top + 'px';
+    pop.style.left = left + 'px';
+  }
+
+  function onKey(e) {
+    if (e.key === 'Escape') { e.preventDefault(); end(); }
+    else if (e.key === 'ArrowRight' || e.key === 'Enter') {
+      if (e.target.tagName === 'BUTTON' && e.key === 'Enter') return; // let the focused button act
+      e.preventDefault(); idx < active.length - 1 ? go(1) : end();
+    } else if (e.key === 'ArrowLeft' && idx > 0) { e.preventDefault(); go(-1); }
+  }
+
+  // Reopen button
+  let reopen = null;
+  if (button) {
+    reopen = document.createElement('button');
+    reopen.type = 'button';
+    reopen.className = 'tour-reopen';
+    reopen.textContent = (button.label) || 'Take the tour';
+    reopen.setAttribute('aria-label', 'Open the guided tour');
+    reopen.addEventListener('click', start);
+    const mount = button.mount && document.querySelector(button.mount);
+    if (mount) { reopen.classList.remove('tour-reopen'); reopen.classList.add('tour-reopen-inline'); mount.appendChild(reopen); }
+    else document.body.appendChild(reopen);
+  }
+
+  // Auto-start: wait until the page has finished building (each step may declare a
+  // waitFor selector or function), plus a short settle, but never longer than maxWait.
+  const isReady = (w) => { try { return typeof w === 'function' ? !!w() : !!document.querySelector(w); } catch { return false; } };
+  function whenReady(maxWait = 10000) {
+    const waits = steps.map((s) => s.waitFor).filter(Boolean);
+    const t0 = Date.now();
+    return new Promise((resolve) => {
+      (function poll() {
+        if (waits.every(isReady) || Date.now() - t0 > maxWait) setTimeout(resolve, settle);
+        else setTimeout(poll, 150);
+      })();
+    });
+  }
+  if (autoStart && !store.get(storageKey)) whenReady().then(() => { if (!store.get(storageKey)) start(); });
+
+  return { start, end, destroy() { end(false); reopen?.remove(); } };
 }

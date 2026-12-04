@@ -509,3 +509,24 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 export function reflowPages(pages, fields, extraLines = [], styles = {}) {
     return pages.map(({ element }, i) => reflowPage(element, i, fields, extraLines, styles));
 }
+
+export function addLineTo(model, refId, position) {
+    const entry = createExtraLine(model.extraLines, refId, position);
+    model.extraLines = [...model.extraLines, entry];
+    if (model.styles[refId]) model.styles[entry.id] = { ...model.styles[refId] };
+    return entry;
+}
+
+export function removeLineFrom(model, id) {
+    model.extraLines = removeExtraLine(model.extraLines, id);
+    delete model.wording[id];
+    delete model.styles[id];
+}
+
+export function hideTemplateLine(model, id) {
+    if (!model.removedFields.includes(id)) model.removedFields = [...model.removedFields, id];
+}
+
+export function restoreTemplateLine(model, id) {
+    model.removedFields = model.removedFields.filter((x) => x !== id);
+}

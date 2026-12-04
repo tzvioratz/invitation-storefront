@@ -2,7 +2,7 @@ CHATGPT PROJECT CONTEXT EXPORT
 ==============================
 Project folder: D:\Downloads\11-12 chatgptinvitation-storefront\invitation-storefront\assets\js
 Files included: 37
-Output parts: 9
+Output parts: 7
 
 UPLOAD INSTRUCTIONS
 Upload all project_context_XX.txt files to the same ChatGPT conversation.
@@ -25,16 +25,16 @@ FILES INCLUDED
 /event-autofill.js
 /faq.js
 /field-advanced.js
+/field-control.js
 /field-discovery.js
 /field-panel.js
+/font-picker.js
 /hebrew-keyboard.js
 /home.js
 /invitation.js
 /invoice.js
 /line-actions.js
 /line-manager.js
-/monigram/monogram-panel.js
-/monigram/monogram.js
 /monogram-panel.js
 /monogram.js
 /options-panel.js

@@ -13,11 +13,37 @@ let zoomPointers = new Map();
 let zoomDrag = null;
 let zoomPinch = null;
 
+// Page navigation + where the page comes from. Defaults are the editor's.
+let nav = null;
 
-export function setupZoomPreview() {
-    const previewWrap = document.querySelector(".large-preview-wrap");
+/**
+ * setupZoomPreview(options?)
+ *   wrap      element the zoom button goes in (default .large-preview-wrap)
+ *   source    selector for the page to show (default "#largePreview .invitation-page")
+ *   getIndex  () => current page index
+ *   getCount  () => number of pages
+ *   goTo      (index) => show that page (must redraw the large preview,
+ *             which then calls syncZoomPreview())
+ * The editor calls it with no options; the print page passes its own.
+ */
+export function setupZoomPreview(options = {}) {
+    if (zoomPreview) return;
 
-    if (!previewWrap || zoomPreview) return;
+    nav = {
+        source: "#largePreview .invitation-page",
+        getIndex: () => editor.activePage,
+        getCount: () => editor.rendered?.pages.length || 0,
+        goTo: (i) => { editor.activePage = i; hooks.redraw(); },
+        ...options
+    };
+
+    const previewWrap = options.wrap || document.querySelector(".large-preview-wrap");
+    if (!previewWrap) return;
+
+    // The button is absolutely positioned inside the wrap.
+    if (getComputedStyle(previewWrap).position === "static") {
+        previewWrap.style.position = "relative";
+    }
 
     // Add the zoom button
     const zoomButton = document.createElement("button");
@@ -26,7 +52,6 @@ export function setupZoomPreview() {
     zoomButton.textContent = "⤢";
     zoomButton.title = "View invitation full screen";
     zoomButton.setAttribute("aria-label", "View invitation full screen");
-
     previewWrap.appendChild(zoomButton);
 
     // Build the full-screen overlay
@@ -34,8 +59,7 @@ export function setupZoomPreview() {
     zoomPreview.className = "zoom-preview-overlay";
     zoomPreview.hidden = true;
 
-    
-zoomPreview.innerHTML = `
+    zoomPreview.innerHTML = `
     <button type="button" class="zoom-close" aria-label="Close preview">×</button>
 
     <button type="button" class="zoom-page-arrow zoom-page-prev"
@@ -78,24 +102,24 @@ zoomPreview.innerHTML = `
 
     zoomPreview.querySelector(".zoom-reset")
         .addEventListener("click", resetZoom);
-    
-    zoomPreview.querySelector(".zoom-page-prev")
-    .addEventListener("click", () => {
-        if (editor.activePage > 0) {
-            editor.activePage--;
-            hooks.redraw();
-            resetZoom();
-        }
-    });
 
-zoomPreview.querySelector(".zoom-page-next")
-    .addEventListener("click", () => {
-        if (editor.activePage < editor.rendered.pages.length - 1) {
-            editor.activePage++;
-            hooks.redraw();
-            resetZoom();
-        }
-    });
+    zoomPreview.querySelector(".zoom-page-prev")
+        .addEventListener("click", () => {
+            const i = nav.getIndex();
+            if (i > 0) {
+                nav.goTo(i - 1);
+                resetZoom();
+            }
+        });
+
+    zoomPreview.querySelector(".zoom-page-next")
+        .addEventListener("click", () => {
+            const i = nav.getIndex();
+            if (i < nav.getCount() - 1) {
+                nav.goTo(i + 1);
+                resetZoom();
+            }
+        });
 
     zoomSlider.addEventListener("input", () => {
         setZoom(Number(zoomSlider.value) / 100);
@@ -226,10 +250,11 @@ function pointerMidpoint(a, b) {
     };
 }
 
+// Call after every redraw of the large preview.
 export function syncZoomPreview() {
-    if (!zoomArtwork) return;
+    if (!zoomArtwork || !nav) return;
 
-    const currentPage = document.querySelector("#largePreview .invitation-page");
+    const currentPage = document.querySelector(nav.source);
 
     if (!currentPage) {
         zoomArtwork.replaceChildren();
@@ -250,17 +275,15 @@ export function syncZoomPreview() {
         });
 
     zoomArtwork.replaceChildren(clone);
-    sizeZoomArtwork(); 
+    sizeZoomArtwork();
 
     if (!zoomPreview.hidden) {
         resetZoom();
     }
-    
-    zoomPreview.querySelector(".zoom-page-prev").disabled =
-    editor.activePage === 0;
 
-zoomPreview.querySelector(".zoom-page-next").disabled =
-    editor.activePage === editor.rendered.pages.length - 1;
+    const index = nav.getIndex();
+    zoomPreview.querySelector(".zoom-page-prev").disabled = index <= 0;
+    zoomPreview.querySelector(".zoom-page-next").disabled = index >= nav.getCount() - 1;
 }
 
 function openZoomPreview() {
