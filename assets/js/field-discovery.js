@@ -188,3 +188,32 @@ export function sanitizeFieldStyles(raw) {
     }
     return out;
 }
+
+export function getHiddenFieldGroups(fields) {
+    const groups = [];
+    let currentGroup = [];
+    let currentPage = null;
+
+    fields.forEach(field => {
+        const pageIndex = field.occurrences[0]?.pageIndex ?? 0;
+
+        if (currentGroup.length && pageIndex !== currentPage) {
+            groups.push(currentGroup);
+            currentGroup = [];
+        }
+
+        if (field.hiddenFromEditor) {
+            currentGroup.push(field);
+            currentPage = pageIndex;
+        } else {
+            if (currentGroup.length) {
+                groups.push(currentGroup);
+                currentGroup = [];
+            }
+            currentPage = pageIndex;
+        }
+    });
+
+    if (currentGroup.length) groups.push(currentGroup);
+    return groups;
+}

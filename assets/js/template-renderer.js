@@ -131,7 +131,7 @@ export async function loadPage(page) {
 
 
 
-async function loadSvgFonts(svg, templateUrl) {
+export async function loadSvgFonts(svg, templateUrl) {
 
     const declarations = [
         ...svg.querySelectorAll(

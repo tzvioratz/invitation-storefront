@@ -1,4 +1,4 @@
-import { editor } from "./editor-state.js";
+import { editor, hooks } from "./editor-state.js";
 import { stripMonogramUi } from "./monogram.js";
 
 let zoomPreview = null;
@@ -83,7 +83,7 @@ zoomPreview.innerHTML = `
     .addEventListener("click", () => {
         if (editor.activePage > 0) {
             editor.activePage--;
-            hooks.redraw()();
+            hooks.redraw();
             resetZoom();
         }
     });

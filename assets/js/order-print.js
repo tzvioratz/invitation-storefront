@@ -2,7 +2,7 @@ import { getStoreData } from "./data.js";
 import { loadAddOnData } from "./addons-data.js";
 import { createHebrewKeyboard } from "./hebrew-keyboard.js";
 import { renderInvitation, updateRenderedWording, ensureGoogleFont, centerAnchoredText } from "./template-renderer.js";
-import { sanitizeFieldStyles, setFieldStyle } from "./field-discovery.js";
+import { sanitizeFieldStyles, setFieldStyle,getHiddenFieldGroups } from "./field-discovery.js";
 // Optional: used to load declared fonts for imported SVGs if template-renderer.js exports loadSvgFonts.
 import * as templateRenderer from "./template-renderer.js";
 import { createAdvancedControls } from "./field-advanced.js"
@@ -10,10 +10,9 @@ import { getLineHost, createExtraLine, removeExtraLine, sanitizeExtraLines, sani
 import { CONFIG } from "./config.js";
 import { parseMonogram, serializeMonogram, loadMonogramSrc, getReadKey, renderMonogram } from "./monogram.js";
 import { mountMonogramPanel } from "./monogram-panel.js";
-
+import { svgOf, lineButton } from "./dom.js";
 
 const $ = s => document.querySelector(s);
-const svgOf = (n) => (n?.matches?.("svg") ? n : n?.querySelector?.("svg"));
 
 // Template pages are always drawn 400 x 600 CSS px (see editor.css).
 const ART_W = 400, ART_H = 600, PX_PER_IN = 96, MAX_SHEETS = 120;
@@ -386,39 +385,7 @@ function getRevealedIds(src) {
 }
 
 
-function getHiddenFieldGroups(fields) {
-    const groups = [];
-    let currentGroup = [];
-    let currentPage = null;
 
-    fields.forEach(field => {
-        const pageIndex = field.occurrences[0]?.pageIndex ?? 0;
-
-        // Never combine groups across pages.
-        if (currentGroup.length && pageIndex !== currentPage) {
-            groups.push(currentGroup);
-            currentGroup = [];
-        }
-
-        if (field.hiddenFromEditor) {
-            currentGroup.push(field);
-            currentPage = pageIndex;
-        } else {
-            if (currentGroup.length) {
-                groups.push(currentGroup);
-                currentGroup = [];
-            }
-
-            currentPage = pageIndex;
-        }
-    });
-
-    if (currentGroup.length) {
-        groups.push(currentGroup);
-    }
-
-    return groups;
-}
 
 function fillSourceBlock(src) {
     const block = src.block;
@@ -715,14 +682,7 @@ if (f.advanced) {
     if (panel) wrap.append(panel);
     return wrap;
 }
-function lineButton(label, title, onClick, extra = "") {
-    const b = el("button", "field-line-button " + extra, label);
-    b.type = "button";
-    b.title = title;
-    b.setAttribute("aria-label", title);
-    b.addEventListener("click", onClick);
-    return b;
-}
+
 
 // An imported SVG is a frozen copy, so line changes can't update it.
 function discardImports(src) {

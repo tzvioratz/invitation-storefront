@@ -1,0 +1,1186 @@
+
+=========================
+FILE: /field-advanced.js
+=========================
+
+import { ensureGoogleFont } from "./template-renderer.js";
+
+// Kept for compatibility if used elsewhere.
+export const ADVANCED_FONTS = [
+    "Frank Ruhl Libre", "David Libre", "Miriam Libre", "Heebo", "Assistant",
+    "Rubik", "Alef", "Secular One", "Suez One", "Noto Serif Hebrew",
+    "Cormorant Garamond", "DM Sans"
+];
+
+function toHex(color) {
+    if (/^#[0-9a-f]{6}$/i.test(color)) return color;
+    if (/^#[0-9a-f]{3}$/i.test(color))
+        return "#" + [...color.slice(1)].map(c => c + c).join("");
+    return "#000000";
+}
+
+export function createAdvancedControls(field, styles, onChange, designOption = "") {
+    const showColor = String(designOption).trim().toLowerCase() !== "black";
+    const defaults = field.styleDefaults || {};
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "field-advanced-link";
+    toggle.textContent = "Advanced ▾";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-label", `Advanced styling for ${field.label}`);
+
+    const panel = document.createElement("div");
+    panel.className = "field-advanced";
+    panel.hidden = true;
+
+ function row(text, control) {
+    const wrap = document.createElement("label");
+    wrap.className = "field-advanced-row";
+    const span = document.createElement("span");
+    span.textContent = text;
+    wrap.append(span, control);
+    panel.appendChild(wrap);
+    return wrap;
+}
+
+    function update(patch) {
+        const next = { ...(styles[field.id] || {}), ...patch };
+
+        Object.keys(next).forEach(k => {
+            if (next[k] === "" || next[k] == null) delete next[k];
+        });
+
+        if (Object.keys(next).length) styles[field.id] = next;
+        else delete styles[field.id];
+
+        toggle.classList.toggle("has-overrides", field.id in styles);
+        onChange();
+    }
+
+// Color
+const color = document.createElement("input");
+color.type = "color";
+color.value = toHex(defaults.color);
+color.addEventListener("input", () => update({ color: color.value }));
+
+const colorRow = row("Color", color);
+colorRow.style.display = showColor ? "" : "none";
+    
+    // Font controls
+    const fontControls = document.createElement("div");
+    fontControls.className = "field-advanced-font-controls";
+
+    const fontInputWrap = document.createElement("div");
+    fontInputWrap.className = "field-advanced-font-input-wrap";
+
+    const fontInput = document.createElement("input");
+    fontInput.type = "text";
+    fontInput.placeholder = "Enter Google Font name";
+    fontInput.autocomplete = "off";
+    fontInput.spellcheck = false;
+    fontInput.value = styles[field.id]?.fontFamily || "";
+
+    fontInputWrap.appendChild(fontInput);
+
+    // Google Fonts search button
+    const searchButton = document.createElement("button");
+    searchButton.type = "button";
+    searchButton.className = "field-advanced-font-search";
+    searchButton.title = "Browse Google Fonts";
+    searchButton.setAttribute("aria-label", "Browse Google Fonts");
+
+    searchButton.innerHTML = `
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="10.5" cy="10.5" r="6.5"></circle>
+            <path d="m16 16 5 5"></path>
+        </svg>
+    `;
+
+    fontInputWrap.appendChild(searchButton);
+
+    // Open actual Google Fonts in a separate popup
+    searchButton.addEventListener("click", () => {
+        const width = 1100;
+        const height = 800;
+
+        const left = Math.max(
+            0,
+            (window.screen.width - width) / 2
+        );
+
+        const top = Math.max(
+            0,
+            (window.screen.height - height) / 2
+        );
+
+        const popup = window.open(
+            "https://fonts.google.com/",
+            "GoogleFontsPicker",
+            `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
+        );
+
+        if (popup) {
+            popup.focus();
+        } else {
+            window.open("https://fonts.google.com/", "_blank");
+        }
+
+        fontInput.focus();
+    });
+
+    const applyFontButton = document.createElement("button");
+    applyFontButton.type = "button";
+    applyFontButton.textContent = "Apply";
+    applyFontButton.className = "field-advanced-font-apply";
+
+    const fontStatus = document.createElement("span");
+    fontStatus.className = "field-advanced-font-status";
+
+    const fontLink = document.createElement("a");
+    fontLink.href = "https://fonts.google.com/";
+    fontLink.target = "_blank";
+    fontLink.rel = "noopener noreferrer";
+    fontLink.textContent = "Open Google Fonts";
+    fontLink.className = "field-advanced-font-link";
+
+    async function applyFont() {
+        const family = fontInput.value.trim();
+
+        if (!family) {
+            fontStatus.textContent = "Enter a font name first.";
+            return;
+        }
+//createAdvancedControls
+        applyFontButton.disabled = true;
+        fontStatus.textContent = "Loading font...";
+
+        try {
+            await ensureGoogleFont(family);
+
+            update({ fontFamily: family });
+
+            fontStatus.textContent = "Font applied!";
+        } catch (error) {
+            console.warn("Could not load Google Font:", family, error);
+            fontStatus.textContent = "Could not load this font. This font may not be supported. Check its name.";
+        } finally {
+            applyFontButton.disabled = false;
+        }
+    }
+
+    applyFontButton.addEventListener("click", applyFont);
+
+    fontInput.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            applyFont();
+        }
+    });
+
+    fontControls.append(
+        fontInputWrap,
+        applyFontButton,
+        fontLink,
+        fontStatus
+    );
+
+    row("Font", fontControls);
+
+    // Size
+    const size = document.createElement("input");
+    size.type = "number";
+    size.min = "6";
+    size.max = "200";
+    size.step = "1";
+    size.placeholder = defaults.fontSize
+        ? `Default (${defaults.fontSize})`
+        : "Default";
+
+    size.addEventListener("input", () =>
+        update({ fontSize: size.value ? Number(size.value) : "" })
+    );
+
+    row("Size", size);
+
+    // Restore saved styles
+    const saved = styles[field.id] || {};
+
+    if (saved.color) color.value = toHex(saved.color);
+    if (saved.fontFamily) fontInput.value = saved.fontFamily;
+    if (saved.fontSize) size.value = saved.fontSize;
+
+    toggle.classList.toggle("has-overrides", field.id in styles);
+
+    // Reset
+    const reset = document.createElement("button");
+    reset.type = "button";
+    reset.className = "field-advanced-reset";
+    reset.textContent = "Reset to template";
+
+    reset.addEventListener("click", () => {
+        color.value = toHex(defaults.color);
+        fontInput.value = "";
+        fontStatus.textContent = "";
+        size.value = "";
+
+        delete styles[field.id];
+
+        toggle.classList.remove("has-overrides");
+        onChange();
+    });
+
+    panel.appendChild(reset);
+
+    toggle.addEventListener("click", () => {
+        panel.hidden = !panel.hidden;
+        toggle.setAttribute("aria-expanded", String(!panel.hidden));
+        toggle.textContent = panel.hidden ? "Advanced ▾" : "Advanced ▴";
+    });
+
+    return { toggle, panel };
+}
+
+=========================
+FILE: /field-discovery.js
+=========================
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+export function discoverFields(pageElements) {
+    const registry = new Map();
+
+    pageElements.forEach(({ page, element }, index) => {
+        element.querySelectorAll("[data-field]").forEach(node => {
+            const id = node.getAttribute("data-field");
+            if (!id || !/^[A-Za-z0-9_-]{1,80}$/.test(id)) return;
+
+            const existing = registry.get(id);
+            if (existing) {
+                existing.occurrences.push({ pageIndex: index, node });
+                return;
+            }
+
+            registry.set(id, {
+                id,
+                label: node.getAttribute("data-label") || humanize(id),
+                defaultValue: readDefaultValue(node),
+                required: node.getAttribute("data-required") === "true",
+                placeholder: node.getAttribute("data-placeholder") || "",
+                maxLength: Number(node.getAttribute("data-maxlength")) || 500,
+                multiline: node.getAttribute("data-multiline") === "true",
+                advanced: node.getAttribute("data-advanced") !== "false",
+                hiddenFromEditor: node.getAttribute("data-editor-hidden") === "true" || node.hasAttribute('data-autofill'),
+                styleDefaults: readStyleDefaults(node),
+                pageIndex: index,
+                pageLabel: page.label,
+                occurrences: [{ pageIndex: index, node }]
+            });
+        });
+    });
+
+    return [...registry.values()];
+}
+
+function humanize(s) {
+    return s.replace(/[_-]/g, " ")
+        .replace(/([a-z])([A-Z])/g, "$1 $2")
+        .replace(/\b\w/g, c => c.toUpperCase());
+}
+// Multiline <text> blocks: join tspans with newlines instead of nothing.
+function readDefaultValue(node) {
+    if (
+        node.namespaceURI === SVG_NS &&
+        node.localName === "text" &&
+        node.getAttribute("data-multiline") === "true"
+    ) {
+        const lines = [...node.children]
+            .filter(c => c.localName === "tspan")
+            .map(c => c.textContent);
+
+        if (lines.length) return lines.join("\n");
+    }
+    return node.textContent || "";
+}
+
+// Read the template's own color/font/size by walking up the ancestors.
+// (Elements are detached at this point, so computed styles aren't available.)
+function readStyleDefaults(node) {
+    const isSvg = node.namespaceURI === SVG_NS;
+    const find = (attr, cssProp) => {
+        for (let el = node; el && el.nodeType === 1; el = el.parentNode) {
+            const inline = el.style?.getPropertyValue(cssProp);
+            if (inline) return inline;
+            const v = el.getAttribute(attr);
+            if (v) return v;
+        }
+        return "";
+    };
+    return {
+        color: find(isSvg ? "fill" : "color", isSvg ? "fill" : "color"),
+        fontFamily: find("font-family", "font-family"),
+        fontSize: parseFloat(find("font-size", "font-size")) || ""
+    };
+}
+
+const lineSteps = new WeakMap();
+
+// Reads the template's own line spacing once, before the tspans are rebuilt.
+// Handles both dy="17" and absolute y="560" / y="577" styles.
+export function getLineStep(node) {
+    if (lineSteps.has(node)) return lineSteps.get(node);
+
+    const tspans = [...node.children].filter(c => c.localName === "tspan");
+    let step = "1.2em"; // fallback if the template gives no spacing
+
+    if (tspans.length > 1) {
+        const dy = tspans[1].getAttribute("dy");
+        const y0 = parseFloat(tspans[0].getAttribute("y"));
+        const y1 = parseFloat(tspans[1].getAttribute("y"));
+
+        if (dy) step = dy;
+        else if (!isNaN(y0) && !isNaN(y1)) step = String(y1 - y0);
+    }
+
+    lineSteps.set(node, step);
+    return step;
+}
+
+export function setFieldValue(node, value) {
+    const safe = String(value ?? "");
+
+    if (node.namespaceURI !== SVG_NS) {
+        node.textContent = safe;
+        return;
+    }
+
+    // Inline field inside a larger <text> line: just replace the text.
+    if (node.localName === "tspan") {
+        node.textContent = safe.replace(/\n/g, " ");
+        return;
+    }
+
+    // Whole <text> element: supports multi-line values.
+    const step = getLineStep(node); // must run before the children are removed
+
+    while (node.firstChild) node.removeChild(node.firstChild);
+
+    const x = node.getAttribute("x");
+    safe.split(/\n/).forEach((line, i) => {
+        const t = document.createElementNS(SVG_NS, "tspan");
+        if (x !== null) t.setAttribute("x", x);
+        if (i) t.setAttribute("dy", step);
+        t.textContent = line;
+        node.appendChild(t);
+    });
+}
+
+// ---- Per-field style overrides ----------------------------------------
+// styles shape: { fieldId: { color, fontFamily, fontSize } }
+
+const originalInline = new WeakMap();
+
+// Sets or clears one inline CSS property, restoring any inline value the
+// template had originally instead of wiping it.
+function setProp(node, prop, value) {
+    let saved = originalInline.get(node);
+    if (!saved) originalInline.set(node, (saved = {}));
+
+    if (!(prop in saved)) {
+        if (!value) return;
+        saved[prop] = node.style.getPropertyValue(prop);
+    }
+
+    if (value) node.style.setProperty(prop, value);
+    else if (saved[prop]) node.style.setProperty(prop, saved[prop]);
+    else node.style.removeProperty(prop);
+}
+
+export function setFieldStyle(node, style = {}) {
+    const isSvg = node.namespaceURI === SVG_NS;
+
+    setProp(node, isSvg ? "fill" : "color", style.color || "");
+    setProp(node, "font-family",
+        style.fontFamily ? `"${style.fontFamily}", serif` : "");
+    // In SVG, px means user units, same as the font-size="36" attribute.
+    setProp(node, "font-size",
+        style.fontSize ? `${style.fontSize}px` : "");
+}
+
+export function applyWording(fields, values, styles = {}) {
+    fields.forEach(f =>
+        f.occurrences.forEach(o => {
+            setFieldValue(o.node, values[f.id] ?? f.defaultValue ?? "");
+            setFieldStyle(o.node, styles[f.id]);
+        })
+    );
+}
+
+export function sanitizeFieldStyles(raw) {
+    const out = {};
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
+
+    for (const [id, s] of Object.entries(raw)) {
+        if (!/^[A-Za-z0-9_-]{1,80}$/.test(id) || !s || typeof s !== "object") continue;
+        const clean = {};
+
+        if (typeof s.color === "string" && /^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(s.color))
+            clean.color = s.color;
+        if (typeof s.fontFamily === "string" && /^[\p{L}\p{N} _-]{1,60}$/u.test(s.fontFamily))
+            clean.fontFamily = s.fontFamily;
+        const size = Number(s.fontSize);
+        if (size >= 6 && size <= 200) clean.fontSize = size;
+
+        if (Object.keys(clean).length) out[id] = clean;
+    }
+    return out;
+}
+
+=========================
+FILE: /field-panel.js
+=========================
+import { editor, hooks } from "./editor-state.js";
+import { $ } from "./dom.js";
+import { updateRenderedWording } from "./template-renderer.js";
+import { createAdvancedControls } from "./field-advanced.js";
+import { getLineHost } from "./line-manager.js";
+import { lineButton, insertLine, removeLine, removeTemplateLine, restoreLine } from "./line-actions.js";
+import { createHebrewKeyboard } from "./hebrew-keyboard.js";
+import { activateField, drawPages } from "./preview.js";
+
+
+export function getHiddenFieldGroups(fields) {
+    const groups = [];
+    let currentGroup = [];
+
+    fields.forEach(field => {
+        if (field.hiddenFromEditor) {
+            currentGroup.push(field);
+        } else {
+            if (currentGroup.length) {
+                groups.push(currentGroup);
+                currentGroup = [];
+            }
+        }
+    });
+
+    if (currentGroup.length) {
+        groups.push(currentGroup);
+    }
+
+    return groups;
+}
+
+export function buildFields() {
+    const container = $("#fieldControls");
+    container.replaceChildren();
+    
+    const activeFields = editor.rendered.fields.filter((f) => !editor.removedFields.includes(f.id));
+
+    if (!editor.rendered.fields.length) {
+        container.textContent =
+            "This design has no editable wording fields.";
+        return;
+    }
+
+    const sections = editor.invitation.pages.map(page => {
+        const section = document.createElement("div");
+        section.className = "field-page-section";
+
+        const heading = document.createElement("h3");
+        heading.textContent = page.label;
+
+        section.appendChild(heading);
+        container.appendChild(section);
+
+        return section;
+    });
+
+    // Identify separate groups of consecutive hidden fields.
+    const hiddenGroups = getHiddenFieldGroups(activeFields);
+    const hiddenGroupByField = new Map();
+
+    hiddenGroups.forEach(group => {
+        group.forEach(field => {
+            hiddenGroupByField.set(field, group);
+        });
+    });
+
+    const revealedContainers = new Map();
+    // Render fields in their original order.
+    activeFields.forEach(f => {
+
+        if (
+            f.hiddenFromEditor &&
+            !editor.revealedHidden.has(f.id)
+        ) {
+            const group = hiddenGroupByField.get(f);
+
+            if (group[0] === f) {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "show-more-fields";
+                button.textContent =
+                    `+ Show ${group.length} hidden field${group.length === 1 ? "" : "s"}`;
+
+                button.addEventListener("click", () => {
+                    group.forEach(field => {
+                        editor.revealedHidden.add(field.id);
+                    });
+                    buildFields();
+                });
+
+                const pageIndex =
+                    f.occurrences[0]?.pageIndex ?? 0;
+
+                sections[pageIndex].appendChild(button);
+            }
+
+            return;
+        }
+
+        const pageIndex = f.occurrences[0]?.pageIndex ?? 0;
+        const section = sections[pageIndex];
+
+        const fieldWrap = document.createElement("div");
+        fieldWrap.className = "field-control-wrap";
+
+        if (f.hiddenFromEditor) {
+            fieldWrap.classList.add("field-revealed");
+        }
+
+        const label = document.createElement("label");
+        label.className = "field-control";
+        label.textContent = f.label + (f.required ? " *" : "");
+
+        const input = f.multiline
+            ? document.createElement("textarea")
+            : document.createElement("input");
+
+        input.dataset.field = f.id;
+        input.placeholder = f.placeholder;
+        input.maxLength = f.maxLength;
+
+        if (f.required) input.required = true;
+
+        input.value = editor.wording[f.id] ?? f.defaultValue ?? "";
+
+        input.addEventListener("focus", () => activateField(f.id));
+
+        const updateField = () => {
+            editor.wording[f.id] = input.value;
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+            drawPages();
+        };
+
+        input.addEventListener("input", updateField);
+        input.addEventListener("blur", updateField);
+
+        label.appendChild(input);
+
+        const inputRow = document.createElement("div");
+        inputRow.className = "field-input-row";
+
+        const keyboardButton = document.createElement("button");
+        keyboardButton.type = "button";
+        keyboardButton.className = "hebrew-keyboard-toggle";
+        keyboardButton.textContent = "⌨";
+        keyboardButton.setAttribute(
+            "data-tooltip",
+            "Open Hebrew keyboard"
+        );
+        keyboardButton.setAttribute(
+            "aria-label",
+            "Open Hebrew keyboard"
+        );
+
+        const labelRow = document.createElement("div");
+        labelRow.className = "field-label-row";
+        labelRow.appendChild(label);
+        
+const isExtra = editor.extraLines.some((e) => e.id === f.id);
+const tools = document.createElement("span");
+tools.className = "field-line-tools";
+
+if (getLineHost(f.occurrences[0]?.node)) {
+    tools.append(
+        lineButton("↑ Add line", "Add a line above", () => insertLine(f.id, "above")),
+        lineButton("↓ Add line", "Add a line below", () => insertLine(f.id, "below"))
+    );
+}
+if (isExtra) {
+    tools.append(lineButton("✕ Remove", "Remove this line", () => removeLine(f.id), "danger"));
+} else if (!f.required) {
+    tools.append(lineButton("✕ Remove", "Remove this line from the invitation", () => removeTemplateLine(f.id), "danger"));
+}
+
+
+        
+
+        inputRow.append(input, keyboardButton);
+
+        let advancedPanel = null;
+
+        if (f.advanced) {
+            const adv = createAdvancedControls(
+                f,
+                editor.fieldStyles,
+                () => {
+                    updateRenderedWording(
+                        editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines
+                    );
+                    drawPages();
+                },
+                editor.selection.design
+            );
+
+            labelRow.append(adv.toggle);
+            advancedPanel = adv.panel;
+            if (tools.children.length) advancedPanel.append(tools);         
+        }
+        if (!advancedPanel && tools.children.length) labelRow.append(tools);
+
+        const keyboard = createHebrewKeyboard(input, updateField);
+
+        keyboardButton.addEventListener("click", () => {
+            const shouldOpen = keyboard.hidden;
+
+            container.querySelectorAll(".hebrew-keyboard").forEach(kb => {
+                kb.hidden = true;
+            });
+
+            container.querySelectorAll(".hebrew-keyboard-toggle").forEach(btn => {
+                btn.classList.remove("active");
+            });
+
+            keyboard.hidden = !shouldOpen;
+
+            if (shouldOpen) {
+                keyboardButton.classList.add("active");
+                input.focus();
+            }
+        });
+
+        fieldWrap.append(labelRow, inputRow, keyboard);
+
+        if (advancedPanel) {
+            fieldWrap.append(advancedPanel);
+        }
+
+        section.appendChild(fieldWrap);
+    });
+
+// One "Hide optional fields" button after each revealed group.
+hiddenGroups.forEach((group) => {
+    const revealed = group.filter((f) => editor.revealedHidden.has(f.id));
+    if (!revealed.length) return;
+
+    const lastField = revealed[revealed.length - 1];
+
+    const lastWrapper = container
+        .querySelector(`[data-field="${CSS.escape(lastField.id)}"]`)
+        ?.closest(".field-control-wrap");
+
+    if (!lastWrapper) return;
+
+    const hideButton = document.createElement("button");
+    hideButton.type = "button";
+    hideButton.className = "hide-revealed-fields";
+    hideButton.textContent = "Hide optional fields";
+
+    hideButton.addEventListener("click", () => {
+        // Only this group is hidden again; other open groups stay open.
+        group.forEach((f) => editor.revealedHidden.delete(f.id));
+        buildFields();
+    });
+
+    lastWrapper.after(hideButton);
+});
+sections.forEach((section, pageIndex) => {
+    const gone = editor.rendered.fields.filter(
+        (f) => editor.removedFields.includes(f.id) && (f.occurrences[0]?.pageIndex ?? 0) === pageIndex
+    );
+    if (!gone.length) return;
+
+    const box = document.createElement("div");
+    box.className = "removed-lines";
+
+    const title = document.createElement("strong");
+    title.textContent = `Removed lines (${gone.length})`;
+    box.appendChild(title);
+
+    gone.forEach((f) => {
+        const row = document.createElement("div");
+        row.className = "removed-line-row";
+
+        const name = document.createElement("span");
+        name.textContent = f.label;
+
+        row.append(name, lineButton("↺ Restore", `Restore ${f.label}`, () => restoreLine(f.id)));
+        box.appendChild(row);
+    });
+
+    section.appendChild(box);
+});    
+}
+
+=========================
+FILE: /hebrew-keyboard.js
+=========================
+// Hebrew on-screen keyboard, identical in behavior to the one in editor.js.
+// editor.js can import this later to remove its own copy.
+export function createHebrewKeyboard(input, updateField) {
+    const keyboard = document.createElement("div");
+    keyboard.className = "hebrew-keyboard";
+    keyboard.hidden = true;
+
+    const rows = [
+        ["ק", "ר", "א", "ט", "ו", "ן", "ם", "פ"],
+        ["ש", "ד", "ג", "כ", "ע", "י", "ח", "ל", "ך", "ף"],
+        ["ז", "ס", "ב", "ה", "נ", "מ", "צ", "ת", "ץ"],
+        [".", ",", "?", "!", ":", ";", "'", '"', "־", "׳", "״"]
+    ];
+
+    function insertText(text) {
+        input.focus();
+
+        const start = input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? start;
+
+        const newValue = input.value.slice(0, start) + text + input.value.slice(end);
+
+        if (newValue.length > input.maxLength) return;
+
+        input.setRangeText(text, start, end, "end");
+
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        updateField();
+    }
+
+    rows.forEach((chars) => {
+        const row = document.createElement("div");
+        row.className = "hebrew-keyboard-row";
+
+        chars.forEach((char) => {
+            const key = document.createElement("button");
+            key.type = "button";
+            key.className = "hebrew-key";
+            key.textContent = char;
+
+            key.addEventListener("mousedown", (e) => e.preventDefault());
+            key.addEventListener("click", () => insertText(char));
+
+            row.appendChild(key);
+        });
+
+        keyboard.appendChild(row);
+    });
+
+    // Special keys.
+    const specialRow = document.createElement("div");
+    specialRow.className = "hebrew-keyboard-row special-keys";
+
+    function addSpecialKey(text, className, action, title) {
+        const key = document.createElement("button");
+        key.type = "button";
+        key.className = "hebrew-key " + className;
+        key.textContent = text;
+        key.title = title || text;
+
+        key.addEventListener("mousedown", (e) => e.preventDefault());
+        key.addEventListener("click", action);
+
+        specialRow.appendChild(key);
+    }
+
+    addSpecialKey("Space", "space-key", () => insertText(" "), "Insert space");
+
+    addSpecialKey(
+        "⌫",
+        "backspace-key",
+        () => {
+            input.focus();
+
+            let start = input.selectionStart ?? input.value.length;
+            let end = input.selectionEnd ?? start;
+
+            if (start === end && start > 0) {
+                start--;
+            }
+
+            input.setRangeText("", start, end, "end");
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+            updateField();
+        },
+        "Backspace"
+    );
+
+    addSpecialKey(
+        "↵ Enter",
+        "enter-key",
+        () => {
+            // A single-line input cannot contain a newline.
+            // In that case Enter inserts a space instead.
+            insertText(input.tagName === "TEXTAREA" ? "\n" : " ");
+        },
+        "Insert newline"
+    );
+
+    keyboard.appendChild(specialRow);
+
+    return keyboard;
+}
+
+=========================
+FILE: /home.js
+=========================
+
+import {
+    getStoreData,
+    getActiveInvitations
+} from "./data.js";
+
+import {
+    preloadInvitationTemplates
+} from "./template-renderer.js";
+
+
+try {
+    const data = await getStoreData();
+    const active = getActiveInvitations(data);
+
+    console.time("HOMEPAGE SVG PRELOAD");
+
+    preloadInvitationTemplates(active)
+        .then(() => {
+            console.timeEnd("HOMEPAGE SVG PRELOAD");
+        })
+        .catch(error => {
+            console.warn("Invitation preloading failed:", error);
+        });
+
+} catch (error) {
+    console.error("Homepage initialization failed:", error);
+}
+
+=========================
+FILE: /invitation.js
+=========================
+
+import { getStoreData, getInvitation } from "./data.js";
+import { renderInvitation } from "./template-renderer.js";
+import { getPriceRange, money } from "./pricing.js";
+
+
+const $ = (s) => document.querySelector(s);
+
+const p = new URLSearchParams(location.search);
+const id = p.get("id");
+
+try {
+  const data = await getStoreData();
+  const inv = getInvitation(data, id);
+
+  if (!inv) {
+    throw new Error("This invitation is not available.");
+  }
+
+  document.title = inv.title;
+  $("#detailTitle").textContent = inv.title;
+  $("#detailDescription").textContent = inv.description;
+
+  // Pricing
+  const range = getPriceRange(inv);
+
+  $("#detailPrice").textContent = range
+    ? `${money(range.min)}–${money(range.max)} per invitation`
+    : "Contact us for pricing";
+
+  // Invitation details
+  $("#detailMeta").innerHTML = [
+    ["Occasions", inv.occasions],
+    ["Styles", inv.styles],
+    ["Formats", inv.formats]
+  ]
+    .map(([k, v]) => `<p><b>${k}:</b> ${v.map(esc).join(", ")}</p>`)
+    .join("");
+
+  // Render invitation preview and discover its fields.
+const target = $("#detailPages");
+
+const rendered = await renderInvitation({
+    invitation: inv,
+    target
+});
+
+target.classList.add("detail-pages");
+
+console.log("Invitation fields prepared:", rendered.fields);
+
+// Customize link
+const link = new URL("../customize/", location.href);
+link.searchParams.set("id", id);
+
+if (p.get("occasion")) {
+    link.searchParams.set("occasion", p.get("occasion"));
+}
+
+if (p.get("style")) {
+    link.searchParams.set("style", p.get("style"));
+}
+
+$("#customizeLink").href = link.href;
+
+// Preload the customize page.
+const prefetch = document.createElement("link");
+prefetch.rel = "prefetch";
+prefetch.as = "document";
+prefetch.href = link.href;
+
+document.head.appendChild(prefetch);
+
+
+  if (p.get("occasion")) {
+    link.searchParams.set("occasion", p.get("occasion"));
+  }
+
+  if (p.get("style")) {
+    link.searchParams.set("style", p.get("style"));
+  }
+
+  $("#customizeLink").href = link;
+
+  // Back to catalog link
+  const back = new URL("../catalog/", location.href);
+
+  if (p.get("occasion")) {
+    back.searchParams.set("occasion", p.get("occasion"));
+  }
+
+  if (p.get("style")) {
+    back.searchParams.set("style", p.get("style"));
+  }
+
+
+} catch (e) {
+  console.error("Invitation detail page error:", e);
+
+  $("#detailTitle").textContent = "Invitation unavailable";
+  $("#detailDescription").textContent = e.message;
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  }[c]));
+}
+
+=========================
+FILE: /invoice.js
+=========================
+import { editor } from "./editor-state.js";
+import { $ } from "./dom.js";
+import { calculateEstimate, getQuantityOptions, calculateAddOnTotal, money } from "./pricing.js";
+import { updateQuantityOptionPrices } from "./options-panel.js";
+
+export function updatePrice() {
+    if (!editor.invitation) return;
+    updateQuantityOptionPrices();
+    const qty = Number($("#quantity").value);
+    const invoice = $("#orderInvoice");
+
+    const liveTotal = document.getElementById("liveOrderTotalAmount");
+
+    // Validate quantity.
+    if (!getQuantityOptions(editor.invitation).includes(qty)) {
+        $("#estimate").textContent = "Estimated order total: —";
+        $("#unitEstimate").textContent = "";
+
+        if (invoice) {
+            invoice.replaceChildren();
+
+            const message = document.createElement("p");
+            message.className = "muted";
+            message.textContent = "Select a quantity to see your invoice.";
+
+            invoice.appendChild(message);
+        }
+
+        if (liveTotal) liveTotal.textContent = "—";
+
+        return;
+    }
+
+    // Calculate invitation price.
+    const invitationTotal = calculateEstimate(editor.invitation, editor.selection, qty);
+
+    let addOnTotal = 0;
+
+    const invoiceItems = []; // must come first
+
+    // Invitation line item (replacement block starts here).
+    const designBaseFee = Number(editor.invitation.designBaseFees?.[editor.selection.design] || 0);
+    const cardsTotal = invitationTotal - designBaseFee;
+
+    invoiceItems.push({
+        title: editor.invitation.title,
+        description: `${qty} invitations · ${money(cardsTotal / qty)} each`,
+        price: cardsTotal
+    });
+
+    if (designBaseFee > 0) {
+        invoiceItems.push({
+            title: "Design fee",
+            description: editor.selection.design,
+            price: designBaseFee
+        });
+    }
+
+    // Calculate each selected add-on separately.
+    for (const [addOnId, state] of Object.entries(editor.selectedAddOns)) {
+        if (!state.enabled) continue;
+
+        const addOn = editor.availableAddOns.find((a) => a.id === addOnId);
+        if (!addOn) continue;
+
+        const design = addOn.designs?.find((d) => d.id === state.design);
+
+        const itemTotal = calculateAddOnTotal(addOn, design, state.quantity);
+
+        addOnTotal += itemTotal;
+
+        invoiceItems.push({
+            title: addOn.title,
+            description: `${state.quantity} units` + (design ? ` · ${design.title}` : ""),
+            price: itemTotal
+        });
+    }
+
+    // Calculate grand total.
+    const total = invitationTotal + addOnTotal;
+
+    // Update the floating total.
+    if (liveTotal) {
+        liveTotal.textContent = money(total);
+    }
+
+    // Update the existing estimate text for order review.
+    $("#estimate").textContent = "Estimated order total: " + money(total);
+
+    $("#unitEstimate").textContent = money(invitationTotal / qty) + " average per invitation, not including add-ons";
+
+    // Build the itemized invoice.
+    if (!invoice) return;
+    
+    document.dispatchEvent(new Event("draft:changed"));
+
+    invoice.replaceChildren();
+
+    // Invoice heading.
+    const heading = document.createElement("h3");
+    heading.className = "invoice-heading";
+    heading.textContent = "Order Summary";
+
+    invoice.appendChild(heading);
+
+    // Invoice items.
+    invoiceItems.forEach((item) => {
+        const row = document.createElement("div");
+        row.className = "invoice-item";
+
+        const details = document.createElement("div");
+        details.className = "invoice-item-details";
+
+        const title = document.createElement("strong");
+        title.className = "invoice-item-title";
+        title.textContent = item.title;
+
+        const description = document.createElement("span");
+        description.className = "invoice-item-description";
+        description.textContent = item.description;
+
+        details.append(title, description);
+
+        const price = document.createElement("strong");
+        price.className = "invoice-item-price";
+        price.textContent = money(item.price);
+
+        row.append(details, price);
+
+        invoice.appendChild(row);
+    });
+
+    // Divider.
+    const divider = document.createElement("div");
+    divider.className = "invoice-divider";
+
+    invoice.appendChild(divider);
+
+    // Grand total.
+    const totalRow = document.createElement("div");
+    totalRow.className = "invoice-total";
+
+    const totalLabel = document.createElement("strong");
+    totalLabel.textContent = "Total";
+
+    const totalAmount = document.createElement("strong");
+    totalAmount.className = "invoice-total-amount";
+    totalAmount.textContent = money(total);
+
+    totalRow.append(totalLabel, totalAmount);
+
+    invoice.appendChild(totalRow);
+}
+
+=========================
+FILE: /line-actions.js
+=========================
+import { editor, hooks } from "./editor-state.js";
+import { createExtraLine, removeExtraLine } from "./line-manager.js";
+
+export function lineButton(label, title, onClick, extra = "") {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "field-line-button " + extra;
+    b.textContent = label;
+    b.title = title;
+    b.setAttribute("aria-label", title);
+    b.addEventListener("click", onClick);
+    return b;
+}
+
+export async function insertLine(refId, position) {
+    const entry = createExtraLine(editor.extraLines, refId, position);
+    editor.extraLines = [...editor.extraLines, entry];
+    if (editor.fieldStyles[refId]) editor.fieldStyles[entry.id] = { ...editor.fieldStyles[refId] };
+    editor.activeFieldId = entry.id;
+    await hooks.refresh();
+    hooks.rebuildFields();
+    const input = document.querySelector(`#fieldControls [data-field="${CSS.escape(entry.id)}"]`);
+    input?.focus();
+    input?.select();
+}
+
+export function removeLine(id) {
+    editor.extraLines = removeExtraLine(editor.extraLines, id);
+    delete editor.wording[id];
+    delete editor.fieldStyles[id];
+    editor.revealedHidden.delete(id);
+    if (editor.activeFieldId === id) editor.activeFieldId = null;
+    hooks.refresh().then(hooks.rebuildFields);
+}
+
+export function removeTemplateLine(id) {
+    if (!editor.removedFields.includes(id)) editor.removedFields = [...editor.removedFields, id];
+    editor.revealedHidden.delete(id);
+    if (editor.activeFieldId === id) editor.activeFieldId = null;
+    hooks.refresh().then(hooks.rebuildFields);
+}
+
+export function restoreLine(id) {
+    editor.removedFields = editor.removedFields.filter((x) => x !== id);
+    hooks.refresh().then(hooks.rebuildFields);
+}
