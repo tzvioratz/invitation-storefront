@@ -1435,7 +1435,9 @@ function renderSheets() {
                 `${order.reference} · ${names} · Sheet ${sheetIndex + 1} of ${sheetsToDraw.length}`));
         }
 
-        container.append(sheet);
+
+
+            container.append(sheet);
     });
     // Measuring needs a visible element, so skip while the Sheets tab is hidden.
     // setView("sheets") calls renderSheets() again once it's shown.
