@@ -47,6 +47,12 @@ export default [
     title: 'Full-screen zoom',
     body: 'Open the invitation full screen, then zoom with the slider, mouse wheel or a pinch, and drag to look closely at the details.',
   },
+    {
+    target: '.preview-reset-button',
+    waitFor: '.preview-reset-button',
+    title: 'Start over',
+    body: 'Resets the wording, fonts, lines and monogram back to the original design. You will be asked to confirm first.',
+  },
   {
     target: '#mainQuantityDropdown',
     title: '1. Quantity',
@@ -56,6 +62,16 @@ export default [
     target: '#optionControls',
     title: '2. Invitation options',
     body: 'Choose the card format, paper and design option. Each choice shows how it changes the price, per invitation or per order.',
+  },
+    {
+    target: '.font-option-group',
+    title: 'Fonts',
+    body: 'Change the fonts used across the whole invitation. Hover over a font in the list to preview it on the card before you choose. To change just one line, use "Advanced" next to that line.',
+  },
+  {
+    target: '#monogramPanel',
+    title: 'Monogram',
+    body: 'Upload your monogram as a PNG or SVG. Drag it on the preview to move it, drag the round handle to resize it, and choose which pages it appears on.',
   },
   {
     target: '.control-section > h2 + div:not(#fieldControls)',
