@@ -1,19 +1,17 @@
 import { getStoreData } from "./data.js";
 import { loadAddOnData } from "./addons-data.js";
-import { createHebrewKeyboard } from "./hebrew-keyboard.js";
-import { renderInvitation, updateRenderedWording, ensureGoogleFont, centerAnchoredText } from "./template-renderer.js";
-import { sanitizeFieldStyles, setFieldStyle } from "./field-discovery.js";
-// Optional: used to load declared fonts for imported SVGs if template-renderer.js exports loadSvgFonts.
-import * as templateRenderer from "./template-renderer.js";
-import { createAdvancedControls } from "./field-advanced.js"
-import { getLineHost, createExtraLine, removeExtraLine, sanitizeExtraLines, sanitizeRemovedFields } from "./line-manager.js";
+import { renderInvitation, updateRenderedWording, ensureGoogleFont, centerAnchoredText, loadSvgFonts } from "./template-renderer.js";
+import { sanitizeFieldStyles, setFieldStyle, getHiddenFieldGroups } from "./field-discovery.js";
+import { sanitizeExtraLines, sanitizeRemovedFields,  addLineTo, removeLineFrom, hideTemplateLine, restoreTemplateLine } from "./line-manager.js";
+import { $, el, debounce, svgOf, lineButton, highlightField } from "./dom.js";
+import { createAdvancedControls } from "./field-advanced.js";
+import { getLineHost, createExtraLine, removeExtraLine } from "./line-manager.js";
 import { CONFIG } from "./config.js";
-import { parseMonogram, serializeMonogram, loadMonogramSrc, getReadKey, renderMonogram } from "./monogram.js";
+import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram } from "./monogram.js";
 import { mountMonogramPanel } from "./monogram-panel.js";
-
-
-const $ = s => document.querySelector(s);
-const svgOf = (n) => (n?.matches?.("svg") ? n : n?.querySelector?.("svg"));
+import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
+import { applyFontMap , createFontPanel} from "./font-picker.js";
+import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 
 // Template pages are always drawn 400 x 600 CSS px (see editor.css).
 const ART_W = 400, ART_H = 600, PX_PER_IN = 96, MAX_SHEETS = 120;
@@ -24,8 +22,8 @@ const ORDER_COLUMNS = [
     "Estimated Order Total", "Base Charge", "Unit Price", "Format Adjustment",
     "Paper Adjustment", "Customization Fee", "Intermediate Premium", "Adjusted Unit Price",
     "Effective Price Per Invitation", "Add-ons JSON", "Add-on Total", "customFields",
-    "Add-ons JSON", "Add-on Total", "customFields", "Field Styles JSON", "DesignBaseFees", 
-    "Extra Lines JSON", "Removed Fields JSON", "Monogram JSON"
+    "Add-ons JSON",	"Add-on Total",	"customFields", "Field Styles JSON", "DesignBaseFees", 
+    "Extra Lines JSON", "Removed Fields JSON", "Monogram JSON","Font Map JSON"
 ];
 
 const SHEET_SIZES = {
@@ -52,6 +50,8 @@ let orders = [];
 let order = null;
 let monogram = null;
 let monogramPanel = null;
+let fontPanel = null;
+let fontSlot = null;
 let invitation = null;
 let selection = {};
 let sources = [];          // invitation first, then each add-on
@@ -64,38 +64,12 @@ let printOrder = [];          // piece keys in the order they print
 const overrides = new Map();  // piece key -> { element, name } for imported SVGs
 
 
-// Full-screen page zoom preview
-let printZoomOverlay = null;
-let printZoomStage = null;
-let printZoomArt = null;
-let printZoomSlider = null;
-let printZoomPageLabel = null;
-let printZoomPrev = null;
-let printZoomNext = null;
-
-let printZoom = 1;
-let printZoomFit = 1;
-let printZoomX = 0;
-let printZoomY = 0;
-let printZoomDragging = false;
-let printZoomDragStart = null;
-let previousBodyOverflow = "";
 
 // ------------------------------------------------------------
 // Helpers
 // ------------------------------------------------------------
 
-function el(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-}
 
-function debounce(fn, ms) {
-    let t;
-    return () => { clearTimeout(t); t = setTimeout(fn, ms); };
-}
 
 function num(selector, fallback, min = 0) {
     const v = parseFloat($(selector).value);
@@ -107,7 +81,14 @@ function safeJSON(value, fallback) {
     try { return { value: JSON.parse(value), error: null }; }
     catch (e) { return { value: fallback, error: e.message }; }
 }
-
+function sanitizeFontMap(v) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(
+        Object.entries(v)
+            .filter(([k, f]) => k && typeof f === "string" && f.trim())
+            .map(([k, f]) => [k, f.trim()])
+    );
+}
 function parseTSV(text) {
     const rows = [];
     let row = [], cell = "", quoted = false;
@@ -165,6 +146,9 @@ function normalizeOrder(raw) {
     
     const mono = safeJSON(raw["Monogram JSON"], null);
     if (mono.error) warnings.push("Monogram JSON could not be read (" + mono.error + ").");
+    
+    const fontMap = safeJSON(raw["Font Map JSON"], {});
+    if (fontMap.error) warnings.push("Font Map JSON could not be read (" + fontMap.error + ").");
 
     return {
         raw,
@@ -182,6 +166,7 @@ function normalizeOrder(raw) {
         extraLines: sanitizeExtraLines(extra.value),
         removedFields: sanitizeRemovedFields(removed.value),
         monogram: parseMonogram(mono.value),
+        fontMap: sanitizeFontMap(fontMap.value),
         addOns: Array.isArray(addOns.value) ? addOns.value : []
         
     };
@@ -190,6 +175,35 @@ function normalizeOrder(raw) {
 // ------------------------------------------------------------
 // Loading an order
 // ------------------------------------------------------------
+// Applies the customer's font choices to a source's rendered pages.
+// Pages are detached, so borrow an offscreen host so computed fonts can be read.
+async function applyOrderFonts(src) {
+    const map = src.fontMap || {};
+    if (!src.rendered ) return;
+    // Nothing chosen and nothing applied yet: leave the template fonts alone.
+    if (!Object.keys(map).length && !src.fontsApplied) return;
+    src.fontsApplied = true;
+
+    const pages = src.rendered.pages.map(p => p.element);
+    const host = document.createElement("div");
+    host.style.cssText = "position:absolute;left:-99999px;top:0;width:400px;height:600px;visibility:hidden";
+    document.body.append(host);
+    pages.forEach(e => host.append(e));
+
+    try {
+        await applyFontMap(
+            pages.map(e => svgOf(e)).filter(Boolean),
+            map,
+            (node) => {
+                const id = node.closest("[data-field]")?.dataset.field;
+                return !!(id && src.styles?.[id]?.fontFamily);   // line keeps its own font
+            }
+        );
+    } finally {
+        pages.forEach(e => e.remove());
+        host.remove();
+    }
+}
 
 async function renderSource(src) {
     if (src.type === "addon") {
@@ -215,6 +229,7 @@ async function renderSource(src) {
         removedFields: src.removedFields || [], 
         options: src.type === "invitation" ? selection : {}
     });
+        await applyOrderFonts(src);
 }
 
 async function loadOrder(o) {
@@ -237,7 +252,7 @@ async function loadOrder(o) {
         id: "inv", type: "invitation", title: invitation.title,
         quantity: o.quantity, wording: { ...o.wording },     
         styles: { ...o.fieldStyles },extraLines: [...o.extraLines],
-        removedFields: [...o.removedFields], rendered: null
+        removedFields: [...o.removedFields], rendered: null, fontMap: { ...o.fontMap }, rendered: null
     }];
 
     o.addOns.forEach((a, index) => {
@@ -287,6 +302,7 @@ async function loadOrder(o) {
     buildFieldControls();
     applyCardSizeFromFormat();
     refreshPieces();
+    fontPanel?.sync(true);
 
     status.textContent = o.warnings.length
         ? "Loaded " + o.reference + ". " + o.warnings.join(" ")
@@ -352,6 +368,7 @@ function buildOptionControls() {
         wrap.append(select);
         container.append(wrap);
     });
+    if (fontSlot) container.append(fontSlot);
 }
 
 function buildFieldControls() {
@@ -386,39 +403,7 @@ function getRevealedIds(src) {
 }
 
 
-function getHiddenFieldGroups(fields) {
-    const groups = [];
-    let currentGroup = [];
-    let currentPage = null;
 
-    fields.forEach(field => {
-        const pageIndex = field.occurrences[0]?.pageIndex ?? 0;
-
-        // Never combine groups across pages.
-        if (currentGroup.length && pageIndex !== currentPage) {
-            groups.push(currentGroup);
-            currentGroup = [];
-        }
-
-        if (field.hiddenFromEditor) {
-            currentGroup.push(field);
-            currentPage = pageIndex;
-        } else {
-            if (currentGroup.length) {
-                groups.push(currentGroup);
-                currentGroup = [];
-            }
-
-            currentPage = pageIndex;
-        }
-    });
-
-    if (currentGroup.length) {
-        groups.push(currentGroup);
-    }
-
-    return groups;
-}
 
 function fillSourceBlock(src) {
     const block = src.block;
@@ -437,118 +422,27 @@ function fillSourceBlock(src) {
                 ? `Design "${src.designId}" was not found in the add-on catalog.`
                 : "This invitation has no pages."));
     } else {
-        const sections = pages.map(p => {
-            const section = el("div", "field-page-section");
-            section.append(el("h3", "", p.page.label));
-            block.append(section);
-            return section;
-        });
-
-        const revealedIds = getRevealedIds(src);
-        
         const removed = src.removedFields || [];
-        const activeFields = src.rendered.fields.filter(f => !removed.includes(f.id));
+const sections = createPageSections(block, pages.map((p) => p.page.label));
 
-        // Identify consecutive groups of hidden fields.
-        const hiddenGroups = getHiddenFieldGroups(activeFields);
-        const hiddenGroupByField = new Map();
+renderFieldsWithHiddenGroups({
+    fields: src.rendered.fields.filter((f) => !removed.includes(f.id)),
+    sectionFor: (f) => sections[f.occurrences[0]?.pageIndex ?? 0],
+    revealed: getRevealedIds(src),
+    rebuild: () => fillSourceBlock(src),
+    buildField: (f) => buildFieldControl(src, f)
+});
 
-        hiddenGroups.forEach(group => {
-            group.forEach(field => {
-                hiddenGroupByField.set(field, group);
-            });
-        });
+renderRemovedLines({
+    sections,
+    fields: src.rendered.fields,
+    removed,
+    onRestore: (id) => restoreLine(src, id)
+});
 
-        const fieldWrappers = new Map();
-
-        // Render fields in their original positions.
-        activeFields.forEach(f => {
-            const pageIndex = f.occurrences[0]?.pageIndex ?? 0;
-            const section = sections[pageIndex];
-
-            if (
-                f.hiddenFromEditor &&
-                !revealedIds.has(f.id)
-            ) {
-                const group = hiddenGroupByField.get(f);
-
-                if (group[0] === f) {
-                    const button = el(
-                        "button",
-                        "show-more-fields",
-                        `+ Show ${group.length} hidden field${group.length === 1 ? "" : "s"}`
-                    );
-
-                    button.type = "button";
-
-                    button.addEventListener("click", () => {
-                        group.forEach(field => {
-                            revealedIds.add(field.id);
-                        });
-
-                        fillSourceBlock(src);
-                    });
-
-                    section.append(button);
-                }
-
-                return;
-            }
-
-            const fieldWrap = buildFieldControl(src, f, block);
-
-            if (f.hiddenFromEditor) {
-                fieldWrap.classList.add("field-revealed");
-            }
-
-            section.append(fieldWrap);
-            fieldWrappers.set(f.id, fieldWrap);
-        });
-
-        // One "Hide optional fields" button after each revealed group.
-        hiddenGroups.forEach(group => {
-            const revealed = group.filter(f => revealedIds.has(f.id));
-            if (!revealed.length) return;
-
-            const lastWrapper = fieldWrappers.get(revealed[revealed.length - 1].id);
-            if (!lastWrapper) return;
-
-            const hideButton = el("button", "hide-revealed-fields", "Hide optional fields");
-            hideButton.type = "button";
-            hideButton.addEventListener("click", () => {
-                group.forEach(f => revealedIds.delete(f.id));
-                fillSourceBlock(src);
-            });
-
-            lastWrapper.after(hideButton);
-        });
-
-        // Removed lines, with a Restore button each.
-        sections.forEach((section, pageIndex) => {
-            const gone = src.rendered.fields.filter(f =>
-                removed.includes(f.id) && (f.occurrences[0]?.pageIndex ?? 0) === pageIndex
-            );
-            if (!gone.length) return;
-
-            const box = el("div", "removed-lines");
-            box.append(el("strong", "", `Removed lines (${gone.length})`));
-
-            gone.forEach(f => {
-                const row = el("div", "removed-line-row");
-                row.append(
-                    el("span", "", f.label),
-                    lineButton("↺ Restore", `Restore ${f.label}`, () => restoreLine(src, f.id))
-                );
-                box.append(row);
-            });
-
-            section.append(box);
-        });
-
-        if (!src.rendered.fields.length) {
-            block.append(el("p", "source-message",
-                "This design has no editable wording fields."));
-        }
+if (!src.rendered.fields.length) {
+    block.append(el("p", "source-message", "This design has no editable wording fields."));
+}
     }
 
     if (src.type === "addon") buildCustomInfo(src, block);
@@ -632,97 +526,37 @@ function buildCustomInfo(src, block) {
     });
 }
 
-function buildFieldControl(src, f, scope) {
-    const wrap = el("div", "field-control-wrap");
-
-    const label = el("label", "field-control", f.label + (f.required ? " *" : ""));
-    const input = document.createElement(f.multiline ? "textarea" : "input");
-
-    input.dataset.field = f.id;
-    input.placeholder = f.placeholder;
-    input.maxLength = f.maxLength;
-    input.value = src.wording[f.id] ?? f.defaultValue ?? "";
-
-    const updateField = () => {
-        src.wording[f.id] = input.value;
+function buildFieldControl(src, f) {
+    const redraw = async () => {
         updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
         applyImportedWording(src);
+        await applyOrderFonts(src);
         drawPageView();
         scheduleSheets();
     };
 
-    input.addEventListener("focus", () => activateField(src, f.id));
-    input.addEventListener("input", updateField);
-    input.addEventListener("blur", updateField);
-    label.append(input);
-
-    const row = el("div", "field-input-row");
-    const toggle = el("button", "hebrew-keyboard-toggle", "⌨");
-    toggle.type = "button";
-    toggle.title = "Open Hebrew keyboard";
-    toggle.setAttribute("aria-label", "Open Hebrew keyboard");
-    row.append(input, toggle);
-
-    const keyboard = createHebrewKeyboard(input, updateField);
-
-    toggle.addEventListener("click", () => {
-        const open = keyboard.hidden;
-        const root = $("#fieldControls");
-        root.querySelectorAll(".hebrew-keyboard").forEach(k => { k.hidden = true; });
-        root.querySelectorAll(".hebrew-keyboard-toggle").forEach(b => b.classList.remove("active"));
-        keyboard.hidden = !open;
-        if (open) { toggle.classList.add("active"); input.focus(); }
+    return createFieldControl(f, {
+        value: src.wording[f.id] ?? f.defaultValue ?? "",
+        onFocus: () => activateField(src, f.id),
+        onInput: (v) => { src.wording[f.id] = v; redraw(); },
+        styles: src.styles,
+        onStyleChange: async () => {
+            updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
+            applyImportedStyle(src, f.id);
+            await applyOrderFonts(src);
+            drawPageView();
+            scheduleSheets();
+        },
+        // Lines only apply to the invitation itself, not add-ons.
+        lines: src.type === "invitation" ? {
+            isExtra: (src.extraLines || []).some((e) => e.id === f.id),
+            add: (position) => insertLine(src, f.id, position),
+            remove: () => removeLine(src, f.id),
+            removeTemplate: () => removeTemplateLine(src, f.id)
+        } : null
     });
-
-const labelRow = el("div", "field-label-row");
-labelRow.append(label);
-
-let panel = null;
-if (f.advanced) {
-    const adv = createAdvancedControls(f, src.styles, () => {
-        updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
-        applyImportedStyle(src, f.id); 
-        drawPageView();
-        scheduleSheets();
-    });
-    labelRow.append(adv.toggle);
-    panel = adv.panel;
 }
 
-    const tools = el("span", "field-line-tools");
-
-    // Lines only apply to the invitation itself, not add-ons.
-    if (src.type === "invitation") {
-        const isExtra = (src.extraLines || []).some(e => e.id === f.id);
-
-        if (getLineHost(f.occurrences[0]?.node)) {
-            tools.append(
-                lineButton("↑ Add line", "Add a line above", () => insertLine(src, f.id, "above")),
-                lineButton("↓ Add line", "Add a line below", () => insertLine(src, f.id, "below"))
-            );
-        }
-        if (isExtra) {
-            tools.append(lineButton("✕ Remove", "Remove this line", () => removeLine(src, f.id), "danger"));
-        } else if (!f.required) {
-            tools.append(lineButton("✕ Remove", "Remove this line", () => removeTemplateLine(src, f.id), "danger"));
-        }
-    }
-
-    if (panel && tools.children.length) panel.append(tools);
-    else if (tools.children.length) labelRow.append(tools);
-
-    wrap.append(labelRow, row, keyboard);
-    if (panel) wrap.append(panel);
-    return wrap;
-}
-function lineButton(label, title, onClick, extra = "") {
-    const b = el("button", "field-line-button " + extra, label);
-    b.type = "button";
-    b.title = title;
-    b.setAttribute("aria-label", title);
-    b.addEventListener("click", onClick);
-    return b;
-}
 
 // An imported SVG is a frozen copy, so line changes can't update it.
 function discardImports(src) {
@@ -746,6 +580,8 @@ async function rerenderSource(src, focusId = null) {
         input?.focus();
         input?.select();
     }
+        src.fontsApplied = false;   // fresh pages, nothing applied yet
+    await applyOrderFonts(src);
 }
 
 async function insertLine(src, refId, position) {
@@ -846,33 +682,7 @@ function refreshPieces() {
 // Page preview (same idea as the editor)
 // ------------------------------------------------------------
 
-function highlightActiveField(root, fieldId) {
-    [...root.querySelectorAll("[data-field]")]
-        .filter(n => n.getAttribute("data-field") === fieldId)
-        .forEach(node => {
-            node.classList.add("field-highlight");
 
-            if (node.namespaceURI !== "http://www.w3.org/2000/svg") return;
-            const svg = node.ownerSVGElement;
-            if (!svg) return;
-
-            try {
-                const b = node.getBBox();
-                const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
-                rect.setAttribute("x", b.x - 8);
-                rect.setAttribute("y", b.y - 8);
-                rect.setAttribute("width", b.width + 16);
-                rect.setAttribute("height", b.height + 16);
-                rect.setAttribute("rx", "5");
-                rect.setAttribute("class", "field-highlight-box");
-                const t = node.closest("text")?.getAttribute("transform");
-                if (t) rect.setAttribute("transform", t);
-                svg.appendChild(rect);
-            } catch (e) {
-                console.warn("Could not highlight SVG field:", e);
-            }
-        });
-}
 
 function drawPageView() {
     applyMonogramEverywhere();
@@ -907,273 +717,20 @@ function drawPageView() {
     centerAnchoredText(clone);
 
     if (activeFieldId && activeSourceId === piece.src.id) {
-        highlightActiveField(clone, activeFieldId);
+        highlightField(clone, activeFieldId);
     }
 
     $("#pageLabel").textContent = `${piece.label} · Page ${activePiece + 1} of ${pieces.length}`;
     $("#prevPage").disabled = activePiece === 0;
     $("#nextPage").disabled = activePiece === pieces.length - 1;
     // Keep the full-screen preview synchronized with the selected page.
-if (printZoomOverlay && !printZoomOverlay.hidden) {
-    renderPrintZoomPage();
-}
+    syncZoomPreview();
     
     monogramPanel?.attach();
+    fontPanel?.sync();
 }
 
 
-
-// ------------------------------------------------------------
-// Full-screen zoom preview
-// ------------------------------------------------------------
-
-function initPrintZoom() {
-    const large = $("#largePreview");
-    if (!large || printZoomOverlay) return;
-
-    // Add the zoom button beside the regular preview.
-    const previewParent = large.parentElement;
-    if (getComputedStyle(previewParent).position === "static") {
-        previewParent.style.position = "relative";
-    }
-
-    const trigger = el("button", "print-zoom-trigger", "⛶");
-    trigger.type = "button";
-    trigger.title = "Open full-screen preview";
-    trigger.setAttribute("aria-label", "Open full-screen preview");
-    trigger.addEventListener("click", openPrintZoom);
-    previewParent.append(trigger);
-
-    // Create the full-screen overlay.
-    printZoomOverlay = el("div", "print-zoom-overlay");
-    printZoomOverlay.hidden = true;
-
-    const close = el("button", "print-zoom-close", "×");
-    close.type = "button";
-    close.title = "Close preview";
-    close.setAttribute("aria-label", "Close preview");
-    close.addEventListener("click", closePrintZoom);
-
-    printZoomStage = el("div", "print-zoom-stage");
-    printZoomArt = el("div", "print-zoom-art");
-
-    printZoomStage.append(printZoomArt);
-
-    printZoomPrev = el("button", "print-zoom-arrow print-zoom-prev", "‹");
-    printZoomPrev.type = "button";
-    printZoomPrev.title = "Previous page";
-    printZoomPrev.setAttribute("aria-label", "Previous page");
-    printZoomPrev.addEventListener("click", () => changePrintZoomPage(-1));
-
-    printZoomNext = el("button", "print-zoom-arrow print-zoom-next", "›");
-    printZoomNext.type = "button";
-    printZoomNext.title = "Next page";
-    printZoomNext.setAttribute("aria-label", "Next page");
-    printZoomNext.addEventListener("click", () => changePrintZoomPage(1));
-
-    const controls = el("div", "print-zoom-controls");
-
-    const minus = el("button", "print-zoom-adjust", "−");
-    minus.type = "button";
-    minus.addEventListener("click", () => setPrintZoom(printZoom - 0.25));
-
-    printZoomSlider = document.createElement("input");
-    printZoomSlider.type = "range";
-    printZoomSlider.min = "1";
-    printZoomSlider.max = "4";
-    printZoomSlider.step = "0.05";
-    printZoomSlider.value = "1";
-    printZoomSlider.setAttribute("aria-label", "Zoom level");
-    printZoomSlider.addEventListener("input", () => {
-        setPrintZoom(Number(printZoomSlider.value));
-    });
-
-    const plus = el("button", "print-zoom-adjust", "+");
-    plus.type = "button";
-    plus.addEventListener("click", () => setPrintZoom(printZoom + 0.25));
-
-    printZoomPageLabel = el("span", "print-zoom-page-label");
-
-    controls.append(minus, printZoomSlider, plus, printZoomPageLabel);
-
-    printZoomOverlay.append(
-        close,
-        printZoomStage,
-        printZoomPrev,
-        printZoomNext,
-        controls
-    );
-
-    document.body.append(printZoomOverlay);
-
-    // Mouse-wheel zoom, centered around the pointer.
-    printZoomStage.addEventListener("wheel", e => {
-        e.preventDefault();
-
-        const rect = printZoomStage.getBoundingClientRect();
-        const x = e.clientX - rect.left - rect.width / 2;
-        const y = e.clientY - rect.top - rect.height / 2;
-
-        const oldZoom = printZoom;
-        const nextZoom = Math.max(
-            1,
-            Math.min(4, oldZoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15))
-        );
-
-        if (nextZoom === oldZoom) return;
-
-        const ratio = nextZoom / oldZoom;
-        printZoomX = x - (x - printZoomX) * ratio;
-        printZoomY = y - (y - printZoomY) * ratio;
-
-        setPrintZoom(nextZoom);
-    }, { passive: false });
-
-    // Drag to pan.
-    printZoomStage.addEventListener("pointerdown", e => {
-        if (e.button !== 0) return;
-
-        printZoomDragging = true;
-        printZoomDragStart = {
-            x: e.clientX,
-            y: e.clientY,
-            panX: printZoomX,
-            panY: printZoomY
-        };
-
-        printZoomStage.classList.add("dragging");
-        printZoomStage.setPointerCapture(e.pointerId);
-    });
-
-    printZoomStage.addEventListener("pointermove", e => {
-        if (!printZoomDragging || !printZoomDragStart) return;
-
-        printZoomX = printZoomDragStart.panX +
-            e.clientX - printZoomDragStart.x;
-
-        printZoomY = printZoomDragStart.panY +
-            e.clientY - printZoomDragStart.y;
-
-        applyPrintZoomTransform();
-    });
-
-    const stopDragging = () => {
-        printZoomDragging = false;
-        printZoomDragStart = null;
-        printZoomStage.classList.remove("dragging");
-    };
-
-    printZoomStage.addEventListener("pointerup", stopDragging);
-    printZoomStage.addEventListener("pointercancel", stopDragging);
-
-    // Clicking the black background closes the preview.
-    printZoomOverlay.addEventListener("click", e => {
-        if (e.target === printZoomOverlay) closePrintZoom();
-    });
-
-    // Escape closes the preview.
-    document.addEventListener("keydown", e => {
-        if (e.key === "Escape" && !printZoomOverlay.hidden) {
-            closePrintZoom();
-        }
-    });
-}
-
-function openPrintZoom() {
-    if (!pieces.length || !printZoomOverlay) return;
-
-    previousBodyOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    printZoomOverlay.hidden = false;
-
-    printZoom = 1;
-    printZoomX = 0;
-    printZoomY = 0;
-
-    renderPrintZoomPage();
-    fitPrintZoom();
-}
-
-function closePrintZoom() {
-    if (!printZoomOverlay) return;
-
-    printZoomOverlay.hidden = true;
-    document.body.style.overflow = previousBodyOverflow;
-}
-
-function renderPrintZoomPage() {
-    if (!printZoomOverlay || printZoomOverlay.hidden) return;
-
-    const piece = pieces[activePiece];
-    if (!piece) return;
-
-    printZoomArt.replaceChildren();
-
-    const clone = piece.element.cloneNode(true);
-    printZoomArt.append(clone);
-
-    // Match the normal preview's SVG/text positioning.
-    centerAnchoredText(clone);
-
-    printZoomPageLabel.textContent =
-        `${activePiece + 1} of ${pieces.length} · ${piece.shortLabel}`;
-
-    printZoomPrev.disabled = activePiece === 0;
-    printZoomNext.disabled = activePiece === pieces.length - 1;
-
-    applyPrintZoomTransform();
-}
-
-function changePrintZoomPage(delta) {
-    const next = activePiece + delta;
-
-    if (next < 0 || next >= pieces.length) return;
-
-    activePiece = next;
-    printZoom = 1;
-    printZoomX = 0;
-    printZoomY = 0;
-
-    drawPageView();
-    fitPrintZoom();
-}
-
-function fitPrintZoom() {
-    if (!printZoomStage) return;
-
-    const rect = printZoomStage.getBoundingClientRect();
-
-    printZoomFit = Math.min(
-        (rect.width - 40) / ART_W,
-        (rect.height - 40) / ART_H
-    );
-
-    applyPrintZoomTransform();
-}
-
-function setPrintZoom(value) {
-    printZoom = Math.max(1, Math.min(4, value));
-
-    if (printZoomSlider) {
-        printZoomSlider.value = String(printZoom);
-    }
-
-    applyPrintZoomTransform();
-}
-
-function applyPrintZoomTransform() {
-    if (!printZoomArt) return;
-
-    const scale = printZoomFit * printZoom;
-
-    printZoomArt.style.transform =
-        `translate(-50%, -50%) translate(${printZoomX}px, ${printZoomY}px) scale(${scale})`;
-
-    if (printZoomSlider) {
-        printZoomSlider.value = String(printZoom);
-    }
-}
 
 // ------------------------------------------------------------
 // Print settings
@@ -1205,8 +762,10 @@ function getSettings() {
         const sized = options.map(([cols, rows]) => {
             const cellW = Math.max(0.1, (sw - 2 * margin - (cols - 1) * gap) / cols);
             const cellH = Math.max(0.1, (sh - 2 * margin - (rows - 1) * gap) / rows);
-            // How large the 2:3 artwork can print in this cell.
-            const fitScale = Math.min(cellW / ART_W, cellH / ART_H);
+            
+            const ratio = printArtRatio();
+            // How large the artwork can print in this cell (artwork height = 1).
+            const fitScale = Math.min(cellW / ratio, cellH);
             return { cols, rows, cellW, cellH, fitScale };
         });
 
@@ -1383,7 +942,7 @@ async function importPieceSVG(piece, file) {
 
     // Load any fonts the file declares (works when the renderer exports loadSvgFonts).
     try {
-        await templateRenderer.loadSvgFonts?.(svg, location.href);
+        await loadSvgFonts(svg, location.href);
     } catch (e) {
         console.warn("Could not load fonts for the imported SVG:", e);
     }
@@ -1392,6 +951,11 @@ async function importPieceSVG(piece, file) {
     wrapper.dataset.pageIndex = piece.pageIndex;
     wrapper.dataset.pageLabel = piece.page.label;
     wrapper.appendChild(document.importNode(svg, true));
+    
+        const vb = wrapper.firstElementChild.viewBox?.baseVal;
+    if (vb && vb.width > 0 && vb.height > 0) {
+        wrapper.style.setProperty("--page-ratio", `${vb.width} / ${vb.height}`);
+    }
 
     // Link the file's text to the wording fields and refill it with the current wording.
     const { map, missing } = bindImportedFields(piece, wrapper);
@@ -1679,26 +1243,42 @@ function buildSheetPlan(items, grid, s) {
         return chunk(Array.from({ length: n }, () => ({ item })), grid.perSheet);
     });
 }
+// The page's real proportions from its SVG viewBox, drawn 600 px tall.
+// Falls back to 400 x 600 for HTML pages or SVGs without a viewBox.
+function artSize(element) {
+    const vb = svgOf(element)?.viewBox?.baseVal;
+    if (vb && vb.width > 0 && vb.height > 0) return { w: ART_H * vb.width / vb.height, h: ART_H };
+    return { w: ART_W, h: ART_H };
+}
+
+// Width / height of the first page being printed (used for layout and the warning).
+function printArtRatio() {
+    const first = getPrintItems().find(i => i.include) || pieces[0];
+    if (!first) return ART_W / ART_H;
+    const a = artSize(first.element);
+    return a.w / a.h;
+}
 
 function makeCardArt(element, s) {
     const box = el("div", "print-card-art");
     const clone = element.cloneNode(true);
+    const art = artSize(element);
 
     const wpx = s.cw * PX_PER_IN, hpx = s.ch * PX_PER_IN;
     let sx, sy, left = 0, top = 0;
 
     if (s.fit === "stretch") {
-        sx = wpx / ART_W;
-        sy = hpx / ART_H;
+        sx = wpx / art.w;
+        sy = hpx / art.h;
     } else {
-        sx = sy = Math.min(wpx / ART_W, hpx / ART_H);
-        left = (wpx - ART_W * sx) / 2;
-        top = (hpx - ART_H * sy) / 2;
+        sx = sy = Math.min(wpx / art.w, hpx / art.h);
+        left = (wpx - art.w * sx) / 2;
+        top = (hpx - art.h * sy) / 2;
     }
 
     Object.assign(clone.style, {
         position: "absolute", left: left + "px", top: top + "px",
-        width: ART_W + "px", height: ART_H + "px",
+        width: art.w + "px", height: art.h + "px",
         maxWidth: "none", aspectRatio: "auto", margin: "0", boxShadow: "none",
         transformOrigin: "0 0", transform: `scale(${sx}, ${sy})`
     });
@@ -1798,12 +1378,12 @@ function renderSheets() {
         );
     }
 
-    const artRatio = ART_W / ART_H;
+        const artRatio = printArtRatio();
     if (Math.abs(s.cw / s.ch - artRatio) / artRatio > 0.01) {
         const matching = (s.ch * artRatio).toFixed(2);
         warnings.push(
-            `The artwork is 2:3 but the card is ${s.cw} × ${s.ch} in. "Fit" leaves blank space and "Stretch" distorts it. ` +
-            `A 2:3 card ${s.ch} in tall is ${matching} in wide.`
+            `The artwork's proportions don't match the ${s.cw} × ${s.ch} in card. "Fit" leaves blank space and "Stretch" distorts it. ` +
+            `For this artwork, a card ${s.ch} in tall is ${matching} in wide.`
         );
     }
 
@@ -1855,7 +1435,9 @@ function renderSheets() {
                 `${order.reference} · ${names} · Sheet ${sheetIndex + 1} of ${sheetsToDraw.length}`));
         }
 
-        container.append(sheet);
+
+
+            container.append(sheet);
     });
     // Measuring needs a visible element, so skip while the Sheets tab is hidden.
     // setView("sheets") calls renderSheets() again once it's shown.
@@ -1991,7 +1573,7 @@ function addCopyButton(after, label, getText) {
 
 const copyExtra = addCopyButton($("#copyStyles"), "Copy extra lines", () => JSON.stringify(sources[0].extraLines));
 const copyRemoved = addCopyButton(copyExtra, "Copy removed lines", () => JSON.stringify(sources[0].removedFields));
-addCopyButton(copyExtra, "Copy removed lines", () => JSON.stringify(sources[0].removedFields));
+addCopyButton(copyRemoved, "Copy font map", () => JSON.stringify(sources[0].fontMap || {}));
 
 window.addEventListener("resize", debounce(() => {
     if (order) updatePreviewScale(getSettings());
@@ -2000,7 +1582,12 @@ window.addEventListener("resize", debounce(() => {
 // Start up
 loadSavedSettings();
 $$custom();
-initPrintZoom();
+setupZoomPreview({
+    wrap: $("#largePreview").parentElement,
+    getIndex: () => activePiece,
+    getCount: () => pieces.length,
+    goTo: (i) => { activePiece = i; drawPageView(); }
+});
 
 monogramPanel = mountMonogramPanel($("#monogramPanel"), {
     getSvg: () => $("#largePreview svg"),
@@ -2014,6 +1601,46 @@ monogramPanel = mountMonogramPanel($("#monogramPanel"), {
     redraw: () => refreshPieces(),
     onChange: () => { applyMonogramEverywhere(); scheduleSheets(); },
     allowUpload: false
+});
+// The font picker only touches invitation pages (not add-ons or imported SVGs).
+function invitationPreviewSvgs() {
+    const out = [];
+    const thumbs = document.querySelectorAll("#pageThumbs .thumb-frame");
+    pieces.forEach((p, i) => {
+        if (p.src.type !== "invitation" || p.imported) return;
+        const svg = svgOf(thumbs[i]);
+        if (svg) out.push(svg);
+    });
+    const active = pieces[activePiece];
+    if (active && active.src.type === "invitation" && !active.imported) {
+        const svg = $("#largePreview svg");
+        if (svg) out.push(svg);
+    }
+    return out;
+}
+
+fontSlot = document.createElement("div");
+$("#optionControls").append(fontSlot);
+
+fontPanel = createFontPanel({
+    host: fontSlot,
+    layout: "dropdown",
+    label: "Fonts",
+    getSvgs: invitationPreviewSvgs,
+    // Always reads the currently loaded order's font map.
+    state: {
+        get fontMap() { return sources[0]?.fontMap; },
+        set fontMap(v) { if (sources[0]) sources[0].fontMap = v; }
+    },
+    isLocked: (node) => {
+        const id = node.closest("[data-field]")?.dataset.field;
+        return !!(id && sources[0]?.styles?.[id]?.fontFamily);
+    },
+    onChange: async () => {
+        await applyOrderFonts(sources[0]);   // update the pages that get printed
+        drawPageView();
+        scheduleSheets();
+    }
 });
 
 

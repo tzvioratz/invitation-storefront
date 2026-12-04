@@ -637,7 +637,7 @@
     height: var(--editor-page-height);
     width: auto;
     max-width: 100%;
-    aspect-ratio: 2 / 3;
+    aspect-ratio: var(--page-ratio, 2 / 3);
 }
 
 .large-preview .invitation-page.html-page {

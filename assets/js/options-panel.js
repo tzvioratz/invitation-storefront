@@ -1,0 +1,338 @@
+import { editor, hooks } from "./editor-state.js";
+import { $ } from "./dom.js";
+import { calculateEstimate, getQuantityOptions, money } from "./pricing.js";
+
+function getOptionAdjustment(key, value) {
+    if (key === "format") return Number(editor.invitation.formatAdjustments?.[value] || 0);
+
+    if (key === "paper") return Number(editor.invitation.paperAdjustments?.[value] || 0);
+
+    if (key === "design") return Number(editor.invitation.customizationFees?.[value] || 0);
+
+    return 0;
+}
+
+function getOptionBaseFee(key, value) {
+    if (key === "design") return Number(editor.invitation.designBaseFees?.[value] || 0);
+
+    return 0;
+}
+
+// Combines the per-invitation change and the flat per-order change
+// into one label, e.g. "+$0.25 per invitation, +$10.00 per order".
+function formatOptionPriceChange(perUnit, flat) {
+    const EPS = 0.000001;
+    const parts = [];
+
+    if (Math.abs(perUnit) > EPS) parts.push(formatAdjustment(perUnit));
+
+    if (Math.abs(flat) > EPS) {
+        parts.push(`${flat > 0 ? "+" : "−"}${money(Math.abs(flat))} / order`);
+    }
+
+    // Nothing changes: reuse your existing "no change" wording.
+    return parts.length ? parts.join(", ") : formatAdjustment(0);
+}
+
+export function buildOptions() {
+    const groups = [
+        ["format", "Card format", editor.invitation.formats],
+        ["paper", "Paper", editor.invitation.papers],
+        ["design", "Design option", editor.invitation.designOptions]
+    ];
+
+    const container = $("#optionControls");
+    container.replaceChildren();
+
+    groups
+        .filter((g) => g[2].length)
+        .forEach(([key, label, values]) => {
+            const wrapper = document.createElement("div");
+            wrapper.className = "option-price-group";
+
+            const heading = document.createElement("label");
+            heading.textContent = label;
+
+            const dropdown = document.createElement("div");
+            dropdown.className = "custom-price-dropdown";
+
+            const trigger = document.createElement("button");
+            trigger.type = "button";
+            trigger.className = "custom-price-trigger";
+            trigger.setAttribute("aria-expanded", "false");
+
+            const menu = document.createElement("div");
+            menu.className = "custom-price-menu";
+            menu.hidden = true;
+
+            function updateMenu() {
+                menu.replaceChildren();
+
+                // Compare every option against the CURRENT selection.
+                const currentAdjustment = getOptionAdjustment(key, editor.selection[key]);
+                const currentBaseFee = getOptionBaseFee(key, editor.selection[key]);
+
+                values.forEach((value) => {
+                    const difference = getOptionAdjustment(key, value) - currentAdjustment;
+                    const baseDifference = getOptionBaseFee(key, value) - currentBaseFee;
+
+                    const EPS = 0.000001;
+                    const up = difference > EPS || baseDifference > EPS;
+                    const down = difference < -EPS || baseDifference < -EPS;
+
+                    const option = document.createElement("button");
+                    option.type = "button";
+                    option.className = "custom-price-option";
+
+                    const name = document.createElement("span");
+                    name.textContent = value;
+
+                    const price = document.createElement("span");
+                    price.className =
+                        "dropdown-price " +
+                        (up && !down ? "price-increase" : down && !up ? "price-decrease" : "price-neutral");
+
+                    price.textContent = formatOptionPriceChange(difference, baseDifference);
+
+                    option.append(name, price);
+
+                    option.addEventListener("click", () => {
+    editor.selection[key] = value;
+
+    // Switching to plain Black resets all custom field colors.
+    if (
+        key === "design" &&
+        String(value).trim().toLowerCase() === "black"
+    ) {
+        Object.keys(editor.fieldStyles).forEach(fieldId => {
+            if (editor.fieldStyles[fieldId]) {
+                delete editor.fieldStyles[fieldId].color;
+
+                if (Object.keys(editor.fieldStyles[fieldId]).length === 0) {
+                    delete editor.fieldStyles[fieldId];
+                }
+            }
+        });
+    }
+    
+    updateTrigger();
+    updateMenu();
+    closeMenu();
+
+    hooks.refresh();
+
+    // Rebuild advanced panels to show/hide the color controls.
+    if (key === "design") {
+        hooks.rebuildFields();
+    }
+});
+
+                    menu.appendChild(option);
+                });
+            }
+
+            function updateTrigger() {
+                trigger.replaceChildren();
+
+                const name = document.createElement("span");
+                name.textContent = editor.selection[key];
+
+                const price = document.createElement("span");
+                price.className = "dropdown-price price-neutral";
+                price.textContent = "";
+
+                trigger.append(name, price);
+            }
+
+            function closeMenu() {
+                menu.hidden = true;
+                trigger.setAttribute("aria-expanded", "false");
+            }
+
+            trigger.addEventListener("click", () => {
+                const opening = menu.hidden;
+
+                if (opening) updateMenu();
+
+                menu.hidden = !opening;
+                trigger.setAttribute("aria-expanded", String(opening));
+            });
+
+            updateTrigger();
+            updateMenu();
+
+            dropdown.append(trigger, menu);
+            document.addEventListener("click", (event) => {
+                if (!dropdown.contains(event.target)) {
+                    closeMenu();
+                }
+            });
+            heading.appendChild(dropdown);
+            wrapper.appendChild(heading);
+            container.appendChild(wrapper);
+        });
+        // The font picker lives in this section too; put it back after the rebuild.
+    if (editor.fontSlot) container.append(editor.fontSlot);
+}
+
+
+function formatAdjustment(amount) {
+    if (amount > 0.000001) return `+${money(amount)} / invitation`;
+
+    if (amount < -0.000001) return `−${money(Math.abs(amount))} / invitation`;
+
+    return "";
+}
+
+
+
+export function buildQuantityOptions() {
+    const quantityInput = $("#quantity");
+    const trigger = $("#mainQuantityTrigger");
+    const menu = $("#mainQuantityMenu");
+    const dropdown = $("#mainQuantityDropdown");
+
+    const quantities = getQuantityOptions(editor.invitation);
+
+    quantityInput.value = quantities.includes(50) ? "50" : quantities.length ? String(quantities[0]) : "";
+
+    function closeMenu() {
+        menu.hidden = true;
+        trigger.setAttribute("aria-expanded", "false");
+    }
+
+    function updateTrigger() {
+        trigger.replaceChildren();
+
+        const qty = Number(quantityInput.value);
+
+        if (!qty) {
+            trigger.textContent = "Select quantity";
+            return;
+        }
+
+        const total = calculateEstimate(editor.invitation, editor.selection, qty);
+        const perItem = total / qty;
+
+        const name = document.createElement("span");
+        name.textContent = qty;
+
+        const price = document.createElement("span");
+        price.className = "dropdown-price";
+        price.textContent = `( $ ${total.toFixed(2)} · $ ${perItem.toFixed(2)}/each)`;
+
+        trigger.append(name, price);
+    }
+
+    function updateMenu() {
+        menu.replaceChildren();
+
+        quantities.forEach((qty) => {
+            const total = calculateEstimate(editor.invitation, editor.selection, qty);
+            const perItem = total / qty;
+
+            const option = document.createElement("button");
+            option.type = "button";
+            option.className = "custom-price-option";
+
+            const name = document.createElement("span");
+            name.textContent = qty;
+
+            const price = document.createElement("span");
+            price.className = "dropdown-price";
+            price.textContent = `( $ ${total.toFixed(2)} · $ ${perItem.toFixed(2)}/each)`;
+
+            option.append(name, price);
+
+            option.addEventListener("click", () => {
+                quantityInput.value = String(qty);
+
+                updateTrigger();
+                closeMenu();
+                hooks.updatePrice();
+            });
+
+            menu.appendChild(option);
+        });
+    }
+
+    trigger.addEventListener("click", () => {
+        const opening = menu.hidden;
+
+        if (opening) {
+            updateMenu();
+        }
+
+        menu.hidden = !opening;
+        trigger.setAttribute("aria-expanded", String(opening));
+    });
+
+    document.addEventListener("click", (event) => {
+        if (!dropdown.contains(event.target)) {
+            closeMenu();
+        }
+    });
+
+    updateMenu();
+    updateTrigger();
+}
+
+export function updateQuantityOptionPrices() {
+    const trigger = $("#mainQuantityTrigger");
+    const menu = $("#mainQuantityMenu");
+
+    if (!trigger || !menu || !editor.invitation) return;
+
+    const qty = Number($("#quantity").value);
+
+    if (qty) {
+        const total = calculateEstimate(editor.invitation, editor.selection, qty);
+        const perItem = total / qty;
+
+        trigger.replaceChildren();
+
+        const name = document.createElement("span");
+        name.textContent = qty;
+
+        const price = document.createElement("span");
+        price.className = "dropdown-price";
+        price.textContent = `( $ ${total.toFixed(2)} · $ ${perItem.toFixed(2)}/each)`;
+
+        trigger.append(name, price);
+    }
+
+    // Refresh all available quantity prices.
+    const quantities = getQuantityOptions(editor.invitation);
+    menu.replaceChildren();
+
+    quantities.forEach((q) => {
+        const total = calculateEstimate(editor.invitation, editor.selection, q);
+        const perItem = total / q;
+
+        const option = document.createElement("button");
+        option.type = "button";
+        option.className = "custom-price-option";
+
+        const name = document.createElement("span");
+        name.textContent = q;
+
+        const price = document.createElement("span");
+        price.className = "dropdown-price";
+        price.textContent = `( $ ${total.toFixed(2)} · $ ${perItem.toFixed(2)}/each)`;
+
+        option.append(name, price);
+
+        option.addEventListener("click", () => {
+            $("#quantity").value = String(q);
+
+            updateQuantityOptionPrices();
+            hooks.updatePrice();
+
+            menu.hidden = true;
+            trigger.setAttribute("aria-expanded", "false");
+        });
+
+        menu.appendChild(option);
+    });
+}
+
