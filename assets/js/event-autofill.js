@@ -1,19 +1,32 @@
 /**
  * event-autofill.js  (shared module)
  *
- * A date picker + three time dropdowns (Kabalas Ponim, Chuppa, Simchas Chosson
- * V'Kalla) that auto-fill every invitation field tagged with `data-autofill`
- * in the SVG templates.
+ * A date picker plus time dropdowns that auto-fill every invitation field tagged
+ * with `data-autofill` in the SVG templates.
  *
- * Nothing template-specific lives here: each template says what a field
- * should contain, e.g.
+ * Nothing template-specific lives here. Each template says what a field should
+ * contain, e.g.
  *
  *   <text data-field="card2_dateline"
  *         data-autofill="{day-en}, the {date-ordinal-words} of {month-en}">
  *   <text data-field="card2_hebdate"  data-autofill="hdate-label-he">
  *   <text data-field="card2_parsha"   data-autofill="parsha-he">
  *   <text data-field="card2_kabalas"  data-autofill="kabalas-en:upper">
- *   <text data-field="card2_simcha"   data-autofill="simcha-en">
+ *
+ * TIME DROPDOWNS ARE DISCOVERED FROM THE TEMPLATES.
+ * Any token that ends in a time format and isn't a date token is a time:
+ *
+ *   {<name>-en}        "six thirty"
+ *   {<name>-num}       "6:30"
+ *   {<name>-num-ampm}  "6:30 PM"
+ *   {<name>-he}        "שש וחצי"
+ *
+ * Every different <name> gets one dropdown, and that one dropdown fills every
+ * field (on every page) that uses <name>. So {chuppa-num} on the front and
+ * {chuppa-he} on the back are both filled from the single "Chuppa" dropdown.
+ * A new time needs no code: use e.g. {mincha-num-ampm} and a "Mincha" dropdown
+ * appears. Multi-word names work too: {simchas-torah-en} -> "Simchas Torah".
+ * Nicer labels for short names live in TIME_LABELS (or pass `timeLabels`).
  *
  * Values go through your existing setField(name, value), so they end up in the
  * normal wording state -> order JSON -> print page. No backend/print changes.
@@ -21,7 +34,7 @@
  * Fields that were auto-filled are hidden in the editor (via setFieldHidden).
  */
 
-export const VERSION = 'styles-v7';
+export const VERSION = 'styles-v8';
 const HEBCAL_URL = 'https://cdn.jsdelivr.net/npm/@hebcal/core@5/+esm'; // pin or vendor if you prefer
 let hebcalPromise = null;
 export function loadHebcal() {
@@ -53,8 +66,12 @@ export function lookupZip(zip) {
   return zipCache.get(zip);
 }
 
-/** The time dropdowns. Token names are `<key>-en`, `<key>-num`, `<key>-num-ampm`, `<key>-he`. */
-const TIME_KEYS = ['kabalas', 'chuppa', 'simcha'];
+/** Friendly dropdown labels for short time names. Anything not listed is title-cased from its name. */
+export const TIME_LABELS = {
+  kabalas: 'Kabalas Ponim',
+  chuppa: 'Chuppa',
+  simcha: 'Simchas Chosson V’Kalla',
+};
 
 /* ───────────── English number words ───────────── */
 
@@ -183,10 +200,13 @@ export function renderDateStyle(tpl, tokens, { withDay = true } = {}) {
 }
 
 /**
- * @param {{date: Date, kabalas?: {h,m}|null, chuppa?: {h,m}|null, simcha?: {h,m}|null,
+ * @param {{date: Date, times?: Object<string,{h,m}|null>, sunsetKey?: string|null,
  *          nightfallHour?: number|null, dateStyleTpl?: string|null, location?: object}} input
  *
- * Sunset rule: if the chuppa is at/after sunset (calculated for `location`), the Hebrew day of month
+ * times:     { chuppa: {h:18,m:30}, kabalas: {h:17,m:30}, mincha: null, ... } (any names)
+ * sunsetKey: which time decides the Hebrew date (null = no time involved: always the day itself).
+ *
+ * Sunset rule: if that time is at/after sunset (calculated for `location`), the Hebrew day of month
  * (every h* token) moves to the NEXT Hebrew day, and `hdate-label-he` puts "אור ל" in front of it
  * ("יום שלישי אור לכ״ח סיון תשפ״ו"). The weekday itself always stays the picked day, except
  * Saturday after sunset, which reads "מוצאי שבת קודש כ״ח סיון תשפ״ו".
@@ -195,7 +215,7 @@ export function renderDateStyle(tpl, tokens, { withDay = true } = {}) {
  * @returns {Promise<{tokens: Object<string,string>, hebrewOk: boolean}>}
  */
 export async function computeTokens({
-  date, kabalas = null, chuppa = null, simcha = null,
+  date, times = {}, sunsetKey = 'chuppa',
   nightfallHour = null, dateStyleTpl = null, location = DEFAULT_LOCATION,
 }) {
   const tokens = englishTokens(date);
@@ -204,8 +224,8 @@ export async function computeTokens({
   tokens['date-styled'] = renderDateStyle(styleTpl, tokens) ?? '';
   tokens['date-styled-nodow'] = renderDateStyle(styleTpl, tokens, { withDay: false }) ?? '';
 
-  // Times
-  for (const [key, t] of [['kabalas', kabalas], ['chuppa', chuppa], ['simcha', simcha]]) {
+  // Times (whatever names the templates use)
+  for (const [key, t] of Object.entries(times)) {
     if (!t) continue;
     tokens[`${key}-en`] = timeWordsEn(t);
     tokens[`${key}-num`] = timeNum(t);
@@ -218,19 +238,20 @@ export async function computeTokens({
   try {
     const { HDate, Sedra, Locale, GeoLocation, Zmanim } = await loadHebcal();
 
-    // Is the chuppa at/after sunset? (null = unknown: no chuppa picked yet)
-    let afterSunset = null;
-    if (chuppa) {
+    // Is the deciding time at/after sunset? (null = unknown: that time isn't picked yet)
+    const anchor = sunsetKey ? times[sunsetKey] : null;
+    let afterSunset = sunsetKey ? null : false;
+    if (anchor) {
       try {
         const gloc = new GeoLocation(location.name ?? null, location.lat, location.lon, location.elevation ?? 0, location.tzid);
         const sunset = new Zmanim(gloc, new Date(y, mo, d), false).sunset();
         if (sunset && !Number.isNaN(sunset.getTime())) {
-          afterSunset = chuppa.h * 60 + chuppa.m >= minutesInTz(sunset, location.tzid);
+          afterSunset = anchor.h * 60 + anchor.m >= minutesInTz(sunset, location.tzid);
         }
       } catch (err) {
         console.warn('Sunset calculation failed:', err);
       }
-      if (afterSunset == null && nightfallHour != null) afterSunset = chuppa.h >= nightfallHour;
+      if (afterSunset == null && nightfallHour != null) afterSunset = anchor.h >= nightfallHour;
     }
     const roll = afterSunset === true;
 
@@ -255,7 +276,7 @@ export async function computeTokens({
         [`${p}date-en`]: `the ${ord} of ${monthEnH}, ${numberWords(hy)}`,
       };
     };
-    // h*  = Hebrew date of the picked day (next day if the chuppa is after sunset)
+    // h*  = Hebrew date of the picked day (next day if the deciding time is after sunset)
     // nh* = "night of" date: the Hebrew day that begins that evening (for "אור ל…" / "evening of …")
     Object.assign(tokens, mk(new Date(y, mo, d + (roll ? 1 : 0)), 'h'), mk(new Date(y, mo, d + 1), 'nh'));
 
@@ -263,7 +284,7 @@ export async function computeTokens({
     // and then "אור ל" is attached to it:
     //   before sunset: יום שלישי כ״ז סיון תשפ״ו      after sunset: יום שלישי אור לכ״ח סיון תשפ״ו
     // Saturday after sunset is Motzei Shabbos instead:  מוצאי שבת קודש כ״ח סיון תשפ״ו
-    // hdate-label-he waits for a chuppa time, since it depends on sunset.
+    // hdate-label-he waits for the deciding time, since it depends on sunset.
     const motzei = roll && date.getDay() === 6;
     tokens['hday-label-he'] = motzei ? 'מוצאי שבת קודש' : tokens['day-he'];
     if (afterSunset != null) {
@@ -321,7 +342,8 @@ export function renderTemplateDetailed(tpl, tokens) {
   return { value: missing.length ? null : out, missing };
 }
 
-const KNOWN_TOKENS = new Set([
+/** Every token that isn't a time. Anything else ending in -en/-num/-num-ampm/-he is a time. */
+const DATE_TOKENS = new Set([
   'day-en', 'month-en', 'day-num', 'day-ordinal', 'month-num', 'year', 'year-short', 'date-ordinal-words',
   'year-words', 'date-short', 'date-en-full', 'day-he', 'dayname-he', 'date-styled', 'date-styled-nodow',
   ...['h', 'nh'].flatMap((p) =>
@@ -329,13 +351,26 @@ const KNOWN_TOKENS = new Set([
       .map((x) => p + x)),
   'hday-label-he', 'hdate-label-he',
   'parsha-en', 'parsha-name-en', 'parsha-he', 'parsha-name-he',
-  ...TIME_KEYS.flatMap((k) => ['en', 'num', 'num-ampm', 'he'].map((x) => `${k}-${x}`)),
 ]);
-const waitingFor = (name) =>
-  name.startsWith('kabalas-') ? 'a Kabalas Ponim time'
-    : name.startsWith('chuppa-') || name === 'hdate-label-he' ? 'a Chuppa time'
-      : name.startsWith('simcha-') ? 'a Simchas Chosson V’Kalla time'
-        : null;
+
+/** Tokens that depend on the Hebrew date (and so on sunset). */
+const isHebrewDateToken = (name) => DATE_TOKENS.has(name) && /^n?h/.test(name);
+
+/** "chuppa-num-ampm" -> "chuppa", "simchas-torah-en" -> "simchas-torah", "day-en" -> null */
+export function timeKeyOf(name) {
+  if (DATE_TOKENS.has(name)) return null;
+  const m = /^(.+?)-(num-ampm|num|en|he)$/.exec(name);
+  return m ? m[1] : null;
+}
+
+/** Token names used by a data-autofill value (both "{a} {b}" and bare "a:upper" forms). */
+export function tokensOf(tpl) {
+  const src = String(tpl || '');
+  const s = src.includes('{') ? src : `{${src.trim()}}`;
+  return [...s.matchAll(/\{([\w-]+)(?::(?:upper|lower|title))?\}/g)].map((m) => m[1]);
+}
+
+const humanize = (key) => key.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
 
 /* ───────────── Splitting a long line ───────────── */
 
@@ -378,7 +413,7 @@ function injectStyles() {
     .event-picker .ep-hint,.event-picker .ep-status{margin:0;font-size:.85rem;opacity:.75}
     .event-picker label{display:grid;gap:.25rem;font-size:.9rem}
     .event-picker input,.event-picker select{font:inherit;padding:.5rem;border:1px solid var(--border,#ccc);border-radius:6px;background:#fff}
-    .event-picker .ep-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+    .event-picker .ep-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6rem}
     .event-picker .ep-loc summary{list-style:none;cursor:pointer;font-size:.85rem;opacity:.8;display:flex;align-items:center;gap:.35rem;user-select:none}
     .event-picker .ep-loc summary::-webkit-details-marker{display:none}
     .event-picker .ep-loc summary::after{content:"▾";transition:transform .15s}
@@ -390,8 +425,7 @@ function injectStyles() {
     .event-picker .ep-overflow-row p{margin:0;font-size:.85rem}
     .event-picker .ep-overflow-actions{display:flex;flex-wrap:wrap;gap:.4rem}
     .event-picker .ep-overflow-actions button{font:inherit;font-size:.85rem;padding:.35rem .7rem;border:1px solid var(--border,#bbb);border-radius:6px;background:#fff;cursor:pointer}
-    .event-picker[hidden],.event-picker [hidden]{display:none!important}
-    @media(max-width:560px){.event-picker .ep-row{grid-template-columns:1fr}}`;
+    .event-picker[hidden],.event-picker [hidden]{display:none!important}`;
   document.head.append(s);
 }
 
@@ -404,27 +438,34 @@ function injectStyles() {
  * @param {HTMLElement} [opts.previewRoot] fallback if no getTargets: scans it for [data-field][data-autofill]
  * @param {(name:string, value:string)=>void} opts.setField  store ONE value (wording + its input box)
  * @param {(name:string, hidden:boolean)=>void} [opts.setFieldHidden] hide/show a field's input in the editor.
- *        Called with true for every line the autofill filled, false for lines it left alone (or after the
- *        date is cleared / the picker is destroyed). Implement it once in field-panel.js.
  * @param {() => void} [opts.onApplied] called once after a batch of setField calls (redraw here)
  * @param {object} [opts.actions] optional editor hooks for lines that exceed maxLength:
  *   canSplit(id)->bool, split(id, first, second)->Promise<extraLineId>, unsplit(id, extraLineId)->Promise,
  *   canShrink(id)->bool, shrink(id, value)->bool|void (false = couldn't fully fit), unshrink(id)->void
- *   (a button is only shown for hooks you provide)
  * @param {Array} [opts.dateStyles]  defaults to DATE_STYLES
- * @param {object} [opts.kabalasRange] {start:'12:00', end:'23:45', step:15} (step: multiples of 5)
- * @param {object} [opts.chuppaRange]
- * @param {object} [opts.simchaRange]  Simchas Chosson V'Kalla
- * @param {string} [opts.defaultZip]  ZIP used for sunset when the customer leaves the ZIP box blank; defaults to DEFAULT_ZIP (21117)
- * @param {object} [opts.location]  {name, lat, lon, elevation?, tzid} offline fallback if the ZIP lookup fails; defaults to DEFAULT_LOCATION
+ * @param {object} [opts.timeRanges] per time name: { chuppa: {start:'16:00', end:'23:00', step:15}, ... }
+ *        (default 12:00–23:45 every 15 min; step in multiples of 5)
+ * @param {object} [opts.timeLabels] per time name: { mincha: 'Mincha', ... } (adds to TIME_LABELS)
+ * @param {string} [opts.sunsetKey]  which time decides the Hebrew date. Default 'chuppa';
+ *        if a template has no chuppa time, its first time is used.
+ * @param {object} [opts.kabalasRange] / chuppaRange / simchaRange  older names, still accepted
+ * @param {string} [opts.defaultZip]  ZIP used for sunset when the box is blank; defaults to DEFAULT_ZIP
+ * @param {object} [opts.location]  {name, lat, lon, elevation?, tzid} offline fallback if the ZIP lookup fails
  * @param {number|null} [opts.nightfallHour] fallback only, used if sunset can't be calculated (e.g. 20)
  */
 export function mountEventPicker({
   container, getTargets, previewRoot, setField, setFieldHidden, onApplied, actions = {},
-  dateStyles = DATE_STYLES, kabalasRange, chuppaRange, simchaRange, location = DEFAULT_LOCATION, defaultZip = DEFAULT_ZIP, nightfallHour = null,
+  dateStyles = DATE_STYLES, timeRanges = {}, timeLabels = {}, sunsetKey = 'chuppa',
+  kabalasRange, chuppaRange, simchaRange,
+  location = DEFAULT_LOCATION, defaultZip = DEFAULT_ZIP, nightfallHour = null,
 }) {
   injectStyles();
   console.info(`event-autofill ${VERSION} loaded`);
+
+  const ranges = { kabalas: kabalasRange, chuppa: chuppaRange, simcha: simchaRange, ...timeRanges };
+  const labels = { ...TIME_LABELS, ...timeLabels };
+  const labelOf = (key) => labels[key] || humanize(key);
+
   const el = document.createElement('section');
   el.className = 'event-picker';
   el.hidden = true;
@@ -436,17 +477,13 @@ export function mountEventPicker({
   el.innerHTML = `
     <h3>Date &amp; times</h3>
     <p class="ep-hint">Pick your date and times and we’ll fill in the matching lines for you.</p>
-    <label>Date <input type="date" class="ep-date"></label>
-    <label class="ep-style-wrap" hidden>Date style <select class="ep-style"></select></label>
-    <div class="ep-row">
-      <label>Kabalas Ponim <select class="ep-kabalas">${timeOpts(kabalasRange)}</select></label>
-      <label>Chuppa <select class="ep-chuppa">${timeOpts(chuppaRange)}</select></label>
-      <label>Simchas Chosson V’Kalla <select class="ep-simcha">${timeOpts(simchaRange)}</select></label>
-    </div>
-    <details class="ep-loc">
+    <label>Date <input type="date" class="ep-date" name="ep-date"></label>
+    <label class="ep-style-wrap" hidden>Date style <select class="ep-style" name="ep-style"></select></label>
+    <div class="ep-row" hidden></div>
+    <details class="ep-loc" hidden>
       <summary>Event location (used for sunset)</summary>
       <div class="ep-loc-body">
-        <label>ZIP code <input type="text" class="ep-zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="${defaultZip}"></label>
+        <label>ZIP code <input type="text" class="ep-zip" name="ep-zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="${defaultZip}"></label>
         <p class="ep-loc-note">Sunset decides whether the Hebrew date reads “אור ל…” or “יום…”. Leave blank to use ${defaultZip}.</p>
       </div>
     </details>
@@ -455,8 +492,8 @@ export function mountEventPicker({
   container.append(el);
 
   const $ = (sel) => el.querySelector(sel);
-  const zipIn = $('.ep-zip'), locNote = $('.ep-loc-note'), dateIn = $('.ep-date'), kSel = $('.ep-kabalas'), cSel = $('.ep-chuppa'), sSel = $('.ep-simcha');
-  const styleSel = $('.ep-style'), styleWrap = $('.ep-style-wrap');
+  const zipIn = $('.ep-zip'), locWrap = $('.ep-loc'), locNote = $('.ep-loc-note'), dateIn = $('.ep-date');
+  const styleSel = $('.ep-style'), styleWrap = $('.ep-style-wrap'), timeRow = $('.ep-row');
   const status = $('.ep-status'), overflowBox = $('.ep-overflow');
   const now = new Date();
   dateIn.min = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
@@ -480,6 +517,34 @@ export function mountEventPicker({
   }
   updateStyleLabels();
 
+  // ----- Time dropdowns, one per time name the templates use -----
+  const slots = new Map();   // time name -> <select>
+  let anchorKey = null;      // the time that decides sunset (null = none needed)
+
+  function buildSlots(keys) {
+    const current = [...slots.keys()];
+    if (keys.length === current.length && keys.every((k, i) => k === current[i])) return;
+
+    const previous = new Map([...slots].map(([k, s]) => [k, s.value])); // keep picks across rebuilds
+    slots.clear();
+    timeRow.replaceChildren();
+
+    keys.forEach((key) => {
+      const label = document.createElement('label');
+      const sel = document.createElement('select');
+      sel.className = 'ep-time';
+      sel.name = `ep-time-${key}`;   // stable name, so drafts restore the right dropdown
+      sel.dataset.timeKey = key;
+      sel.innerHTML = timeOpts(ranges[key]);
+      if (previous.has(key)) sel.value = previous.get(key);
+      sel.addEventListener('change', apply);
+      label.append(`${labelOf(key)} `, sel);
+      timeRow.append(label);
+      slots.set(key, sel);
+    });
+    timeRow.hidden = keys.length === 0;
+  }
+
   const normalize = (t) => (Array.isArray(t) ? { id: t[0], template: t[1] } : t);
   let targets = [];
   function refresh() {
@@ -493,9 +558,30 @@ export function mountEventPicker({
       });
       targets = [...seen].map(normalize);
     }
+
+    // Which times, and do any lines need the Hebrew date?
+    const keys = [];
+    let hebrewDate = false;
+    targets.forEach((t) => tokensOf(t.template).forEach((name) => {
+      const k = timeKeyOf(name);
+      if (k && !keys.includes(k)) keys.push(k);
+      if (isHebrewDateToken(name)) hebrewDate = true;
+    }));
+    buildSlots(keys);
+
+    anchorKey = hebrewDate ? (keys.includes(sunsetKey) ? sunsetKey : (keys[0] ?? null)) : null;
+    locWrap.hidden = !anchorKey;   // ZIP only matters when a time decides the Hebrew date
+
     el.hidden = targets.length === 0; // templates with no tagged fields don't show the panel
     styleWrap.hidden = !targets.some((t) => /date-styled/.test(t.template)); // only if a field uses it
   }
+
+  const waitingFor = (name) => {
+    const k = timeKeyOf(name);
+    if (k) return `a ${labelOf(k)} time`;
+    if (name === 'hdate-label-he' && anchorKey) return `a ${labelOf(anchorKey)} time`;
+    return null;
+  };
 
   // Which fields we've hidden, so we can show them again when the date is cleared.
   const hiddenIds = new Set();
@@ -563,7 +649,7 @@ export function mountEventPicker({
   let run = 0;
   async function apply() {
     const mine = ++run;
-    refresh(); // pick up added/removed lines since the last change
+    refresh(); // pick up added/removed lines (and times) since the last change
     updateStyleLabels();
     if (!dateIn.value) {
       status.textContent = '';
@@ -572,12 +658,13 @@ export function mountEventPicker({
       return;
     }
     const style = dateStyles.find((st) => st.id === styleSel.value) || dateStyles[0];
+    const times = Object.fromEntries([...slots].map(([k, sel]) => [k, parseTime(sel.value)]));
 
-    // Sunset location: the customer's ZIP, else the default ZIP. Only looked up once a chuppa time is picked.
+    // Sunset location: the customer's ZIP, else the default ZIP. Only looked up once the deciding time is picked.
     let loc = location;
     let locWarn = '';
-    const chuppaTime = parseTime(cSel.value);
-    if (chuppaTime) {
+    const anchorTime = anchorKey ? times[anchorKey] : null;
+    if (anchorTime) {
       const zip = zipIn.value.trim() || defaultZip;
       if (!/^\d{5}$/.test(zip)) {
         locWarn = ` “${zip}” isn’t a 5-digit ZIP code, so sunset used ${location.name}.`;
@@ -594,9 +681,8 @@ export function mountEventPicker({
     }
     const { tokens, hebrewOk } = await computeTokens({
       date: pickedDate(),
-      kabalas: parseTime(kSel.value),
-      chuppa: chuppaTime,
-      simcha: parseTime(sSel.value),
+      times,
+      sunsetKey: anchorKey,
       nightfallHour,
       dateStyleTpl: style.tpl,
       location: loc,
@@ -642,7 +728,7 @@ export function mountEventPicker({
         const w = waitingFor(name);
         if (w) waits.add(w);
         else if (name.startsWith('parsha-')) { if (hebrewOk) noParsha = true; }
-        else if (!KNOWN_TOKENS.has(name)) {
+        else if (!DATE_TOKENS.has(name)) {
           unknown = true;
           console.warn(`event-autofill: field "${t.id}" uses unknown token "{${name}}" in data-autofill="${t.template}"`);
         }
@@ -658,7 +744,7 @@ export function mountEventPicker({
     overflows.forEach(showOverflow);
   }
 
-  [dateIn, styleSel, kSel, cSel, sSel, zipIn].forEach((n) => n.addEventListener('change', apply));
+  [dateIn, styleSel, zipIn].forEach((n) => n.addEventListener('change', apply));
   loadHebcal().catch(() => {}); // warm up
   refresh();
 

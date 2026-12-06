@@ -230,7 +230,13 @@ export function stripMonogramUi(root) {
 
 /* ───────────── drag + resize ───────────── */
 
-export function initMonogramDrag(svg, getMono, getPage, onChange) {
+// Remembered across redraws, so the box doesn't vanish every time the preview re-renders.
+let monoSelected = false;
+
+export function initMonogramDrag(svg, getMono, getPage, onChange, opts = {}) {
+  // Clicks inside these elements (e.g. the monogram settings panel) keep the box showing.
+  const keepSelectedWithin = opts.keepSelectedWithin ?? '#monogramPanel';
+
   const ui = document.createElementNS(NS, 'g');
   ui.setAttribute('id', UI_ID);
   const box = document.createElementNS(NS, 'rect');
@@ -254,6 +260,11 @@ export function initMonogramDrag(svg, getMono, getPage, onChange) {
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
   let grab = { dx: 0, dy: 0 };
 
+  function setSelected(on) {
+    monoSelected = !!on;
+    ui.setAttribute('visibility', monoSelected ? 'visible' : 'hidden');
+  }
+
   function update() {
     const m = getMono();
     const p = place();
@@ -272,6 +283,16 @@ export function initMonogramDrag(svg, getMono, getPage, onChange) {
     const pt = svg.createSVGPoint();
     pt.x = evt.clientX; pt.y = evt.clientY;
     return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+
+  // Is the pointer over the monogram's area? (Works even when it sits behind the text.)
+  function hitsMonogram(evt) {
+    const m = getMono();
+    const p = place();
+    if (!m || !m.src || !p) return false;
+    const g = geom(svg, m.aspect, p);
+    const pt = toSvg(evt);
+    return Math.abs(pt.x - g.cx) <= g.w / 2 && Math.abs(pt.y - g.cy) <= g.h / 2;
   }
 
   function start(target, onMove) {
@@ -304,12 +325,14 @@ export function initMonogramDrag(svg, getMono, getPage, onChange) {
     };
   }
 
-  box.addEventListener('pointerdown', start(box, (ev, p) => {
+  const startMove = start(box, (ev, p) => {
     const pt = toSvg(ev);
     const vb = viewBoxOf(svg);
     p.x = clamp((pt.x - vb.x) / vb.w - grab.dx, 0, 1);
     p.y = clamp((pt.y - vb.y) / vb.h - grab.dy, 0, 1);
-  }));
+  });
+
+  box.addEventListener('pointerdown', startMove);
 
   knob.addEventListener('pointerdown', start(knob, (ev, p, m) => {
     const pt = toSvg(ev);
@@ -317,8 +340,43 @@ export function initMonogramDrag(svg, getMono, getPage, onChange) {
     p.w = clamp((2 * (pt.x - g.cx)) / g.vb.w, 0.05, 1);
   }));
 
+  // Click on the monogram → show the box (and start dragging right away).
+  // Click anywhere else → hide it.
+  function onDocPointerDown(e) {
+    if (!svg.isConnected) { cleanup(); return; } // this preview was replaced by a redraw
+    const t = e.target;
+    if (ui.contains(t)) return; // already grabbing the box or knob
+    if (svg.contains(t) && hitsMonogram(e)) {
+      setSelected(true);
+      update();
+      startMove(e);
+      return;
+    }
+    if (keepSelectedWithin && t.closest && t.closest(keepSelectedWithin)) return;
+    setSelected(false);
+  }
+
+  function onKeyDown(e) {
+    if (e.key === 'Escape') setSelected(false);
+  }
+
+  function cleanup() {
+    document.removeEventListener('pointerdown', onDocPointerDown);
+    document.removeEventListener('keydown', onKeyDown);
+  }
+
+  document.addEventListener('pointerdown', onDocPointerDown);
+  document.addEventListener('keydown', onKeyDown);
+
+  setSelected(monoSelected);
   update();
-  return { update, destroy: () => ui.remove() };
+
+  return {
+    update,
+    select: () => { setSelected(true); update(); },
+    deselect: () => setSelected(false),
+    destroy: () => { cleanup(); ui.remove(); },
+  };
 }
 
 /* ───────────── talking to the Apps Script ───────────── */
