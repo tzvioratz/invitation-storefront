@@ -1,4 +1,7 @@
-import { ensureGoogleFont } from "./template-renderer.js";
+import {
+    openFontPicker, closeFontPicker, createWeightSelect,
+    ensureFontLoaded, fontDisplayName, isLocalFont, ensureSuggestionList
+} from "./font-picker.js";
 
 // Kept for compatibility if used elsewhere.
 export const ADVANCED_FONTS = [
@@ -49,16 +52,16 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         return wrap;
     }
 
-    function update(patch) {
-        const next = { ...(styles[field.id] || {}), ...patch };
-
+    function writeStyles(next) {
         Object.keys(next).forEach(k => {
             if (next[k] === "" || next[k] == null) delete next[k];
         });
-
         if (Object.keys(next).length) styles[field.id] = next;
         else delete styles[field.id];
+    }
 
+    function update(patch) {
+        writeStyles({ ...(styles[field.id] || {}), ...patch });
         toggle.classList.toggle("has-overrides", field.id in styles);
         onChange();
     }
@@ -113,9 +116,98 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         colorRow.style.display = showColor ? "" : "none";
     }
 
-    // Font controls
+    // ───── Font: the same picker as the card's Fonts panel ─────
+    const templateFont = defaults.fontFamily || "";
+    const lineSample = String(field.defaultValue || field.label || "")
+        .replace(/\s+/g, " ").trim().slice(0, 40);
+
     const fontControls = document.createElement("div");
     fontControls.className = "field-advanced-font-controls";
+
+    const fontBtn = document.createElement("button");
+    fontBtn.type = "button";
+    fontBtn.className = "font-dd-btn";
+    fontBtn.setAttribute("aria-haspopup", "dialog");
+    fontBtn.setAttribute("aria-expanded", "false");
+    fontBtn.setAttribute("aria-label", `Font for ${field.label}`);
+
+    const weights = createWeightSelect({
+        label: `Weight for ${field.label}`,
+        onPick: (name) => setFont(name)
+    });
+
+    const fontPick = document.createElement("div");
+    fontPick.className = "font-dd";
+    fontPick.append(fontBtn, weights.el);
+
+    // "" = no font of its own: the line follows the card (template + Fonts panel).
+    function showFont(name) {
+        fontBtn.textContent = `${name ? fontDisplayName(name) : "Card font"} ▾`;
+        const shown = name || templateFont;
+        fontBtn.style.fontFamily = shown ? `"${shown}"` : "";
+        weights.set(name || "");
+    }
+
+    // Hover preview: puts the font on this line without saving it.
+    let before = null;      // this line's styles when the picker opened
+    let previewing = false;
+    function previewFont(name) {
+        previewing = true;
+        writeStyles({ ...(before || {}), fontFamily: name });
+        onChange();
+    }
+    function endPreview() {
+        if (!previewing) return;
+        previewing = false;
+        if (before) styles[field.id] = { ...before };
+        else delete styles[field.id];
+        onChange();
+    }
+
+    const fontStatus = document.createElement("span");
+    fontStatus.className = "field-advanced-font-status";
+
+    async function setFont(name) {
+        fontStatus.textContent = name ? "Loading font..." : "";
+        if (name) {
+            try {
+                await ensureFontLoaded(name);
+            } catch (error) {
+                console.warn("Could not load font:", name, error);
+                fontStatus.textContent = "Could not load this font. This font may not be supported. Check its name.";
+                endPreview();
+                return false;
+            }
+        }
+        previewing = false;
+        update({ fontFamily: name });
+        fontStatus.textContent = "";
+        showFont(name);
+        return true;
+    }
+
+    fontBtn.addEventListener("click", () => {
+        if (fontBtn.getAttribute("aria-expanded") === "true") return closeFontPicker();
+        before = styles[field.id] ? { ...styles[field.id] } : null;
+        openFontPicker({
+            anchor: fontBtn,
+            current: styles[field.id]?.fontFamily || "",
+            original: templateFont,
+            originalLabel: "Card font",
+            sampleText: lineSample || undefined,
+            title: `Choose a font for ${field.label}`,
+            onPreview: previewFont,
+            onUnpreview: endPreview,
+            onChoose: (name) => { showGoogle(false); setFont(name); },
+            onGoogle: () => { showGoogle(true); fontInput.focus(); }
+        });
+    });
+
+    // ───── Google font by name (shown from the picker's footer, or for a saved Google font) ─────
+    ensureSuggestionList();
+
+    const googleWrap = document.createElement("div");
+    googleWrap.className = "field-advanced-font-google";
 
     const fontInputWrap = document.createElement("div");
     fontInputWrap.className = "field-advanced-font-input-wrap";
@@ -125,7 +217,7 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     fontInput.placeholder = "Enter Google Font name";
     fontInput.autocomplete = "off";
     fontInput.spellcheck = false;
-    fontInput.value = styles[field.id]?.fontFamily || "";
+    fontInput.setAttribute("list", "gf-list");
 
     fontInputWrap.appendChild(fontInput);
 
@@ -173,15 +265,17 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     applyFontButton.textContent = "Apply";
     applyFontButton.className = "field-advanced-font-apply";
 
-    const fontStatus = document.createElement("span");
-    fontStatus.className = "field-advanced-font-status";
-
     const fontLink = document.createElement("a");
     fontLink.href = "https://fonts.google.com/";
     fontLink.target = "_blank";
     fontLink.rel = "noopener noreferrer";
     fontLink.textContent = "Open Google Fonts";
     fontLink.className = "field-advanced-font-link";
+
+    const showGoogle = (on) => {
+        googleWrap.hidden = !on;
+        googleWrap.style.display = on ? "" : "none";
+    };
 
     async function applyFont() {
         const family = fontInput.value.trim();
@@ -192,15 +286,8 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         }
 
         applyFontButton.disabled = true;
-        fontStatus.textContent = "Loading font...";
-
         try {
-            await ensureGoogleFont(family);
-            update({ fontFamily: family });
-            fontStatus.textContent = "Font applied!";
-        } catch (error) {
-            console.warn("Could not load Google Font:", family, error);
-            fontStatus.textContent = "Could not load this font. This font may not be supported. Check its name.";
+            if (await setFont(family)) fontStatus.textContent = "Font applied!";
         } finally {
             applyFontButton.disabled = false;
         }
@@ -215,9 +302,10 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         }
     });
 
-    fontControls.append(fontInputWrap, applyFontButton, fontLink, fontStatus);
+    googleWrap.append(fontInputWrap, applyFontButton, fontLink);
+    fontControls.append(fontPick, googleWrap, fontStatus);
 
-    row("Font", fontControls);
+    row("Font", fontControls, "div");
 
     // Size
     const size = document.createElement("input");
@@ -239,7 +327,10 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     const saved = styles[field.id] || {};
 
     if (saved.color) showColorValue(saved.color);
-    if (saved.fontFamily) fontInput.value = saved.fontFamily;
+    showFont(saved.fontFamily || "");
+    const savedGoogle = !!saved.fontFamily && !isLocalFont(saved.fontFamily);
+    showGoogle(savedGoogle);
+    if (savedGoogle) fontInput.value = saved.fontFamily;
     if (saved.fontSize) size.value = saved.fontSize;
 
     toggle.classList.toggle("has-overrides", field.id in styles);
@@ -251,7 +342,10 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     reset.textContent = "Reset to template";
 
     reset.addEventListener("click", () => {
+        if (fontBtn.getAttribute("aria-expanded") === "true") closeFontPicker();
         showColorValue("");
+        showFont("");
+        showGoogle(false);
         fontInput.value = "";
         fontStatus.textContent = "";
         size.value = "";
@@ -268,6 +362,7 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         panel.hidden = !panel.hidden;
         toggle.setAttribute("aria-expanded", String(!panel.hidden));
         toggle.textContent = panel.hidden ? "Advanced ▾" : "Advanced ▴";
+        if (panel.hidden && fontBtn.getAttribute("aria-expanded") === "true") closeFontPicker();
     });
 
     return { toggle, panel };

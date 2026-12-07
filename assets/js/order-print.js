@@ -10,7 +10,7 @@ import { CONFIG } from "./config.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram } from "./monogram.js";
 import { mountMonogramPanel } from "./monogram-panel.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
-import { applyFontMap , createFontPanel} from "./font-picker.js";
+import { applyFontMap , createFontPanel, ensureFontLoaded } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 
 // Template pages are always drawn 400 x 600 CSS px (see editor.css).
@@ -212,12 +212,12 @@ async function renderSource(src) {
 
     const pages = src.type === "invitation" ? invitation.pages : (src.design?.pages || []);
 
-    // Load any fonts the customer picked, or they'll print in a fallback font.
+    // Load any fonts the customer picked (local files or Google), or they'll print in a fallback font.
     const families = new Set(
         Object.values(src.styles || {}).map(s => s.fontFamily).filter(Boolean)
     );
     await Promise.all([...families].map(f =>
-        ensureGoogleFont(f).catch(e => console.warn("Could not load font:", f, e))
+        ensureFontLoaded(f).catch(e => console.warn("Could not load font:", f, e))
     ));
 
     src.rendered = await renderInvitation({

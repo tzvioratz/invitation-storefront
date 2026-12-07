@@ -4,13 +4,15 @@ import { ensureGoogleFont } from "./template-renderer.js";
 /**
  * Local fonts. Extra fields drive the picker's filters:
  *   category: any string, e.g. "sans", "serif", "display" — each one used here
- *         becomes a filter chip (label it in CATEGORY_LABELS if you like)
+ *             becomes a filter chip (label it in CATEGORY_LABELS if you like)
  *   langs:    language codes the font covers, e.g. ["he", "en"]
+ * Weights: name each weight "<Family> <Weight>" ("Heebo Light", "Heebo Bold");
+ * a name with no weight word is Regular. Or set family/weight on the entry.
  * A font with no category/langs still appears, but only while no filter is on.
  */
 export const LOCAL_FONTS = [
   // { name: "My Font", file: "../assets/fonts/my-font.woff2", category: "sans", langs: ["he", "en"] },
-  { name: "Alef Bold",                                     file: "../assets/fonts/Alef-Bold.woff2",                             category: "sans",        langs: ["he", "en"] },
+ { name: "Alef Bold",                                     file: "../assets/fonts/Alef-Bold.woff2",                             category: "sans",        langs: ["he", "en"] },
   { name: "Alef",                                          file: "../assets/fonts/Alef-Regular.woff2",                          category: "sans",        langs: ["he", "en"] },
  
   { name: "Assistant Extra Light",                         file: "../assets/fonts/Assistant-ExtraLight.woff2",                  category: "sans",        langs: ["he", "en"] },
@@ -196,8 +198,7 @@ export const LOCAL_FONTS = [
   { name: "Karantina Bold",                                file: "../assets/fonts/Karantina-Bold.woff2",                        category: "display",     langs: ["he", "en"] },
  
   { name: "Rubik Bubbles",                                 file: "../assets/fonts/RubikBubbles-Regular.woff2",                  category: "display",     langs: ["he", "en", "ru"] },
- 
-  { name: "Rubik Dirt",                                    file: "../assets/fonts/RubikDirt-Regular.woff2",                     category: "display",     langs: ["he", "en", "ru"] },
+      { name: "Rubik Dirt",                                    file: "../assets/fonts/RubikDirt-Regular.woff2",                     category: "display",     langs: ["he", "en", "ru"] },
  
   { name: "Rubik Glitch",                                  file: "../assets/fonts/RubikGlitch-Regular.woff2",                   category: "display",     langs: ["he", "en", "ru"] },
  
@@ -229,50 +230,90 @@ export const LOCAL_FONTS = [
   { name: "Cousine",                                       file: "../assets/fonts/Cousine-Regular.woff2",                       category: "mono",        langs: ["he", "en", "ru", "el"] },
 ];
 
-// Weight words recognized at the end of a font name ("Heebo Light" -> Heebo, 300).
-// A name with none is Regular. Set family/weight on an entry to override.
+// Style words recognized at the end of a font name, in any order and with or
+// without a space ("Semi Condensed" = "SemiCondensed"):
+//   weight  "Heebo Light"              -> Heebo, 300
+//   width   "Fredoka Condensed Bold"   -> Fredoka, condensed, 700
+//   italic  "Lora Bold Italic"         -> Lora, 700, italic
+// All styles of a family share one row in the picker and one style dropdown.
+// A name with none is Regular. Set family/weight/width/italic on an entry to override.
 const WEIGHTS = { thin: 100, hairline: 100, extralight: 200, ultralight: 200, light: 300,
   regular: 400, normal: 400, book: 400, medium: 500, semibold: 600, demibold: 600,
   bold: 700, extrabold: 800, ultrabold: 800, black: 900, heavy: 900 };
+const WIDTHS = { ultracondensed: 50, extracondensed: 62.5, condensed: 75, narrow: 75,
+  compressed: 75, semicondensed: 87.5, semiexpanded: 112.5, expanded: 125, wide: 125,
+  extraexpanded: 150, ultraexpanded: 200 };
 const WEIGHT_NAMES = { 100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular",
   500: "Medium", 600: "Semi Bold", 700: "Bold", 800: "Extra Bold", 900: "Black" };
+const WIDTH_NAMES = { 50: "Ultra Condensed", 62.5: "Extra Condensed", 75: "Condensed",
+  87.5: "Semi Condensed", 100: "Normal", 112.5: "Semi Expanded", 125: "Expanded",
+  150: "Extra Expanded", 200: "Ultra Expanded" };
 const weightLabel = (w) => WEIGHT_NAMES[w] || String(w);
+const widthLabel = (w) => WIDTH_NAMES[w] || `${w}%`;
 
-function splitWeight(f) {
-  if (f.family) return { family: f.family, weight: f.weight ?? 400 };
+function splitStyle(f) {
   const words = f.name.split(" ");
-  const last = words.at(-1).toLowerCase();
-  const last2 = words.slice(-2).join("").toLowerCase(); // "Extra Bold"
-  let weight = 400;
-  if (words.length > 2 && WEIGHTS[last2]) { weight = WEIGHTS[last2]; words.splice(-2); }
-  else if (words.length > 1 && WEIGHTS[last]) { weight = WEIGHTS[last]; words.pop(); }
-  return { family: words.join(" "), weight: f.weight ?? weight };
+  let weight = 400, width = 100, italic = false;
+  const take = (key) => {
+    if (key === "italic" || key === "oblique") { italic = true; return true; }
+    if (WEIGHTS[key]) { weight = WEIGHTS[key]; return true; }
+    if (WIDTHS[key]) { width = WIDTHS[key]; return true; }
+    return false;
+  };
+  // Peel style words off the end, always leaving at least one word of family name.
+  while (words.length > 1) {
+    if (words.length > 2 && take(words.slice(-2).join("").toLowerCase())) words.splice(-2);
+    else if (take(words.at(-1).toLowerCase())) words.pop();
+    else break;
+  }
+  return {
+    family: f.family ?? words.join(" "),
+    weight: f.weight ?? weight,
+    width: f.width ?? width,
+    italic: f.italic ?? italic,
+  };
 }
 
-// LOCAL_FONTS grouped by family, weights lightest first.
+// LOCAL_FONTS grouped by family: normal width first, then narrow to wide; upright before italic; light to bold.
 const FAMILIES = (() => {
   const m = new Map();
   LOCAL_FONTS.forEach((f) => {
-    const { family, weight } = splitWeight(f);
+    const { family, weight, width, italic } = splitStyle(f);
     let fam = m.get(family);
     if (!fam) m.set(family, (fam = { family, category: f.category, langs: [], faces: [] }));
-    fam.faces.push({ name: f.name, weight });
+    fam.faces.push({ name: f.name, weight, width, italic });
     (f.langs || []).forEach((l) => fam.langs.includes(l) || fam.langs.push(l));
   });
-  m.forEach((fam) => fam.faces.sort((a, b) => a.weight - b.weight));
+  const widthOrder = (w) => (w === 100 ? -1 : w);
+  m.forEach((fam) => {
+    fam.faces.sort((a, b) => widthOrder(a.width) - widthOrder(b.width) || a.italic - b.italic || a.weight - b.weight);
+    fam.multiWidth = new Set(fam.faces.map((x) => x.width)).size > 1;
+    fam.styled = fam.multiWidth || fam.faces.some((x) => x.italic);
+  });
   return [...m.values()];
 })();
 const familyOf = (name) => FAMILIES.find((fam) => fam.faces.some((x) => x.name === name));
-const displayName = (name) => familyOf(name)?.family || name;
-// The weight closest to Regular: what a family row shows and picks first.
-const defaultFace = (fam) =>
-  fam.faces.reduce((b, x) => (Math.abs(x.weight - 400) < Math.abs(b.weight - 400) ? x : b));
+// "Bold", "Bold Italic", or with the width too: "Condensed Bold".
+const faceLabel = (x, withWidth) => [
+  withWidth && x.width !== 100 ? widthLabel(x.width) : "",
+  weightLabel(x.weight),
+  x.italic ? "Italic" : "",
+].filter(Boolean).join(" ");
+// Normal width, upright, closest to Regular: what a family row shows and picks first.
+const defaultFace = (fam) => {
+  const plain = fam.faces.filter((x) => x.width === 100 && !x.italic);
+  return (plain.length ? plain : fam.faces)
+    .reduce((b, x) => (Math.abs(x.weight - 400) < Math.abs(b.weight - 400) ? x : b));
+};
+
+/** "Heebo Light" -> "Heebo"; Google and unknown names come back unchanged. */
+export const fontDisplayName = (name) => familyOf(name)?.family || name;
 
 const SUGGESTED = ["Heebo", "Assistant", "Rubik", "Alef", "Secular One", "Suez One",
   "Miriam Libre", "Noto Serif Hebrew", "Cormorant Garamond", "Great Vibes", "Lora"];
 
 // Labels for the picker's filters. Add a line here for any new language code.
-const LANG_LABELS = { he: "עברית", en: "English" };
+const LANG_LABELS = { he: "עברית", en: "English", ar: "العربية", ru: "Русский" };
 // Optional nicer names for category chips. Any category used in LOCAL_FONTS
 // gets a chip automatically; without a label here it shows as "Category".
 const CATEGORY_LABELS = { sans: "Sans-serif", serif: "Serif", display: "Display",
@@ -283,10 +324,11 @@ const DEFAULT_SAMPLE = "שלום עולם · Hello 123";
 // Friendly names for the rows: "English font 1", "Hebrew font 2", "Font 3".
 const SCRIPT_NAMES = { en: "English font ", he: "Hebrew font ", other: "Font " };
 
-// Picker settings shared by every font row, kept while the page is open.
+// Picker settings shared by every picker (card fonts and line fonts), kept while the page is open.
 const prefs = { text: "", size: 28, lang: "", cats: new Set() };
 
-const isLocal = (n) => LOCAL_FONTS.some((f) => f.name === n);
+export const isLocalFont = (n) => LOCAL_FONTS.some((f) => f.name === n);
+const isLocal = isLocalFont;
 const first = (f) => (f || "").split(",")[0].replace(/["']/g, "").trim();
 const textEls = (svg) => svg.querySelectorAll("text, tspan");
 
@@ -303,7 +345,8 @@ export function loadLocalFonts() {
   });
 }
 
-async function ensureLoaded(fam) {
+/** Loads a local or Google font; throws if it can't be found. */
+export async function ensureFontLoaded(fam) {
   if (isLocal(fam)) {
     loadLocalFonts();
     if (!(await localReady[fam])) throw new Error("local file missing: " + fam);
@@ -312,6 +355,16 @@ async function ensureLoaded(fam) {
   }
   const faces = await document.fonts.load(`16px "${fam}"`);
   if (!faces.length) throw new Error("font not found: " + fam);
+}
+const ensureLoaded = ensureFontLoaded;
+
+/** Adds the <datalist id="gf-list"> of suggested Google fonts once. */
+export function ensureSuggestionList() {
+  if (document.getElementById("gf-list")) return;
+  const dl = document.createElement("datalist");
+  dl.id = "gf-list";
+  dl.innerHTML = SUGGESTED.map((n) => `<option value="${n}">`).join("");
+  document.body.appendChild(dl);
 }
 
 function fontOf(el) {
@@ -389,6 +442,249 @@ export async function applyFontMap(svgs, map = {}, isLocked = () => false) {
 
 const el = (tag, cls, props = {}) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, props);
 
+// ───────────────────────── Shared picker window ─────────────────────────
+
+let closeActive = null; // closes whichever picker window is open (one at a time on the page)
+
+/** Closes the open picker window, if any, and undoes its hover preview. */
+export function closeFontPicker() { closeActive?.(); }
+
+/**
+ * openFontPicker({
+ *   anchor,         // the button it opens from (gets aria-expanded)
+ *   current,        // chosen font name, "" for the original
+ *   original,       // font name to draw the "Original" row in ("" = page font)
+ *   originalLabel,  // text of that row, default "Original"
+ *   sampleText,     // preview text when the person hasn't typed any
+ *   title,          // accessible name of the window
+ *   onChoose,       // (name) => void; "" means back to the original
+ *   onPreview,      // optional (name) => void, while hovering/focusing a row (font already loaded)
+ *   onUnpreview,    // optional () => void, when the hover preview should be undone
+ *   onGoogle,       // optional () => void; shows "Use a Google font by name…" when given
+ * }) -> close()
+ */
+export function openFontPicker({
+  anchor, current = "", original = "", originalLabel = "Original",
+  sampleText = DEFAULT_SAMPLE, title = "Choose a font",
+  onChoose, onPreview = () => {}, onUnpreview = () => {}, onGoogle = null,
+}) {
+  closeFontPicker();
+  loadLocalFonts();
+
+  // Hover preview: waits for the font to load, ignores rows the pointer already left.
+  let seq = 0;
+  const preview = async (value) => {
+    const mine = ++seq;
+    if (value) await ensureLoaded(value).catch(() => {});
+    if (mine === seq && closeActive === close) onPreview(value);
+  };
+  const unpreview = () => { seq++; onUnpreview(); };
+
+  const p = el("div", "fp-pop");
+  p.setAttribute("role", "dialog");
+  p.setAttribute("aria-label", title);
+  p.style.setProperty("--fp-size", `${prefs.size}px`);
+
+  // Row 1: sample text + preview size
+  const top = el("div", "fp-top");
+  const txt = el("input", "fp-text", { type: "text", value: prefs.text, placeholder: "Type to preview…" });
+  txt.dir = "auto";
+  txt.setAttribute("aria-label", "Preview text");
+  const sizeWrap = el("label", "fp-size");
+  const size = el("input", "", { type: "number", min: 10, max: 96, step: 2, value: prefs.size });
+  size.setAttribute("aria-label", "Preview size in pixels");
+  sizeWrap.append(size, el("span", "", { textContent: "px" }));
+  top.append(txt, sizeWrap);
+
+  // Row 2: filters
+  const filters = el("div", "fp-filters");
+  const langs = [...new Set(LOCAL_FONTS.flatMap((f) => f.langs || []))];
+  const lang = el("select", "fp-lang");
+  lang.setAttribute("aria-label", "Language");
+  lang.append(new Option("All languages", ""),
+    ...langs.map((c) => new Option(LANG_LABELS[c] || c.toUpperCase(), c)));
+  if (!langs.includes(prefs.lang)) prefs.lang = "";
+  lang.value = prefs.lang;
+  filters.append(lang);
+
+  // Categories come from LOCAL_FONTS, in the order they first appear.
+  const cats = [...new Set(LOCAL_FONTS.map((f) => f.category).filter(Boolean))];
+  prefs.cats.forEach((id) => { if (!cats.includes(id)) prefs.cats.delete(id); });
+  cats.forEach((id) => {
+    const chip = el("button", "fp-chip", { type: "button", textContent: categoryLabel(id) });
+    chip.setAttribute("aria-pressed", String(prefs.cats.has(id)));
+    chip.addEventListener("click", () => {
+      prefs.cats.has(id) ? prefs.cats.delete(id) : prefs.cats.add(id);
+      chip.setAttribute("aria-pressed", String(prefs.cats.has(id)));
+      fillList();
+    });
+    filters.append(chip);
+  });
+
+  // Font list: one row per family
+  const list = el("div", "fp-list");
+  list.setAttribute("role", "listbox");
+  list.addEventListener("mouseleave", unpreview);
+
+  const sample = () => prefs.text.trim() || sampleText;
+  const matches = (f) =>
+    (!prefs.lang || (f.langs || []).includes(prefs.lang)) &&
+    (!prefs.cats.size || prefs.cats.has(f.category));
+
+  function fillList() {
+    list.innerHTML = "";
+    const curFam = familyOf(current);
+    const items = [
+      { value: "", label: originalLabel, font: original, pinned: true },
+      ...(current && !isLocal(current) ? [{ value: current, label: `${current} (Google)`, font: current, pinned: true }] : []),
+      ...FAMILIES.filter(matches).map((fam) => {
+        // Keep the chosen weight when this is the current family.
+        const face = (fam === curFam && fam.faces.find((x) => x.name === current)) || defaultFace(fam);
+        return { value: face.name, label: fam.family, font: face.name, count: fam.faces.length, styled: fam.styled };
+      }),
+    ];
+    items.forEach((it) => {
+      const r = el("button", "fp-row", { type: "button" });
+      r.setAttribute("role", "option");
+      const selected = it.value === current;
+      r.setAttribute("aria-selected", String(selected));
+      r.classList.toggle("is-current", selected);
+      r.classList.toggle("is-pinned", !!it.pinned);
+      const s = el("span", "fp-sample", { textContent: sample() });
+      s.dir = "auto";
+      if (it.font) s.style.fontFamily = `"${it.font}"`;
+      const name = el("span", "fp-name", { textContent: it.label });
+      if (it.count > 1) name.append(el("span", "fp-weights", {
+        textContent: ` · ${it.count} ${it.styled ? "styles" : "weights"}`,
+      }));
+      r.append(name, s);
+      r.addEventListener("mouseenter", () => preview(it.value));
+      r.addEventListener("focus", () => preview(it.value));
+      r.addEventListener("click", () => { close(false); onChoose(it.value); });
+      list.appendChild(r);
+    });
+    if (!items.some((i) => !i.pinned)) {
+      list.appendChild(el("p", "fp-empty", {
+        textContent: LOCAL_FONTS.length ? "No fonts match these filters." : "No fonts added yet.",
+      }));
+    }
+  }
+  fillList();
+
+  // Arrow keys move between fonts
+  list.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const rows = [...list.querySelectorAll(".fp-row")];
+    const i = rows.indexOf(document.activeElement);
+    rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+  });
+
+  txt.addEventListener("input", () => {
+    prefs.text = txt.value;
+    list.querySelectorAll(".fp-sample").forEach((s) => { s.textContent = sample(); });
+  });
+  size.addEventListener("input", () => {
+    const v = Math.max(10, Math.min(96, Number(size.value) || 28));
+    prefs.size = v;
+    p.style.setProperty("--fp-size", `${v}px`);
+  });
+  lang.addEventListener("change", () => { prefs.lang = lang.value; fillList(); });
+
+  p.append(top, filters, list);
+
+  // Footer: Google font by name
+  if (onGoogle) {
+    const foot = el("div", "fp-foot");
+    const g = el("button", "fp-google", { type: "button", textContent: "Use a Google font by name…" });
+    g.addEventListener("click", () => { close(); onGoogle(); });
+    foot.append(g);
+    p.append(foot);
+  }
+
+  function place() {
+    const r = anchor.getBoundingClientRect();
+    const w = Math.min(400, innerWidth - 16);
+    const below = innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const downward = below >= 360 || below >= above;
+    p.style.width = `${w}px`;
+    p.style.left = `${Math.min(Math.max(8, r.left), innerWidth - w - 8)}px`;
+    p.style.maxHeight = `${Math.min(520, downward ? below : above)}px`;
+    p.style.top = downward ? `${r.bottom + 4}px` : "";
+    p.style.bottom = downward ? "" : `${innerHeight - r.top + 4}px`;
+  }
+
+  const outside = (e) => {
+    if (!p.contains(e.target) && !anchor.contains(e.target)) close();
+  };
+  const onKey = (e) => { if (e.key === "Escape") { close(); anchor.focus(); } };
+
+  function close(restore = true) {
+    if (closeActive !== close) return;
+    closeActive = null;
+    p.remove();
+    anchor.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+    document.removeEventListener("keydown", onKey);
+    removeEventListener("resize", place);
+    removeEventListener("scroll", place, true);
+    if (restore) unpreview(); else seq++;
+  }
+
+  closeActive = close;
+  document.body.appendChild(p);
+  place();
+  anchor.setAttribute("aria-expanded", "true");
+  document.addEventListener("pointerdown", outside, true);
+  document.addEventListener("keydown", onKey);
+  addEventListener("resize", place);
+  addEventListener("scroll", place, true);
+  (p.querySelector(".fp-row.is-current") || p.querySelector(".fp-row"))?.focus({ preventScroll: true });
+  p.querySelector(".fp-row.is-current")?.scrollIntoView({ block: "nearest" });
+  return close;
+}
+
+/**
+ * Style dropdown (weight, width, italic) for a chosen font; hidden unless that
+ * font has more than one style. Widths are grouped: Normal, Condensed, …
+ * createWeightSelect({ label, onPick: (name) => void }) -> { el, set(name) }
+ */
+export function createWeightSelect({ label = "Weight", onPick }) {
+  const sel = el("select", "font-weight");
+  sel.setAttribute("aria-label", label);
+  sel.addEventListener("change", () => onPick(sel.value));
+  const option = (x) => {
+    const o = new Option(faceLabel(x, false), x.name);
+    o.style.fontFamily = `"${x.name}"`;
+    return o;
+  };
+  function set(name) {
+    const fam = familyOf(name);
+    const on = !!fam && fam.faces.length > 1;
+    sel.hidden = !on;
+    sel.style.display = on ? "" : "none";
+    if (!on) { sel.replaceChildren(); return; }
+    if (fam.multiWidth) {
+      const groups = new Map();
+      fam.faces.forEach((x) => {
+        if (!groups.has(x.width)) {
+          groups.set(x.width, Object.assign(document.createElement("optgroup"), { label: widthLabel(x.width) }));
+        }
+        groups.get(x.width).append(option(x));
+      });
+      sel.replaceChildren(...groups.values());
+    } else {
+      sel.replaceChildren(...fam.faces.map(option));
+    }
+    sel.value = name;
+  }
+  set("");
+  return { el: sel, set };
+}
+
+// ───────────────────────── Card fonts panel ─────────────────────────
+
 /**
  * createFontPanel({
  *   host,        // element to mount into (the caller decides where)
@@ -408,10 +704,10 @@ export function createFontPanel({
   label = "Fonts", layout = "link", pageLabel = (i) => `Page ${i + 1}`,
 }) {
   loadLocalFonts();
+  ensureSuggestionList();
   const map = () => (state.fontMap ||= {});
   const dropdown = layout === "dropdown";
   let key = "";
-  let closeOpenPicker = null; // closes whichever picker window is open
 
   const body = document.createElement("div");
   body.className = "field-advanced font-panel-body";
@@ -448,7 +744,7 @@ export function createFontPanel({
     body.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
     if (!dropdown) toggle.textContent = `${label} ${open ? "▴" : "▾"}`;
-    if (!open) closeOpenPicker?.();
+    if (!open && body.querySelector('.font-dd-btn[aria-expanded="true"]')) closeFontPicker();
   };
   toggle.addEventListener("click", () => setOpen(body.hidden));
   setOpen(false);
@@ -478,7 +774,7 @@ export function createFontPanel({
   };
 
   function render() {
-    closeOpenPicker?.();
+    if (body.querySelector('.font-dd-btn[aria-expanded="true"]')) closeFontPicker();
     body.innerHTML = "";
     const { fonts, pages } = collectFontGroups(pageSvgs(), isLocked);
     if (dropdown) host.hidden = !fonts.length; // nothing to change: hide the whole option
@@ -515,7 +811,6 @@ export function createFontPanel({
     const sample = el("span", "font-sample", { textContent: cardText });
     sample.dir = "auto";
     const show = (f) => { sample.style.fontFamily = `"${f}"`; };
-    show(map()[orig] || orig);
     meta.append(sample);
     if (multi && info.pages.length > 1) {
       meta.append(el("span", "font-row-also", {
@@ -531,198 +826,40 @@ export function createFontPanel({
       btn.textContent = text + " ▾";
       btn.style.fontFamily = font ? `"${font}"` : "";
     };
-    const cur0 = map()[orig];
-    setBtn(cur0 || orig, cur0 ? displayName(cur0) : "Original");
-      
-    // hover preview: shows the font on the card without saving it
-    let seq = 0;
-    const preview = async (fam) => {
-      const mine = ++seq;
-      await ensureLoaded(fam).catch(() => {});
-      if (mine !== seq) return;
-      applyFontMap(getSvgs(), { ...map(), [orig]: fam }, isLocked);
+
+    const weights = createWeightSelect({ label: `Weight for ${info.label}`, onPick: (name) => choose(name) });
+
+    const showChoice = () => {
+      const cur = map()[orig];
+      show(cur || orig);
+      setBtn(cur || orig, cur ? fontDisplayName(cur) : "Original");
+      weights.set(cur || "");
     };
-    const unpreview = () => { seq++; apply(); };
+    showChoice();
 
-    // ----- picker window -----
-    let pop = null;
-
-    function place() {
-      if (!pop) return;
-      const r = btn.getBoundingClientRect();
-      const w = Math.min(400, innerWidth - 16);
-      const below = innerHeight - r.bottom - 12;
-      const above = r.top - 12;
-      const downward = below >= 360 || below >= above;
-      pop.style.width = `${w}px`;
-      pop.style.left = `${Math.min(Math.max(8, r.left), innerWidth - w - 8)}px`;
-      pop.style.maxHeight = `${Math.min(520, downward ? below : above)}px`;
-      pop.style.top = downward ? `${r.bottom + 4}px` : "";
-      pop.style.bottom = downward ? "" : `${innerHeight - r.top + 4}px`;
-    }
-
-    const outside = (e) => {
-      if (!pop?.contains(e.target) && !btn.contains(e.target)) closeMenu();
+    // The font map with this font swapped, for hover previews.
+    const withFont = (v) => {
+      const m = { ...map() };
+      if (v) m[orig] = v; else delete m[orig];
+      return m;
     };
-    const onKey = (e) => { if (e.key === "Escape") { closeMenu(); btn.focus(); } };
 
-    function closeMenu(restore = true) {
-      if (!pop) return;
-      pop.remove();
-      pop = null;
-      if (closeOpenPicker === closeMenu) closeOpenPicker = null;
-      btn.setAttribute("aria-expanded", "false");
-      document.removeEventListener("pointerdown", outside, true);
-      document.removeEventListener("keydown", onKey);
-      removeEventListener("resize", place);
-      removeEventListener("scroll", place, true);
-      if (restore) unpreview(); else seq++;
-    }
-
-    function openMenu() {
-      closeOpenPicker?.(); // only one picker window at a time
-      closeOpenPicker = closeMenu;
-      pop = buildPicker();
-      document.body.appendChild(pop);
-      place();
-      btn.setAttribute("aria-expanded", "true");
-      document.addEventListener("pointerdown", outside, true);
-      document.addEventListener("keydown", onKey);
-      addEventListener("resize", place);
-      addEventListener("scroll", place, true);
-      (pop.querySelector(".fp-row.is-current") || pop.querySelector(".fp-row"))?.focus({ preventScroll: true });
-      pop.querySelector(".fp-row.is-current")?.scrollIntoView({ block: "nearest" });
-    }
-    btn.addEventListener("click", () => (pop ? closeMenu() : openMenu()));
-
-    function buildPicker() {
-      const p = el("div", "fp-pop");
-      p.setAttribute("role", "dialog");
-      p.setAttribute("aria-label", `Choose a font for ${info.label}`);
-      p.style.setProperty("--fp-size", `${prefs.size}px`);
-
-      // Row 1: sample text + preview size
-      const top = el("div", "fp-top");
-      const txt = el("input", "fp-text", {
-        type: "text", value: prefs.text, placeholder: "Type to preview…",
+    btn.addEventListener("click", () => {
+      if (btn.getAttribute("aria-expanded") === "true") return closeFontPicker();
+      openFontPicker({
+        anchor: btn,
+        current: map()[orig] || "",
+        original: orig,
+        sampleText: cardText,
+        title: `Choose a font for ${info.label}`,
+        onPreview: (v) => applyFontMap(getSvgs(), withFont(v), isLocked),
+        onUnpreview: apply,
+        onChoose: (v) => { showGoogle(false); choose(v); },
+        onGoogle: () => { showGoogle(true); gInput.focus(); },
       });
-      txt.dir = "auto";
-      txt.setAttribute("aria-label", "Preview text");
-      const sizeWrap = el("label", "fp-size");
-      const size = el("input", "", { type: "number", min: 10, max: 96, step: 2, value: prefs.size });
-      size.setAttribute("aria-label", "Preview size in pixels");
-      sizeWrap.append(size, el("span", "", { textContent: "px" }));
-      top.append(txt, sizeWrap);
+    });
 
-      // Row 2: filters
-      const filters = el("div", "fp-filters");
-      const langs = [...new Set(LOCAL_FONTS.flatMap((f) => f.langs || []))];
-      const lang = el("select", "fp-lang");
-      lang.setAttribute("aria-label", "Language");
-      lang.append(new Option("All languages", ""),
-        ...langs.map((c) => new Option(LANG_LABELS[c] || c.toUpperCase(), c)));
-      if (!langs.includes(prefs.lang)) prefs.lang = "";
-      lang.value = prefs.lang;
-      filters.append(lang);
-            // Categories come from LOCAL_FONTS, in the order they first appear.
-      const cats = [...new Set(LOCAL_FONTS.map((f) => f.category).filter(Boolean))];
-      prefs.cats.forEach((id) => { if (!cats.includes(id)) prefs.cats.delete(id); });
-      cats.forEach((id) => {
-        const chip = el("button", "fp-chip", { type: "button", textContent: categoryLabel(id) });
-        chip.setAttribute("aria-pressed", String(prefs.cats.has(id)));
-        chip.addEventListener("click", () => {
-          prefs.cats.has(id) ? prefs.cats.delete(id) : prefs.cats.add(id);
-          chip.setAttribute("aria-pressed", String(prefs.cats.has(id)));
-          fillList();
-        });
-        filters.append(chip);
-      });
-
-      // Font list
-      const list = el("div", "fp-list");
-      list.setAttribute("role", "listbox");
-      list.addEventListener("mouseleave", unpreview);
-
-      const sampleText = () => prefs.text.trim() || cardText;
-      const matches = (f) =>
-        (!prefs.lang || (f.langs || []).includes(prefs.lang)) &&
-        (!prefs.cats.size || prefs.cats.has(f.category));
-
-      function fillList() {
-        list.innerHTML = "";
-        const cur = map()[orig] || "";
-        const curFam = familyOf(cur);
-        const items = [
-          { value: "", label: "Original", font: orig, pinned: true },
-          ...(cur && !isLocal(cur) ? [{ value: cur, label: `${cur} (Google)`, font: cur, pinned: true }] : []),
-          ...FAMILIES.filter(matches).map((fam) => {
-            // Keep the chosen weight when this is the current family.
-            const face = fam === curFam ? fam.faces.find((x) => x.name === cur) : defaultFace(fam);
-            return { value: face.name, label: fam.family, font: face.name, count: fam.faces.length };
-          }),
-        ];
-        items.forEach((it) => {
-          const r = el("button", "fp-row", { type: "button" });
-          r.setAttribute("role", "option");
-          const selected = it.value === cur;
-          r.setAttribute("aria-selected", String(selected));
-          r.classList.toggle("is-current", selected);
-          r.classList.toggle("is-pinned", !!it.pinned);
-          const s = el("span", "fp-sample", { textContent: sampleText() });
-          s.dir = "auto";
-          s.style.fontFamily = `"${it.font}"`;
-          const name = el("span", "fp-name", { textContent: it.label });
-          if (it.count > 1) name.append(el("span", "fp-weights", { textContent: ` · ${it.count} weights` }));
-          r.append(name, s);
-          r.addEventListener("mouseenter", () => preview(it.font));
-          r.addEventListener("focus", () => preview(it.font));
-          r.addEventListener("click", () => {
-            closeMenu(false);
-            showGoogle(false);
-            setBtn(it.font, it.label);
-            choose(it.value);
-          });
-          list.appendChild(r);
-        });
-        if (!items.some((i) => !i.pinned)) {
-          list.appendChild(el("p", "fp-empty", {
-            textContent: LOCAL_FONTS.length ? "No fonts match these filters." : "No fonts added yet.",
-          }));
-        }
-      }
-      fillList();
-
-      // Arrow keys move between fonts
-      list.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
-        e.preventDefault();
-        const rows = [...list.querySelectorAll(".fp-row")];
-        const i = rows.indexOf(document.activeElement);
-        rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
-      });
-
-      txt.addEventListener("input", () => {
-        prefs.text = txt.value;
-        list.querySelectorAll(".fp-sample").forEach((s) => { s.textContent = sampleText(); });
-      });
-      size.addEventListener("input", () => {
-        const v = Math.max(10, Math.min(96, Number(size.value) || 28));
-        prefs.size = v;
-        p.style.setProperty("--fp-size", `${v}px`);
-      });
-      lang.addEventListener("change", () => { prefs.lang = lang.value; fillList(); });
-
-      // Footer: Google font by name
-      const foot = el("div", "fp-foot");
-      const g = el("button", "fp-google", { type: "button", textContent: "Use a Google font by name…" });
-      g.addEventListener("click", () => { closeMenu(); showGoogle(true); gInput.focus(); });
-      foot.append(g);
-
-      p.append(top, filters, list, foot);
-      return p;
-    }
-
-    // ----- Google font name box (only after choosing "Google Fonts…") -----
+    // ----- Google font name box (only after choosing "Use a Google font by name…") -----
     const gInput = el("input", "", { type: "text", placeholder: "Google font name" });
     gInput.setAttribute("list", "gf-list");
     const showGoogle = (on) => { gInput.hidden = !on; gInput.style.display = on ? "" : "none"; };
@@ -730,25 +867,6 @@ export function createFontPanel({
 
     const status = el("span", "font-status");
 
-        // Weight dropdown: shown once a font with more than one weight is chosen.
-    const weightSel = el("select", "font-weight");
-    weightSel.setAttribute("aria-label", `Weight for ${info.label}`);
-    const syncWeights = () => {
-      const fam = familyOf(map()[orig]);
-      const on = !!fam && fam.faces.length > 1;
-      weightSel.hidden = !on;
-      weightSel.style.display = on ? "" : "none";
-      if (!on) return;
-      weightSel.replaceChildren(...fam.faces.map((x) => {
-        const o = new Option(weightLabel(x.weight), x.name);
-        o.style.fontFamily = `"${x.name}"`;
-        return o;
-      }));
-      weightSel.value = map()[orig];
-    };
-    weightSel.addEventListener("change", () => choose(weightSel.value));
-    syncWeights();
-      
     async function choose(fam) {
       status.textContent = "";
       if (fam && fam !== orig) {
@@ -756,10 +874,7 @@ export function createFontPanel({
         catch { status.textContent = "Couldn't load this font. Check the name."; apply(); return; }
         map()[orig] = fam;
       } else delete map()[orig];
-      const shown = map()[orig] || orig;
-      show(shown);
-      setBtn(shown, map()[orig] ? displayName(shown) : "Original");
-      syncWeights();
+      showChoice();
       await apply();
       badge();
       onChange(map());
@@ -772,16 +887,9 @@ export function createFontPanel({
     });
 
     const dd = el("div", "font-dd");
-    dd.append(btn, weightSel);
+    dd.append(btn, weights.el);
     row.append(meta, dd, gInput, status);
     return row;
-  }
-
-  if (!document.getElementById("gf-list")) {
-    const dl = document.createElement("datalist");
-    dl.id = "gf-list";
-    dl.innerHTML = SUGGESTED.map((n) => `<option value="${n}">`).join("");
-    document.body.appendChild(dl);
   }
 
   // Call after every redraw. Rebuilds the list only if the fonts or their pages changed.
@@ -797,7 +905,7 @@ export function createFontPanel({
   return {
     sync, apply, setOpen,
     destroy: () => {
-      closeOpenPicker?.();
+      if (body.querySelector('.font-dd-btn[aria-expanded="true"]')) closeFontPicker();
       if (dropdown) { host.replaceChildren(); host.remove(); }
       else { toggle.remove(); body.remove(); }
     },
