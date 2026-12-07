@@ -1,6 +1,7 @@
 
 import { discoverFields, applyWording } from "./field-discovery.js";
 import { applyExtraLines, applyRemovedFields, reflowPages } from "./line-manager.js";
+import { findLocalFont } from "./font-picker.js";
 
 const cache = new Map();
 const SVG_CACHE_NAME = "invitation-templates-v1";
@@ -203,7 +204,10 @@ async function loadFont(font, templateUrl) {
 
             if (font.provider === "google") {
 
-                await loadGoogleStylesheet(font.source);
+                // Your own copy first; Google only if you don't host every style it asks for.
+                if (!(await loadGoogleFromLocal(font, templateUrl))) {
+                    await loadGoogleStylesheet(font.source);
+                }
 
             } else if (
                 font.provider === "url" ||
@@ -288,7 +292,59 @@ async function loadGoogleStylesheet(source) {
         "ms"
     );
 }
+// The weights/styles a Google Fonts URL asks for, for one family.
+// [] = family not in the URL, null = can't tell (weight range or another axis such as wdth).
+function googleStyles(source, family) {
+    let url;
+    try { url = new URL(source); } catch { return null; }
+    const want = family.trim().toLowerCase();
+    const entry = url.searchParams.getAll("family")
+        .find(f => f.split(":")[0].trim().toLowerCase() === want);
+    if (!entry) return [];
+    const [, spec] = entry.split(":");
+    if (!spec) return [{ weight: "400", style: "normal" }];
+    const [axesPart, valuesPart = ""] = spec.split("@");
+    const axes = axesPart.split(",").map(a => a.trim());
+    if (axes.some(a => a !== "ital" && a !== "wght")) return null;
+    const out = [];
+    for (const tuple of valuesPart.split(";").filter(Boolean)) {
+        const vals = tuple.split(",");
+        const get = (axis, def) => { const i = axes.indexOf(axis); return i < 0 ? def : vals[i]; };
+        const weight = get("wght", "400");
+        if (weight.includes("..")) return null;
+        out.push({ weight, style: get("ital", "0") === "1" ? "italic" : "normal" });
+    }
+    return out.length ? out : [{ weight: "400", style: "normal" }];
+}
 
+// Loads a Google-declared font from your own files when you host every style it needs.
+// Returns false (so Google is used) if any style is missing or a file fails to load.
+async function loadGoogleFromLocal(font, templateUrl) {
+    const styles = googleStyles(font.source, font.family);
+    if (!styles) return false;
+
+    const wanted = new Map();
+    [...styles, { weight: font.weight, style: font.style }]
+        .forEach(s => wanted.set(`${s.weight}|${s.style}`, s));
+
+    const files = [...wanted.values()].map(s => ({ ...s, local: findLocalFont(font.family, s.weight, s.style) }));
+    if (files.some(f => !f.local)) return false;
+
+    try {
+        await Promise.all(files.map(f => loadDirectFont({
+            family: font.family,                                   // the name the template's text uses
+            provider: "local",
+            source: new URL(f.local.file, document.baseURI).href,  // LOCAL_FONTS paths are relative to the page
+            weight: String(f.weight),
+            style: f.style
+        }, templateUrl)));
+        console.log("Using local font instead of Google:", font.family, files.map(f => f.local.name).join(", "));
+        return true;
+    } catch (error) {
+        console.warn("Local font failed, using Google instead:", font.family, error);
+        return false;
+    }
+}
 
 // --------------------------------------------------
 // DIRECT / LOCALLY HOSTED FONTS

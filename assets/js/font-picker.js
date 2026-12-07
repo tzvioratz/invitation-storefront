@@ -229,13 +229,19 @@ export const LOCAL_FONTS = [
   { name: "Cousine Italic",                                file: "../assets/fonts/Cousine-Italic.woff2",                        category: "mono",        langs: ["he", "en", "ru", "el"] },
   { name: "Cousine",                                       file: "../assets/fonts/Cousine-Regular.woff2",                       category: "mono",        langs: ["he", "en", "ru", "el"] },
 ];
-
 // Style words recognized at the end of a font name, in any order and with or
 // without a space ("Semi Condensed" = "SemiCondensed"):
 //   weight  "Heebo Light"              -> Heebo, 300
 //   width   "Fredoka Condensed Bold"   -> Fredoka, condensed, 700
 //   italic  "Lora Bold Italic"         -> Lora, 700, italic
 // All styles of a family share one row in the picker and one style dropdown.
+// A name with none is Regular. Set family/weight/width/italic on an entry to override.
+// Style words recognized at the end of a font name, in any order and with or
+// without a space ("Semi Condensed" = "SemiCondensed"):
+//   weight  "Heebo Light"              -> Heebo, 300
+//   width   "Fredoka Condensed Bold"   -> Fredoka, condensed, 700
+//   italic  "Lora Bold Italic"         -> Lora, 700, italic
+// All styles of a family share one row in the picker and one style menu.
 // A name with none is Regular. Set family/weight/width/italic on an entry to override.
 const WEIGHTS = { thin: 100, hairline: 100, extralight: 200, ultralight: 200, light: 300,
   regular: 400, normal: 400, book: 400, medium: 500, semibold: 600, demibold: 600,
@@ -273,7 +279,7 @@ function splitStyle(f) {
     italic: f.italic ?? italic,
   };
 }
-
+ 
 // LOCAL_FONTS grouped by family: normal width first, then narrow to wide; upright before italic; light to bold.
 const FAMILIES = (() => {
   const m = new Map();
@@ -305,13 +311,30 @@ const defaultFace = (fam) => {
   return (plain.length ? plain : fam.faces)
     .reduce((b, x) => (Math.abs(x.weight - 400) < Math.abs(b.weight - 400) ? x : b));
 };
-
+ 
+/**
+ * The LOCAL_FONTS entry for a family + weight + style, or null if you don't host it.
+ * Used by templates to load your own files instead of Google's:
+ *   findLocalFont("Heebo", 300)           -> { name: "Heebo Light", file: … }
+ *   findLocalFont("Lora", 700, "italic")  -> the "Lora Bold Italic" entry, if listed
+ * Only an exact weight counts, so a template never gets a different weight than it asked for.
+ */
+export function findLocalFont(family, weight = 400, style = "normal") {
+  const want = splitStyle({ name: String(family || "").trim().replace(/\s+/g, " ") });
+  const fam = FAMILIES.find((f) => f.family.toLowerCase() === want.family.toLowerCase());
+  if (!fam) return null;
+  const w = { normal: 400, bold: 700 }[String(weight).toLowerCase()] ?? (Number(weight) || 400);
+  const italic = /italic|oblique/i.test(style);
+  const face = fam.faces.find((x) => x.weight === w && x.width === want.width && x.italic === italic);
+  return face ? LOCAL_FONTS.find((f) => f.name === face.name) : null;
+}
+ 
 /** "Heebo Light" -> "Heebo"; Google and unknown names come back unchanged. */
 export const fontDisplayName = (name) => familyOf(name)?.family || name;
-
+ 
 const SUGGESTED = ["Heebo", "Assistant", "Rubik", "Alef", "Secular One", "Suez One",
   "Miriam Libre", "Noto Serif Hebrew", "Cormorant Garamond", "Great Vibes", "Lora"];
-
+ 
 // Labels for the picker's filters. Add a line here for any new language code.
 const LANG_LABELS = { he: "עברית", en: "English", ar: "العربية", ru: "Русский" };
 // Optional nicer names for category chips. Any category used in LOCAL_FONTS
@@ -320,28 +343,29 @@ const CATEGORY_LABELS = { sans: "Sans-serif", serif: "Serif", display: "Display"
   handwriting: "Handwriting", mono: "Monospace" };
 const categoryLabel = (id) => CATEGORY_LABELS[id] || id.charAt(0).toUpperCase() + id.slice(1);
 const DEFAULT_SAMPLE = "שלום עולם · Hello 123";
-
+ 
 // Friendly names for the rows: "English font 1", "Hebrew font 2", "Font 3".
 const SCRIPT_NAMES = { en: "English font ", he: "Hebrew font ", other: "Font " };
-
+ 
 // Picker settings shared by every picker (card fonts and line fonts), kept while the page is open.
 const prefs = { text: "", size: 28, lang: "", cats: new Set() };
-
+ 
 export const isLocalFont = (n) => LOCAL_FONTS.some((f) => f.name === n);
 const isLocal = isLocalFont;
 const first = (f) => (f || "").split(",")[0].replace(/["']/g, "").trim();
 const textEls = (svg) => svg.querySelectorAll("text, tspan");
-
-// name -> Promise<boolean> (true once the local file has loaded)
-const localReady = {};
+ 
+// name -> FontFace. Registered up front, but each file downloads only the
+// first time it's used (shown in the picker, hovered, or chosen).
+const localFaces = {};
 let localLoaded = false;
 export function loadLocalFonts() {
   if (localLoaded) return;
   localLoaded = true;
   LOCAL_FONTS.forEach((f) => {
-    localReady[f.name] = new FontFace(f.name, `url(${f.file})`).load()
-      .then((ff) => { document.fonts.add(ff); return true; })
-      .catch(() => false);
+    const face = new FontFace(f.name, `url(${f.file})`);
+    document.fonts.add(face);
+    localFaces[f.name] = face;
   });
 }
 
@@ -349,7 +373,8 @@ export function loadLocalFonts() {
 export async function ensureFontLoaded(fam) {
   if (isLocal(fam)) {
     loadLocalFonts();
-    if (!(await localReady[fam])) throw new Error("local file missing: " + fam);
+    try { await localFaces[fam].load(); } // reuses the download if it already started
+    catch { throw new Error("local file missing: " + fam); }
   } else {
     await ensureGoogleFont(fam);
   }
@@ -357,7 +382,7 @@ export async function ensureFontLoaded(fam) {
   if (!faces.length) throw new Error("font not found: " + fam);
 }
 const ensureLoaded = ensureFontLoaded;
-
+ 
 /** Adds the <datalist id="gf-list"> of suggested Google fonts once. */
 export function ensureSuggestionList() {
   if (document.getElementById("gf-list")) return;
@@ -366,7 +391,7 @@ export function ensureSuggestionList() {
   dl.innerHTML = SUGGESTED.map((n) => `<option value="${n}">`).join("");
   document.body.appendChild(dl);
 }
-
+ 
 function fontOf(el) {
   for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
     const f = n.style?.fontFamily || n.getAttribute("font-family");
@@ -375,7 +400,7 @@ function fontOf(el) {
   }
   return el.isConnected ? first(getComputedStyle(el).fontFamily) : "";
 }
-
+ 
 export function collectFonts(svgs, isLocked = () => false) {
   const set = new Set();
   svgs.forEach((svg) => textEls(svg).forEach((el) => {
@@ -385,13 +410,13 @@ export function collectFonts(svgs, isLocked = () => false) {
   }));
   return [...set];
 }
-
+ 
 const HEB = /[\u0590-\u05FF\uFB1D-\uFB4F]/g;
 const LAT = /[A-Za-z]/g;
 // Only the element's own text, so a <text> and its <tspan>s aren't counted twice.
 const ownText = (el) =>
   [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data).join("").trim();
-
+ 
 /**
  * Fonts on the card, with friendly names and the pages they're used on.
  * -> { fonts: [{ orig, label, script, pages: [pageIndex…], sample }],
@@ -416,7 +441,7 @@ export function collectFontGroups(svgs, isLocked = () => false) {
     f.en += (t.match(LAT) || []).length;
     if (!f.sample && t) f.sample = t;
   }));
-
+ 
   const counts = {};
   const fonts = [...info.values()]; // already in page order
   fonts.forEach((f) => {
@@ -426,7 +451,7 @@ export function collectFontGroups(svgs, isLocked = () => false) {
   });
   return { fonts, pages };
 }
-
+ 
 // Standalone: also what the print page calls.
 export async function applyFontMap(svgs, map = {}, isLocked = () => false) {
   loadLocalFonts();
@@ -439,16 +464,16 @@ export async function applyFontMap(svgs, map = {}, isLocked = () => false) {
     el.style.fontFamily = next ? `"${next}"` : el.dataset.origInline;
   }));
 }
-
+ 
 const el = (tag, cls, props = {}) => Object.assign(document.createElement(tag), cls ? { className: cls } : {}, props);
-
+ 
 // ───────────────────────── Shared picker window ─────────────────────────
-
+ 
 let closeActive = null; // closes whichever picker window is open (one at a time on the page)
-
+ 
 /** Closes the open picker window, if any, and undoes its hover preview. */
 export function closeFontPicker() { closeActive?.(); }
-
+ 
 /**
  * openFontPicker({
  *   anchor,         // the button it opens from (gets aria-expanded)
@@ -470,7 +495,7 @@ export function openFontPicker({
 }) {
   closeFontPicker();
   loadLocalFonts();
-
+ 
   // Hover preview: waits for the font to load, ignores rows the pointer already left.
   let seq = 0;
   const preview = async (value) => {
@@ -479,12 +504,12 @@ export function openFontPicker({
     if (mine === seq && closeActive === close) onPreview(value);
   };
   const unpreview = () => { seq++; onUnpreview(); };
-
+ 
   const p = el("div", "fp-pop");
   p.setAttribute("role", "dialog");
   p.setAttribute("aria-label", title);
   p.style.setProperty("--fp-size", `${prefs.size}px`);
-
+ 
   // Row 1: sample text + preview size
   const top = el("div", "fp-top");
   const txt = el("input", "fp-text", { type: "text", value: prefs.text, placeholder: "Type to preview…" });
@@ -495,7 +520,7 @@ export function openFontPicker({
   size.setAttribute("aria-label", "Preview size in pixels");
   sizeWrap.append(size, el("span", "", { textContent: "px" }));
   top.append(txt, sizeWrap);
-
+ 
   // Row 2: filters
   const filters = el("div", "fp-filters");
   const langs = [...new Set(LOCAL_FONTS.flatMap((f) => f.langs || []))];
@@ -506,7 +531,7 @@ export function openFontPicker({
   if (!langs.includes(prefs.lang)) prefs.lang = "";
   lang.value = prefs.lang;
   filters.append(lang);
-
+ 
   // Categories come from LOCAL_FONTS, in the order they first appear.
   const cats = [...new Set(LOCAL_FONTS.map((f) => f.category).filter(Boolean))];
   prefs.cats.forEach((id) => { if (!cats.includes(id)) prefs.cats.delete(id); });
@@ -520,17 +545,17 @@ export function openFontPicker({
     });
     filters.append(chip);
   });
-
+ 
   // Font list: one row per family
   const list = el("div", "fp-list");
   list.setAttribute("role", "listbox");
   list.addEventListener("mouseleave", unpreview);
-
+ 
   const sample = () => prefs.text.trim() || sampleText;
   const matches = (f) =>
     (!prefs.lang || (f.langs || []).includes(prefs.lang)) &&
     (!prefs.cats.size || prefs.cats.has(f.category));
-
+ 
   function fillList() {
     list.innerHTML = "";
     const curFam = familyOf(current);
@@ -570,7 +595,7 @@ export function openFontPicker({
     }
   }
   fillList();
-
+ 
   // Arrow keys move between fonts
   list.addEventListener("keydown", (e) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -579,7 +604,7 @@ export function openFontPicker({
     const i = rows.indexOf(document.activeElement);
     rows[Math.max(0, Math.min(rows.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
   });
-
+ 
   txt.addEventListener("input", () => {
     prefs.text = txt.value;
     list.querySelectorAll(".fp-sample").forEach((s) => { s.textContent = sample(); });
@@ -590,9 +615,9 @@ export function openFontPicker({
     p.style.setProperty("--fp-size", `${v}px`);
   });
   lang.addEventListener("change", () => { prefs.lang = lang.value; fillList(); });
-
+ 
   p.append(top, filters, list);
-
+ 
   // Footer: Google font by name
   if (onGoogle) {
     const foot = el("div", "fp-foot");
@@ -601,7 +626,7 @@ export function openFontPicker({
     foot.append(g);
     p.append(foot);
   }
-
+ 
   function place() {
     const r = anchor.getBoundingClientRect();
     const w = Math.min(400, innerWidth - 16);
@@ -614,12 +639,12 @@ export function openFontPicker({
     p.style.top = downward ? `${r.bottom + 4}px` : "";
     p.style.bottom = downward ? "" : `${innerHeight - r.top + 4}px`;
   }
-
+ 
   const outside = (e) => {
     if (!p.contains(e.target) && !anchor.contains(e.target)) close();
   };
   const onKey = (e) => { if (e.key === "Escape") { close(); anchor.focus(); } };
-
+ 
   function close(restore = true) {
     if (closeActive !== close) return;
     closeActive = null;
@@ -631,7 +656,7 @@ export function openFontPicker({
     removeEventListener("scroll", place, true);
     if (restore) unpreview(); else seq++;
   }
-
+ 
   closeActive = close;
   document.body.appendChild(p);
   place();
@@ -644,7 +669,7 @@ export function openFontPicker({
   p.querySelector(".fp-row.is-current")?.scrollIntoView({ block: "nearest" });
   return close;
 }
-
+ 
 /**
  * Style menu (weight, width, italic) for a chosen font; hidden unless that
  * font has more than one style. Widths are grouped: Normal, Condensed, …
@@ -663,9 +688,9 @@ export function createWeightSelect({ label = "Weight", onPick, onPreview = () =>
   btn.setAttribute("aria-expanded", "false");
   btn.setAttribute("aria-label", label);
   wrap.append(btn);
-
+ 
   let current = "", fam = null, menu = null, seq = 0, previewing = false;
-
+ 
   const preview = async (name) => {
     const mine = ++seq;
     await ensureLoaded(name).catch(() => {});
@@ -677,7 +702,7 @@ export function createWeightSelect({ label = "Weight", onPick, onPreview = () =>
     seq++;
     if (previewing) { previewing = false; onUnpreview(); }
   };
-
+ 
   function place() {
     if (!menu) return;
     const r = btn.getBoundingClientRect();
@@ -690,10 +715,10 @@ export function createWeightSelect({ label = "Weight", onPick, onPreview = () =>
     menu.style.top = down ? `${r.bottom + 4}px` : "";
     menu.style.bottom = down ? "" : `${innerHeight - r.top + 4}px`;
   }
-
+ 
   const outside = (e) => { if (!menu?.contains(e.target) && !btn.contains(e.target)) close(); };
   const onKey = (e) => { if (e.key === "Escape") { close(); btn.focus(); } };
-
+ 
   function close(restore = true) {
     if (!menu) return;
     menu.remove();
@@ -706,7 +731,7 @@ export function createWeightSelect({ label = "Weight", onPick, onPreview = () =>
     removeEventListener("scroll", place, true);
     if (restore) unpreview(); else { seq++; previewing = false; }
   }
-
+ 
   function open() {
     closeFontPicker(); // one picker or menu at a time
     menu = el("div", "fw-menu");
@@ -740,7 +765,7 @@ export function createWeightSelect({ label = "Weight", onPick, onPreview = () =>
       const i = opts.indexOf(document.activeElement);
       opts[Math.max(0, Math.min(opts.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
     });
-
+ 
     closeActive = close;
     document.body.append(menu);
     place();
@@ -752,9 +777,9 @@ export function createWeightSelect({ label = "Weight", onPick, onPreview = () =>
     const cur = menu.querySelector(".fw-opt.is-current");
     cur?.scrollIntoView({ block: "nearest" });
   }
-
+ 
   btn.addEventListener("click", () => (menu ? close() : open()));
-
+ 
   function set(name) {
     close(false);
     current = name || "";
@@ -770,9 +795,9 @@ export function createWeightSelect({ label = "Weight", onPick, onPreview = () =>
   set("");
   return { el: wrap, set };
 }
-
+ 
 // ───────────────────────── Card fonts panel ─────────────────────────
-
+ 
 /**
  * createFontPanel({
  *   host,        // element to mount into (the caller decides where)
@@ -796,28 +821,28 @@ export function createFontPanel({
   const map = () => (state.fontMap ||= {});
   const dropdown = layout === "dropdown";
   let key = "";
-
+ 
   const body = document.createElement("div");
   body.className = "field-advanced font-panel-body";
-
+ 
   let toggle, summary = null;
   if (dropdown) {
     // Same markup as the Card format / Paper / Design option dropdowns.
     host.classList.add("option-price-group", "font-option-group");
-
+ 
     const heading = document.createElement("label");
     heading.textContent = label;
-
+ 
     const dd = document.createElement("div");
     dd.className = "custom-price-dropdown";
-
+ 
     toggle = Object.assign(document.createElement("button"),
       { type: "button", className: "custom-price-trigger" });
     summary = document.createElement("span");
     const side = document.createElement("span");
     side.className = "dropdown-price price-neutral";
     toggle.append(summary, side);
-
+ 
     dd.append(toggle);
     heading.append(dd);
     // The pane sits outside the <label>, so clicks inside it don't toggle it.
@@ -827,7 +852,7 @@ export function createFontPanel({
       { type: "button", className: "field-advanced-link" });
     host.append(toggle, body);
   }
-
+ 
   const setOpen = (open) => {
     body.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
@@ -836,14 +861,14 @@ export function createFontPanel({
   };
   toggle.addEventListener("click", () => setOpen(body.hidden));
   setOpen(false);
-
+ 
   const badge = () => {
     const chosen = Object.values(map());
     toggle.classList.toggle("has-overrides", chosen.length > 0);
     if (summary) summary.textContent = chosen.length ? [...new Set(chosen)].join(", ") : "Original fonts";
   };
   const apply = () => applyFontMap(getSvgs(), map(), isLocked);
-
+ 
   // The real pages only: drops <svg>s nested inside another one in the list
   // (their text is already counted with the outer page) and hidden copies
   // such as thumbnails or templates (unless nothing is visible yet).
@@ -860,19 +885,19 @@ export function createFontPanel({
       return true;
     });
   };
-
+ 
   function render() {
     if (body.querySelector('.font-dd-btn[aria-expanded="true"]')) closeFontPicker();
     body.innerHTML = "";
     const { fonts, pages } = collectFontGroups(pageSvgs(), isLocked);
     if (dropdown) host.hidden = !fonts.length; // nothing to change: hide the whole option
     const multi = pages.length > 1;
-
+ 
     pages.forEach((origs, i) => {
       const own = fonts.filter((f) => f.pages[0] === i);
       if (!own.length) return; // nothing new to change here; its fonts are listed under an earlier page
       const shared = fonts.filter((f) => f.pages[0] !== i && f.pages.includes(i));
-
+ 
       let target = body;
       if (multi) {
         target = el("section", "font-page");
@@ -887,11 +912,11 @@ export function createFontPanel({
       }
     });
   }
-
+ 
   function makeRow(info, multi) {
     const orig = info.orig;
     const row = el("div", "font-row");
-
+ 
     // Left side: friendly name + a line of the card's own text in the current font
     const meta = el("div", "font-row-meta");
     meta.append(el("span", "font-row-label", { textContent: info.label }));
@@ -905,7 +930,7 @@ export function createFontPanel({
         textContent: `Also on ${info.pages.slice(1).map(pageLabel).join(", ")}`,
       }));
     }
-
+ 
     const btn = el("button", "font-dd-btn", { type: "button" });
     btn.setAttribute("aria-haspopup", "dialog");
     btn.setAttribute("aria-expanded", "false");
@@ -914,14 +939,14 @@ export function createFontPanel({
       btn.textContent = text + " ▾";
       btn.style.fontFamily = font ? `"${font}"` : "";
     };
-
+ 
     const weights = createWeightSelect({
       label: `Weight for ${info.label}`,
       onPick: (name) => choose(name),
       onPreview: (name) => applyFontMap(getSvgs(), withFont(name), isLocked),
       onUnpreview: () => apply(),
     });
-
+ 
     const showChoice = () => {
       const cur = map()[orig];
       show(cur || orig);
@@ -929,14 +954,14 @@ export function createFontPanel({
       weights.set(cur || "");
     };
     showChoice();
-
+ 
     // The font map with this font swapped, for hover previews.
     const withFont = (v) => {
       const m = { ...map() };
       if (v) m[orig] = v; else delete m[orig];
       return m;
     };
-
+ 
     btn.addEventListener("click", () => {
       if (btn.getAttribute("aria-expanded") === "true") return closeFontPicker();
       openFontPicker({
@@ -951,15 +976,15 @@ export function createFontPanel({
         onGoogle: () => { showGoogle(true); gInput.focus(); },
       });
     });
-
+ 
     // ----- Google font name box (only after choosing "Use a Google font by name…") -----
     const gInput = el("input", "", { type: "text", placeholder: "Google font name" });
     gInput.setAttribute("list", "gf-list");
     const showGoogle = (on) => { gInput.hidden = !on; gInput.style.display = on ? "" : "none"; };
     showGoogle(false);
-
+ 
     const status = el("span", "font-status");
-
+ 
     async function choose(fam) {
       status.textContent = "";
       if (fam && fam !== orig) {
@@ -972,19 +997,19 @@ export function createFontPanel({
       badge();
       onChange(map());
     }
-
+ 
     gInput.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();
       if (gInput.value.trim()) choose(gInput.value.trim());
     });
-
+ 
     const dd = el("div", "font-dd");
     dd.append(btn, weights.el);
     row.append(meta, dd, gInput, status);
     return row;
   }
-
+ 
   // Call after every redraw. Rebuilds the list only if the fonts or their pages changed.
   function sync(force = false) {
     const { fonts } = collectFontGroups(pageSvgs(), isLocked);
@@ -993,7 +1018,7 @@ export function createFontPanel({
     badge();
     return apply();
   }
-
+ 
   sync(true);
   return {
     sync, apply, setOpen,

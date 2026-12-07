@@ -18,16 +18,16 @@
 
   <rect x="0" y="0" width="396" height="306" fill="#ffffff" />
 
-  <text x="198.8" y="55" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="middle">YOUR PRESENCE WILL ENHANCE OUR SIMCHA</text>
+  <text id="eng_rsvp_heading" data-field="eng_rsvp_heading" data-label="RSVP Heading" data-editor-hidden="true" x="198.8" y="55" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="middle">YOUR PRESENCE WILL ENHANCE OUR SIMCHA</text>
 
   <line x1="43" y1="148" x2="343" y2="148" stroke="#000000" stroke-width="0.6" />
 
   <line x1="43" y1="189" x2="83" y2="189" stroke="#000000" stroke-width="0.6" />
-  <text x="90" y="189" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">WILL ATTEND DINNER</text>
+  <text id="eng_rsvp_option_dinner" data-field="eng_rsvp_option_dinner" data-label="RSVP Option 1" x="90" y="189" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">WILL ATTEND DINNER</text>
 
   <line x1="43" y1="219" x2="83" y2="219" stroke="#000000" stroke-width="0.6" />
-  <text x="90" y="219" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">CHUPAH/SIMCHAS CHOSSON V’KALLAH</text>
+  <text id="eng_rsvp_option_chuppah" data-field="eng_rsvp_option_chuppah" data-label="RSVP Option 2" x="90" y="219" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">CHUPAH/SIMCHAS CHOSSON V’KALLAH</text>
 
   <line x1="43" y1="251" x2="83" y2="251" stroke="#000000" stroke-width="0.6" />
-  <text x="90" y="251" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">WILL BE UNABLE TO ATTEND</text>
+  <text id="eng_rsvp_option_decline" data-field="eng_rsvp_option_decline" data-label="RSVP Decline Option" data-editor-hidden="true" x="90" y="251" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">WILL BE UNABLE TO ATTEND</text>
 </svg>
