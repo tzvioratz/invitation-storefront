@@ -46,7 +46,7 @@ export const LOCAL_FONTS = [
   { name: "Fredoka Expanded Light",                        file: "../assets/fonts/Fredoka_Expanded-Light.woff2",                category: "sans",        langs: ["he", "en"] },
   { name: "Fredoka Expanded",                              file: "../assets/fonts/Fredoka_Expanded-Regular.woff2",              category: "sans",        langs: ["he", "en"] },
   { name: "Fredoka Expanded Medium",                       file: "../assets/fonts/Fredoka_Expanded-Medium.woff2",               category: "sans",        langs: ["he", "en"] },
-  { name: "Fredoka Expanded Semi Bold",                    file: "../assets/fonts/Fredoka_Expanded-SemiBold.woff2",             category: "sans",        langs: ["he", "en"] },
+     { name: "Fredoka Expanded Semi Bold",                    file: "../assets/fonts/Fredoka_Expanded-SemiBold.woff2",             category: "sans",        langs: ["he", "en"] },
   { name: "Fredoka Expanded Bold",                         file: "../assets/fonts/Fredoka_Expanded-Bold.woff2",                 category: "sans",        langs: ["he", "en"] },
  
   { name: "Heebo Thin",                                    file: "../assets/fonts/Heebo-Thin.woff2",                            category: "sans",        langs: ["he", "en"] },
@@ -646,41 +646,129 @@ export function openFontPicker({
 }
 
 /**
- * Style dropdown (weight, width, italic) for a chosen font; hidden unless that
+ * Style menu (weight, width, italic) for a chosen font; hidden unless that
  * font has more than one style. Widths are grouped: Normal, Condensed, …
- * createWeightSelect({ label, onPick: (name) => void }) -> { el, set(name) }
+ * Hovering a style previews it, like the font picker.
+ * createWeightSelect({
+ *   label,        // accessible name
+ *   onPick,       // (name) => void
+ *   onPreview,    // optional (name) => void, while hovering/focusing a style (font already loaded)
+ *   onUnpreview,  // optional () => void, when the preview should be undone
+ * }) -> { el, set(name) }
  */
-export function createWeightSelect({ label = "Weight", onPick }) {
-  const sel = el("select", "font-weight");
-  sel.setAttribute("aria-label", label);
-  sel.addEventListener("change", () => onPick(sel.value));
-  const option = (x) => {
-    const o = new Option(faceLabel(x, false), x.name);
-    o.style.fontFamily = `"${x.name}"`;
-    return o;
+export function createWeightSelect({ label = "Weight", onPick, onPreview = () => {}, onUnpreview = () => {} }) {
+  const wrap = el("div", "font-weight");
+  const btn = el("button", "font-weight-btn", { type: "button" });
+  btn.setAttribute("aria-haspopup", "listbox");
+  btn.setAttribute("aria-expanded", "false");
+  btn.setAttribute("aria-label", label);
+  wrap.append(btn);
+
+  let current = "", fam = null, menu = null, seq = 0, previewing = false;
+
+  const preview = async (name) => {
+    const mine = ++seq;
+    await ensureLoaded(name).catch(() => {});
+    if (mine !== seq || !menu) return;
+    previewing = true;
+    onPreview(name);
   };
-  function set(name) {
-    const fam = familyOf(name);
-    const on = !!fam && fam.faces.length > 1;
-    sel.hidden = !on;
-    sel.style.display = on ? "" : "none";
-    if (!on) { sel.replaceChildren(); return; }
-    if (fam.multiWidth) {
-      const groups = new Map();
-      fam.faces.forEach((x) => {
-        if (!groups.has(x.width)) {
-          groups.set(x.width, Object.assign(document.createElement("optgroup"), { label: widthLabel(x.width) }));
-        }
-        groups.get(x.width).append(option(x));
+  const unpreview = () => {
+    seq++;
+    if (previewing) { previewing = false; onUnpreview(); }
+  };
+
+  function place() {
+    if (!menu) return;
+    const r = btn.getBoundingClientRect();
+    const below = innerHeight - r.bottom - 12;
+    const above = r.top - 12;
+    const down = below >= 240 || below >= above;
+    menu.style.minWidth = `${r.width}px`;
+    menu.style.maxHeight = `${Math.min(360, down ? below : above)}px`;
+    menu.style.left = `${Math.max(8, Math.min(r.left, innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = down ? `${r.bottom + 4}px` : "";
+    menu.style.bottom = down ? "" : `${innerHeight - r.top + 4}px`;
+  }
+
+  const outside = (e) => { if (!menu?.contains(e.target) && !btn.contains(e.target)) close(); };
+  const onKey = (e) => { if (e.key === "Escape") { close(); btn.focus(); } };
+
+  function close(restore = true) {
+    if (!menu) return;
+    menu.remove();
+    menu = null;
+    if (closeActive === close) closeActive = null;
+    btn.setAttribute("aria-expanded", "false");
+    document.removeEventListener("pointerdown", outside, true);
+    document.removeEventListener("keydown", onKey);
+    removeEventListener("resize", place);
+    removeEventListener("scroll", place, true);
+    if (restore) unpreview(); else { seq++; previewing = false; }
+  }
+
+  function open() {
+    closeFontPicker(); // one picker or menu at a time
+    menu = el("div", "fw-menu");
+    menu.setAttribute("role", "listbox");
+    menu.setAttribute("aria-label", label);
+    let group = null;
+    fam.faces.forEach((x) => {
+      if (fam.multiWidth && x.width !== group) {
+        group = x.width;
+        menu.append(el("div", "fw-group", { textContent: widthLabel(x.width) }));
+      }
+      const o = el("button", "fw-opt", { type: "button", textContent: faceLabel(x, false) });
+      o.setAttribute("role", "option");
+      o.setAttribute("aria-selected", String(x.name === current));
+      o.classList.toggle("is-current", x.name === current);
+      o.style.fontFamily = `"${x.name}"`;
+      o.addEventListener("mouseenter", () => preview(x.name));
+      o.addEventListener("focus", () => preview(x.name));
+      o.addEventListener("click", () => {
+        close(false);
+        if (x.name !== current) onPick(x.name);
+        else onUnpreview();
       });
-      sel.replaceChildren(...groups.values());
-    } else {
-      sel.replaceChildren(...fam.faces.map(option));
-    }
-    sel.value = name;
+      menu.append(o);
+    });
+    menu.addEventListener("mouseleave", unpreview);
+    menu.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const opts = [...menu.querySelectorAll(".fw-opt")];
+      const i = opts.indexOf(document.activeElement);
+      opts[Math.max(0, Math.min(opts.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)))]?.focus();
+    });
+
+    closeActive = close;
+    document.body.append(menu);
+    place();
+    btn.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("keydown", onKey);
+    addEventListener("resize", place);
+    addEventListener("scroll", place, true);
+    const cur = menu.querySelector(".fw-opt.is-current");
+    cur?.scrollIntoView({ block: "nearest" });
+  }
+
+  btn.addEventListener("click", () => (menu ? close() : open()));
+
+  function set(name) {
+    close(false);
+    current = name || "";
+    fam = familyOf(current);
+    const on = !!fam && fam.faces.length > 1;
+    wrap.hidden = !on;
+    wrap.style.display = on ? "" : "none";
+    if (!on) return;
+    const face = fam.faces.find((x) => x.name === current);
+    btn.textContent = `${faceLabel(face, fam.multiWidth)} ▾`;
+    btn.style.fontFamily = `"${current}"`;
   }
   set("");
-  return { el: sel, set };
+  return { el: wrap, set };
 }
 
 // ───────────────────────── Card fonts panel ─────────────────────────
@@ -827,7 +915,12 @@ export function createFontPanel({
       btn.style.fontFamily = font ? `"${font}"` : "";
     };
 
-    const weights = createWeightSelect({ label: `Weight for ${info.label}`, onPick: (name) => choose(name) });
+    const weights = createWeightSelect({
+      label: `Weight for ${info.label}`,
+      onPick: (name) => choose(name),
+      onPreview: (name) => applyFontMap(getSvgs(), withFont(name), isLocked),
+      onUnpreview: () => apply(),
+    });
 
     const showChoice = () => {
       const cur = map()[orig];
