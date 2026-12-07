@@ -3,60 +3,15 @@
      height="8.5in"
      viewBox="0 0 396 612">
   <metadata>
-    <font-declaration
-      data-font-family="Cormorant Garamond"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&amp;display=swap"
-      data-font-weight="400"
-      data-font-style="normal" />
-    <font-declaration
-      data-font-family="Cormorant Garamond"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&amp;display=swap"
-      data-font-weight="500"
-      data-font-style="normal" />
-    <font-declaration
-      data-font-family="Cormorant Garamond"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&amp;display=swap"
-      data-font-weight="600"
-      data-font-style="normal" />
-    <font-declaration
-      data-font-family="Cormorant Garamond"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&amp;display=swap"
-      data-font-weight="700"
-      data-font-style="normal" />
-    <font-declaration
-      data-font-family="Great Vibes"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Great+Vibes&amp;display=swap"
-      data-font-weight="400"
-      data-font-style="normal" />
-    <font-declaration
-      data-font-family="Frank Ruhl Libre"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
-      data-font-weight="300"
-      data-font-style="normal" />
-    <font-declaration
-      data-font-family="Frank Ruhl Libre"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
-      data-font-weight="400"
-      data-font-style="normal" />
-    <font-declaration
-      data-font-family="Frank Ruhl Libre"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
-      data-font-weight="500"
-      data-font-style="normal" />
-    <font-declaration
-      data-font-family="Frank Ruhl Libre"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap"
-      data-font-weight="700"
-      data-font-style="normal" />
+    <font-declaration data-font-family="Cormorant Garamond" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Cormorant Garamond" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+    <font-declaration data-font-family="Cormorant Garamond" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&amp;display=swap" data-font-weight="600" data-font-style="normal" />
+    <font-declaration data-font-family="Cormorant Garamond" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500;600;700&amp;display=swap" data-font-weight="700" data-font-style="normal" />
+    <font-declaration data-font-family="Great Vibes" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Great+Vibes&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Frank Ruhl Libre" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap" data-font-weight="300" data-font-style="normal" />
+    <font-declaration data-font-family="Frank Ruhl Libre" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Frank Ruhl Libre" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+    <font-declaration data-font-family="Frank Ruhl Libre" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@300;400;500;700&amp;display=swap" data-font-weight="700" data-font-style="normal" />
   </metadata>
   <defs>
     <style type="text/css">
@@ -75,11 +30,11 @@
   <text id="eng_monogram" data-field="eng_monogram" data-label="Monogram" x="198" y="78" font-family="Great Vibes, cursive" font-size="72" font-weight="400" fill="#1a1a1a" text-anchor="middle">BF</text>
 
   <!-- Hosts / gratitude block -->
-  <text id="eng_opening_gratitude" data-field="eng_opening_gratitude" data-label="Opening Line" data-editor-hidden="true" x="198" y="130" font-family="Cormorant Garamond, serif" font-size="11" font-weight="500" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.5">WITH GRATITUDE TO HASHEM YISBORACH</text>
+  <text id="eng_gratitude_line" data-field="eng_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="130" font-family="Cormorant Garamond, serif" font-size="11" font-weight="500" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.5">WITH GRATITUDE TO HASHEM YISBORACH</text>
   <text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="152" font-family="Cormorant Garamond, serif" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle" letter-spacing="0.8">RABBI AND MRS. AARON ROSENBAUM</text>
   <text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="170" font-family="Cormorant Garamond, serif" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle" letter-spacing="0.8">MR. AND MRS. YITZCHOK FELDMAN</text>
-  <text id="eng_invitation_request" data-field="eng_invitation_request" data-label="Invitation Wording" data-editor-hidden="true" x="198" y="192" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2">WOULD BE HONORED BY YOUR PRESENCE</text>
-  <text id="eng_invitation_occasion" data-field="eng_invitation_occasion" data-label="Occasion Wording" data-editor-hidden="true" x="198" y="210" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2">AT THE MARRIAGE OF THEIR CHILDREN</text>
+  <text id="eng_invitation_line1" data-field="eng_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="192" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2">WOULD BE HONORED BY YOUR PRESENCE</text>
+  <text id="eng_invitation_line2" data-field="eng_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="210" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2">AT THE MARRIAGE OF THEIR CHILDREN</text>
 
   <!-- Couple names in script -->
   <text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="270" font-family="Great Vibes, cursive" font-size="48" font-weight="400" fill="#1a1a1a" text-anchor="middle">Aliza</text>
@@ -89,10 +44,10 @@
   <!-- Date and times -->
   <text id="eng_date" data-field="eng_date" data-label="Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="390" font-family="Cormorant Garamond, serif" font-size="12" font-weight="500" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.5">SUNDAY, THE TWELFTH OF NOVEMBER</text>
   <text id="eng_year" data-field="eng_year" data-label="Year" data-autofill="year-words:upper" x="198" y="408" font-family="Cormorant Garamond, serif" font-size="12" font-weight="500" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.5">TWO THOUSAND TWENTY-FOUR</text>
-  <text xml:space="preserve" x="198" y="432" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Kabulas Punim Wording" data-editor-hidden="true">KABOLAS PONIM AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-en:upper">SIX-THIRTY</tspan></text>
-  <text xml:space="preserve" x="198" y="450" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Wording" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN-THIRTY</tspan></text>
+  <text xml:space="preserve" x="198" y="432" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">KABOLAS PONIM AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-en:upper">SIX-THIRTY</tspan></text>
+  <text xml:space="preserve" x="198" y="450" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN-THIRTY</tspan></text>
 
-  <!-- Venue (overridden) -->
+  <!-- Venue -->
   <text id="eng_venue" data-field="eng_venue" data-label="Venue" x="198" y="490" font-family="Cormorant Garamond, serif" font-size="13" font-weight="600" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.5">ATERES ELKA</text>
   <text id="eng_address" data-field="eng_address" data-label="Address" x="198" y="510" font-family="Cormorant Garamond, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1">2905 WALNUT AVENUE</text>
   <text id="eng_city_state" data-field="eng_city_state" data-label="City, State" x="198" y="528" font-family="Cormorant Garamond, serif" font-size="12" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1">OWINGS MILLS, MARYLAND</text>
