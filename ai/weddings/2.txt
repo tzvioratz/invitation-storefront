@@ -1,0 +1,666 @@
+# Task: Convert an Existing Invitation SVG into an Editable Template
+
+I am providing an existing SVG invitation that has already been visually reconstructed and approved.
+
+Your task is to convert this SVG into a production-ready template for my custom online invitation editor, built with HTML, CSS, and vanilla JavaScript.
+
+The editor:
+- Discovers editable fields using `data-field` attributes.
+- Uses `data-label` attributes for customer-facing field names.
+- Loads fonts declared in the SVG metadata.
+- Supports fields hidden from the normal editing interface.
+- Includes a "Show All Fields" option that reveals hidden fields.
+- Supports `data-center="true"` on a name's `<tspan>`. At runtime, the editor centers that name independently of companion wording, such as an honorific.
+- Supports an autofill feature. The customer selects a date and up to three times (Kabulas Punim, Chuppah, Simchas Chosson V'Kallah), and the editor fills tagged fields automatically using `data-autofill` attributes (see Section 12).
+
+**CRITICAL: THIS IS AN EDITOR-INTEGRATION TASK, NOT A DESIGN TASK.**
+
+The supplied SVG is the approved master design. Its visual appearance must remain unchanged.
+
+## 1. Preserve the Existing Design
+
+Do not redesign, redraw, or improve the invitation.
+
+Preserve exactly:
+- SVG dimensions and viewBox.
+- All existing coordinates.
+- All x and y positions.
+- Font families.
+- Font sizes.
+- Font weights and styles.
+- Text colors.
+- Text anchors.
+- Text alignment.
+- Line spacing.
+- Hebrew direction and positioning.
+- All decorative artwork.
+- All paths, shapes, borders, and ornaments.
+- All existing text content.
+- All existing line breaks and spacing.
+
+Do not:
+- Move text.
+- Resize text.
+- Change fonts.
+- Change colors.
+- Change alignment.
+- Rearrange text.
+- Simplify decorative elements.
+- Replace existing artwork.
+- Change the visual structure unnecessarily.
+
+The final SVG must look identical to the supplied SVG.
+
+NAME-CENTERING EXCEPTION
+
+Names designated under Section 6b must be centered independently of companion wording, even if the supplied SVG currently centers the complete name-and-companion line.
+
+This is the only authorized alignment adjustment.
+
+Keep the original parent `<text>` x and y unchanged in the SVG. The editor performs the centering adjustment at runtime. Do not pre-adjust coordinates or add a compensating transform.
+
+## 2. Editable Text Fields
+
+Every piece of text in the invitation must be editable.
+
+Every independent editable field must have:
+
+`data-field="field_name"`
+
+`data-label="Human Readable Label"`
+
+Use meaningful, unique field names that follow Section 4.
+
+Examples:
+
+- `eng_chosson`
+- `eng_kallah`
+- `eng_chosson_parents`
+- `eng_kallah_parents`
+- `eng_date`
+- `eng_venue`
+- `eng_address`
+- `eng_rsvp`
+
+Do not leave any visible text uneditable.
+
+All text must remain actual SVG `<text>` or `<tspan>` elements.
+
+Never convert text into paths.
+
+## 3. Field Visibility
+
+Divide fields into two categories.
+
+### Normal customer-editing fields
+
+These are commonly changed during an order and should appear in the normal editing interface.
+
+Examples:
+- Chosson's name.
+- Kallah's name.
+- Parents' names.
+- Grandparents' names.
+- Wedding date.
+- Wedding time.
+- Venue.
+- Address.
+- RSVP information.
+- Other important event details.
+
+Do not add `data-editor-hidden="false"` to normal fields.
+
+### Hidden editor fields
+
+These are less commonly changed but must remain editable.
+
+Examples:
+- Opening lines.
+- Religious wording.
+- Fixed introductory text.
+- Connector words such as "and", "at", and "in the Evening".
+- Small captions.
+- Secondary text.
+- Additional Hebrew wording.
+- Optional greetings.
+- Less commonly changed details.
+
+Add:
+
+`data-editor-hidden="true"`
+
+to these fields.
+
+A hidden field must:
+- Keep its original text.
+- Remain discoverable by JavaScript.
+- Remain in the SVG.
+- Remain editable.
+- Receive updated wording when JavaScript applies customer changes.
+- Become available when the customer activates "Show All Fields".
+
+Do not remove hidden fields from the SVG or field registry.
+
+Use your judgment to distinguish normal fields from hidden fields.
+
+Do not hide important information customers are expected to customize during a normal order.
+
+## 4. Consistent Field Names and SVG IDs
+
+Use the naming conventions in this section consistently. Do not invent alternative spellings for fields listed here.
+
+### A. Language Prefix
+
+English cards use: `eng_`
+
+Hebrew cards use: `heb_`
+
+The prefix identifies the card's language, not the language of an individual word or field.
+
+For a genuinely bilingual card whose classification is unclear, ask which prefix to use rather than inventing a third prefix.
+
+### B. Canonical Field Names
+
+Use these exact field names whenever the corresponding content appears:
+
+| Content | English card | Hebrew card |
+|---|---|---|
+| Chosson's name | `eng_chosson` | `heb_chosson` |
+| Kallah's name | `eng_kallah` | `heb_kallah` |
+| Chosson's parents | `eng_chosson_parents` | `heb_chosson_parents` |
+| Chosson's grandparents | `eng_chosson_grandparents` | `heb_chosson_grandparents` |
+| Kallah's parents | `eng_kallah_parents` | `heb_kallah_parents` |
+| Kallah's grandparents | `eng_kallah_grandparents` | `heb_kallah_grandparents` |
+| Date | `eng_date` | `heb_date` |
+| Weekday (when on its own line or tspan) | `eng_weekday` | `heb_weekday` |
+| Hebrew date (when it is a separate line or tspan from the main date) | `eng_hebrew_date` | `heb_hebrew_date` |
+| Parsha | `eng_parsha` | `heb_parsha` |
+| Kabulas Punim time | `eng_kabulas_punim` | `heb_kabulas_punim` |
+| Chuppah | `eng_chuppah` | `heb_chuppah` |
+| Simchas Chosson V'Kallah time | `eng_simchas_chosson_vikallah` | `heb_simchas_chosson_vikallah` |
+| Venue | `eng_venue` | `heb_venue` |
+| Address | `eng_address` | `heb_address` |
+| City, State | `eng_city_state` | `heb_city_state` |
+
+Use "kallah" consistently in identifiers, labels, and field names. Do not alternate between kallah, kalah, bride, or other variants.
+
+Use "chosson" consistently in identifiers. Do not alternate between chosson, chassan, groom, or other variants.
+
+The canonical names identify the complete logical field. Do not split a field solely to force it into this naming scheme.
+
+Do not create a field merely because it appears in this table. Only tag content actually present in the supplied SVG.
+
+### C. Other Fields
+
+For fields not listed above:
+- Use the same language prefix.
+- Use lowercase letters and underscores.
+- Choose a clear, descriptive name.
+- Reuse that name consistently for the same purpose across templates.
+- Avoid generic names such as `custom_text_1` when the purpose is known.
+
+Companion wording must have a separate descriptive name.
+
+Examples:
+`eng_chosson_honorific`
+`heb_chosson_honorific`
+`eng_time_prefix`
+`eng_time_suffix`
+
+Do not include the honorific in the main name field when it is independently editable under Section 6b.
+
+### D. Multiple Cards or Pages
+
+Canonical names may be reused in separate invitation templates.
+
+Within one invitation set, every `data-field` must be unique across all supplied cards and pages.
+
+For a single English or Hebrew card, use the canonical names directly:
+`eng_chosson`
+`heb_chosson`
+
+When multiple cards of the same language occur in one invitation set, include a card identifier immediately after the language prefix:
+`eng_card1_chosson`
+`eng_card2_chosson`
+`heb_card1_chosson`
+`heb_card2_chosson`
+
+For a multi-page card, use a page identifier consistently:
+`eng_card1_page1_chosson`
+`eng_card1_page2_chosson`
+
+Keep the canonical field purpose at the end:
+`chosson`
+`kallah`
+`chosson_parents`
+
+Choose the required card/page structure once for the supplied set and apply it consistently. Do not add or omit numbering arbitrarily.
+
+Repeated content on different cards or pages still receives unique `data-field` values. Do not reuse a name to imply synchronized updates.
+
+### E. SVG IDs
+
+For each editable field owner, use an SVG id that matches its `data-field` value.
+
+Example:
+
+```xml
+<tspan
+    id="eng_chosson"
+    data-field="eng_chosson"
+    data-label="Chosson's Name">...</tspan>
+```
+
+For a parent-owned multiline field, place the matching id and `data-field` on the parent, not on its child line tspans.
+
+Do not give a child element the same id as its parent.
+
+**Duplicate ID rule.** When two elements would receive the same SVG id (for example, repeated content such as a second date line, or a parent and child that would otherwise share an id):
+- The first occurrence in document order keeps the unmodified id.
+- The second gets the same id with the number 2 appended, with no underscore (`eng_date2`).
+- The third gets 3 (`eng_date3`), and so on.
+- The `data-field` value must still be unique. If it would also collide, apply the same numeric suffix to it so it matches the id.
+- Report every id or `data-field` that received a numeric suffix in the Naming Report.
+
+If an editable field owner already has a different id:
+- Do not silently overwrite it.
+- Identify any references or renderer dependencies using that id (for example `url(#id)`, `href`, `xlink:href`, CSS selectors, and scripts).
+- Report the proposed rename and any required reference updates.
+- Ask before changing an ID whose dependencies cannot be established.
+
+This ID-naming requirement is an explicit exception to preserving existing IDs, but it does not authorize breaking references.
+
+Do not rename unrelated artwork, definitions, or decorative IDs.
+
+If the SVG already contains duplicate existing IDs on unrelated elements, or a proposed field ID collides with an existing non-field ID, report the conflict. Apply the numeric-suffix rule above only to the field IDs you are assigning, and never to unrelated artwork IDs.
+
+### F. Customer-Facing Labels
+
+`data-label` is a readable customer-facing label, not a code identifier.
+
+Examples:
+Chosson's Name
+Kallah's Name
+Chosson's Parents
+Chosson's Hebrew Honorific
+
+Do not display underscores, card numbers, or internal prefixes in labels unless needed to distinguish otherwise identical inputs.
+
+### G. Naming Report
+
+Include in the final field inventory:
+- Card/page.
+- Field purpose.
+- `data-field`.
+- SVG id.
+- `data-label`.
+- Any existing ID that was renamed.
+- Any id or `data-field` that received a numeric suffix.
+- Any naming conflict or unresolved reference dependency.
+
+## 5. Partial-Line Editing and Grouped Text
+
+Some lines contain both commonly edited information and fixed wording.
+
+Example:
+
+"At 7:30 PM in the Evening"
+
+The time should be a normal customer-editing field.
+
+The surrounding wording should be hidden by default but editable through "Show All Fields".
+
+**Important: Preserve the original visual line as one SVG `<text>` element whenever possible.**
+
+Use separate `<tspan>` elements for independently editable portions.
+
+Each `<tspan>` must have its own:
+- `data-field`
+- `data-label`
+
+Example:
+
+```xml
+<text
+    x="198"
+    y="240"
+    text-anchor="middle"
+    xml:space="preserve"
+    font-family="Frank Ruhl Libre"
+    font-size="12"
+    fill="#222222">
+
+    <tspan
+        id="eng_time_prefix"
+        data-field="eng_time_prefix"
+        data-label="Time Prefix"
+        data-editor-hidden="true">At </tspan><tspan
+        id="eng_time"
+        data-field="eng_time"
+        data-label="Event Time">7:30 PM</tspan><tspan
+        id="eng_time_suffix"
+        data-field="eng_time_suffix"
+        data-label="Time Suffix"
+        data-editor-hidden="true"> in the Evening</tspan>
+</text>
+```
+
+Requirements:
+
+- Keep all portions on their original line.
+- Preserve original typography.
+- Preserve spacing.
+- Preserve text alignment.
+- Use `xml:space="preserve"` when needed.
+- Do not leave any portion of the line without a field identifier.
+- Do not split the line into separate independently positioned `<text>` elements when doing so would change the original layout.
+- Do not introduce new coordinates or alter existing positions.
+- Preserve intentional spaces inside their text values; do not introduce formatting whitespace between them.
+
+Each portion must be independently identifiable and updatable.
+
+If the original SVG already contains appropriate `<tspan>` elements, add attributes to them rather than rebuilding the structure.
+
+## 6. Grandparents' Names
+
+When grandparents' names appear in the invitation:
+
+Treat each set of grandparents' names belonging to the same visual text block as ONE editable field.
+
+Use:
+- One parent `<text>` element.
+- Multiple `<tspan>` elements for the individual lines.
+- `id`, `data-field`, and `data-label` on the parent `<text>`.
+- `data-multiline="true"` on the parent `<text>`.
+
+Example:
+
+```xml
+<text
+    id="eng_chosson_grandparents"
+    data-field="eng_chosson_grandparents"
+    data-label="Chosson's Grandparents"
+    data-multiline="true"
+    x="198"
+    y="450"
+    text-anchor="middle"
+    font-family="Frank Ruhl Libre"
+    font-size="11"
+    fill="#222222">
+
+    <tspan x="198" dy="0">Rabbi and Mrs. Cohen</tspan>
+    <tspan x="198" dy="14">Rabbi and Mrs. Levy</tspan>
+</text>
+```
+
+Preserve the original line spacing, alignment, and typography.
+
+Do not create separate fields for individual grandparents within the same block.
+
+The field should be replaceable as one complete multiline value.
+
+## 6b. Centered Names and Companion Wording
+
+A person's name should remain centered independently of small companion wording, such as an honorific or suffix.
+
+Apply this to standalone name lines intended to be centered. Do not apply it to names embedded within sentences, intentionally left- or right-aligned blocks, or grouped multiline fields.
+
+When a centered name shares its visual line with companion wording:
+
+1. Keep the line as one parent `<text>` element wherever possible.
+
+2. Put the name itself in a `<tspan>` with:
+   - Its own `data-field`.
+   - Its own `data-label`.
+   - `data-center="true"`.
+
+3. Put companion wording in a separate `<tspan>` with:
+   - Its own `data-field`.
+   - Its own `data-label`.
+   - `data-editor-hidden="true"`, unless commonly customized.
+
+4. Only one `<tspan>` per parent `<text>` may have `data-center="true"`.
+
+5. Keep the parent `<text>`'s original x, y, text-anchor, typography, direction, and other positioning attributes unchanged.
+
+6. Do not pre-center the name by changing coordinates. The editor performs the centering at runtime.
+
+7. Preserve the original spaces between the name and companion wording inside the appropriate text values.
+
+8. Do not replace spaces with dx. Do not add or modify dx for spacing. Preserve any dx already present in the supplied SVG.
+
+9. Do not trim, normalize, or automatically insert spaces. If companion wording is edited, the replacement value is responsible for retaining its required boundary spaces.
+
+10. Do not introduce formatting whitespace or newlines between adjacent inline tspans. Keep the intentional spaces inside their text values.
+
+11. Reuse suitable existing tspans rather than rebuilding the line. If the name must be separated from companion wording, preserve the original combined text and styling when creating the runs.
+
+12. Do not add `data-field` to the parent when its child tspans are independently editable.
+
+13. Do not use `data-center` inside a `data-multiline="true"` field, including grouped grandparents' names.
+
+14. Do not split an ordinary full name into separate centered fields. Keep the complete name as one primary field where the source structure and typography allow it.
+
+15. If a line has multiple equally important names, an unsuitable parent x, or positioning that conflicts with the editor's centering behavior, flag that specific line rather than changing its coordinates or guessing which name to center.
+
+A name-only line that is already correctly centered does not need to be restructured solely to add `data-center`.
+
+## 7. Hidden Editor Fields
+
+Every text field that should be hidden by default must include:
+
+`data-editor-hidden="true"`
+
+Important:
+- Hidden fields are still editable.
+- Hidden fields must retain their original text.
+- Hidden fields must be discoverable.
+- Hidden fields must remain in the SVG.
+- Hidden fields must receive updated wording.
+- Hidden fields must be available through "Show All Fields".
+
+Do not confuse:
+
+- `data-editor-hidden`: Controls whether the wording input initially appears in the editor.
+- `data-advanced`: Controls advanced styling functionality.
+
+Do not add unnecessary `data-advanced` attributes.
+
+## 8. Preserve Font Declarations
+
+Keep all existing `<metadata>` and font declarations intact.
+
+Do not:
+- Change font families.
+- Replace fonts.
+- Remove declarations.
+- Invent new font URLs.
+- Add unused font declarations.
+- Change font weights or styles.
+
+If you must add a font declaration because of a necessary change, explain why.
+
+Ideally, no font changes should be necessary.
+
+## 9. Multiple Invitations and Pages
+
+If the SVG contains multiple cards or invitation pages:
+
+- Keep each card's fields uniquely prefixed.
+- Preserve the existing page structure.
+- Do not merge separate invitations into one SVG.
+- Do not merge separate pages.
+- Keep each page's original dimensions.
+- Ensure all field names remain unique across the entire invitation.
+
+## 10. Final Quality Check
+
+Before returning the SVG, verify:
+
+**Visual integrity**
+- The final SVG looks identical to the original, except for the name-centering behavior explicitly authorized in Section 6b.
+- No coordinates have changed.
+- No fonts have changed.
+- No text has moved.
+- No decorative artwork has changed.
+- No colors or styles have changed.
+
+**Field integrity**
+- Every text element is editable.
+- Every editable field has a unique `data-field`.
+- Every editable field has a `data-label`.
+- Every field has the correct language and card prefix.
+- Field names follow Section 4 and use "kallah" and "chosson" spelling.
+- Commonly edited fields are visible by default.
+- Less commonly edited fields are hidden by default.
+- Every hidden field retains its original text.
+- Partial-line fields are individually editable.
+- Grandparents' names are handled as one multiline field.
+- No visible text has been left without a field identifier.
+- Every SVG id on a field owner matches its `data-field` (apart from numeric suffixes under Section 4E).
+- No child element shares an id with its parent.
+
+**Compatibility**
+- All fields remain actual SVG text elements.
+- All existing font declarations remain intact.
+- Hebrew and English text remain correctly directed.
+- The SVG remains valid XML.
+- The SVG remains compatible with the existing JavaScript template renderer.
+- All fields remain discoverable by the renderer.
+
+**Name-centering integrity**
+- Eligible centered name-and-companion lines have `data-center="true"` on the name's tspan only.
+- Each marked line has exactly one centering tspan.
+- No centering tspan is inside a `data-multiline` field.
+- Parent coordinates have not been pre-adjusted.
+- Companion wording retains its own field and original typography.
+- Original boundary spaces are preserved.
+- No spaces were converted to dx.
+- Existing dx attributes remain unchanged.
+- No unintended formatting whitespace was introduced between adjacent inline tspans.
+
+**Autofill integrity**
+- Every field whose content is derived from the selected date or time carries a valid `data-autofill` value (Section 12).
+- Every token used is on the supported token list.
+- No autofill attribute is on a field whose content is not date- or time-derived.
+- Original text remains in every autofilled field.
+- Every `data-field` in the SVG is unique, including fields in the examples you copy from.
+- Every Hebrew date or weekday field uses the token that matches its shape (weekday + date, weekday only, date only, day of month only), per Section 12.
+- No fixed "אור ל", "יום", or "מוצאי שבת קודש" is left as a separate field next to an autofilled Hebrew date that already supplies it.
+- Every Simchas Chosson V'Kallah time uses a `simcha-` token, not a `chuppa-` or `kabalas-` token.
+- Every English date field that stands alone and can accommodate different date styles uses `date-styled` or `date-styled-nodow`. Any English date field that does not has a stated reason.
+
+## 11. Output Requirements
+
+Return:
+
+1. The complete modified SVG source code in a single code block.
+2. A complete list of editable fields.
+3. The field ID and human-readable label for each field.
+4. Whether each field is visible by default or hidden.
+5. Any fields that required special handling.
+6. Any structural changes made to support editing.
+7. Any potential compatibility issues with the JavaScript renderer.
+8. Every line using `data-center`, with the name field being centered. Also list every line you considered but did not mark, and every line that could not safely use this feature, with the reason for each.
+9. The Naming Report from Section 4G.
+10. Every field tagged with `data-autofill`, its exact `data-autofill` value, and the reason that value was chosen. For every Hebrew date or weekday field, also state which shape it was (weekday + date, weekday only, date only, day of month only). For every English date field that does not use `date-styled` or `date-styled-nodow`, state why. List any date- or time-derived content you could not confidently tag.
+
+Do not return HTML, React, or JavaScript.
+
+## 12. Autofill Tagging
+
+The customer selects a date and up to three times (Kabulas Punim, Chuppah, Simchas Chosson V'Kallah), and the editor fills tagged fields automatically. Tag every field whose content is derived from the wedding date or time using `data-autofill`.
+
+### Syntax
+
+`data-autofill` goes on the element that owns the field, which is the same element that carries `data-field`. It may be on a `<text>` or a `<tspan>`.
+
+- A bare token fills the whole field with that value.
+- Anything containing `{braces}` is a template. Tokens go inside the braces, and fixed words sit outside them.
+- Add `:upper`, `:lower`, or `:title` after a token to control casing.
+
+Examples (every `data-field` here is unique):
+
+```xml
+<text data-field="eng_card2_date" data-autofill="date-styled:upper">
+<text data-field="eng_card2_hebrew_date" data-autofill="hdate-label-he">
+<text data-field="heb_card2_parsha" data-autofill="parsha-he">
+<text data-field="eng_card2_kabulas_punim" data-autofill="kabalas-en:upper">
+<tspan data-field="eng_card2_simchas_chosson_vikallah" data-autofill="simcha-en:upper">
+<tspan data-field="eng_card2_date_line"
+       data-autofill="{day-en:upper}, the {date-ordinal-words:upper} of {month-en:upper}">  <!-- template: only when date-styled does not fit -->
+```
+
+### Supported tokens
+
+| Group | Tokens |
+|---|---|
+| English date, customer-styled (**preferred**, see "English dates and date styles") | `date-styled` (with weekday), `date-styled-nodow` (same style, without the weekday) |
+| English date, individual parts | `day-en` ("Tuesday"), `month-en` ("March"), `day-num` ("26"), `day-ordinal` ("26th"), `month-num` ("3"), `year` ("2026"), `year-short` ("26"), `date-ordinal-words` ("twenty-sixth"), `year-words` ("two thousand twenty-six"), `date-short` ("March 26, 2026"), `date-en-full` ("Tuesday, the twenty-sixth of March, two thousand twenty-six") |
+| Weekday in Hebrew (follows the picked weekday and does not change with sunset, except `hday-label-he`) | `day-he` ("יום שלישי", or "שבת קודש" on Shabbos), `dayname-he` ("שלישי", or "שבת קודש"), `hday-label-he` (same as `day-he`, except "מוצאי שבת קודש" on Saturday when the chuppah is after sunset) |
+| Hebrew date (moves to the next Hebrew day when the chuppah is after sunset) | `hday-he` (day of month, e.g. "כ״ח"), `hmonth-he`, `hyear-he`, `hdate-he` (day, month, year), `hday-num` ("28"), `hyear-num` ("5786") |
+| Hebrew date with weekday and sunset wording | `hdate-label-he` (see "Hebrew weekday, date and sunset" below) |
+| Hebrew date in English (moves the same way) | `hday-ordinal-words`, `hmonth-en`, `hyear-words`, `hdate-en` |
+| Parsha | `parsha-he`, `parsha-name-he`, `parsha-en`, `parsha-name-en` |
+| Times | `kabalas-en` ("six thirty"), `kabalas-he` ("שש וחצי"), `kabalas-num`, `kabalas-num-ampm`, and the same four for the chuppah: `chuppa-en`, `chuppa-he`, `chuppa-num`, `chuppa-num-ampm`, and for Simchas Chosson V'Kallah: `simcha-en`, `simcha-he`, `simcha-num`, `simcha-num-ampm` |
+
+Use only tokens from this list. Do not invent tokens. If no token fits some date- or time-derived content, leave it untagged and report it.
+
+### English dates and date styles
+
+The customer chooses a date style from a dropdown. `date-styled` fills a field using the chosen style, so it is the **most preferred** way to tag an English date. Use it whenever it works with the template. Fall back to a hand-built template or individual tokens only when it does not.
+
+The available styles (shown for Tuesday, March 26, 2026): ordinal ("Tuesday, March 26th 2026"); the-of ("Tuesday the 26th of March, 2026"); comma-year ("Tuesday, March 26, 2026"); numeric ("Tuesday, 3/26/26"); words-full ("Tuesday the twenty-sixth of March, two thousand twenty-six"); month-words ("Tuesday, March twenty-sixth, two thousand twenty-six"); words-no-year ("Tuesday, the twenty-sixth of March"); short-no-year ("Tuesday, March 26th").
+
+How to choose:
+
+1. **A stand-alone English date with a weekday** (for example "TUESDAY, THE TWENTY-SIXTH OF MARCH", or "Tuesday, March 26th 2026"): use `date-styled`, with `:upper`, `:lower`, or `:title` to match the original casing, for example `date-styled:upper`. Use it even if the original matches one specific style, because the customer may want to change it.
+2. **A stand-alone English date without a weekday** (for example "The 26th of March, 2026"): use `date-styled-nodow`. It applies the same chosen style and drops the weekday.
+3. **Use a template or individual tokens instead** when `date-styled` does not work with the template:
+   - The date is split across separate lines, tspans, or fields (for example the weekday, day, month, and year each in their own field). Tag each part with its own token.
+   - The date line is mixed with fixed words that are not separate fields, for example "on Tuesday, the 26th of March at", where a template keeps the wording around it.
+   - The original shows only part of a date, such as a weekday alone, a month alone, or a year alone.
+   - The original has a format none of the styles can produce.
+4. If you use a template or individual tokens for an English date, say why in output item 10.
+
+`date-styled` and `date-styled-nodow` are English only. Do not use them on Hebrew text.
+
+### Hebrew weekday, date and sunset
+
+If the chuppah time is at or after sunset, the Hebrew day of the month moves to the next Hebrew day. The weekday never moves except for the Saturday-night label. The editor handles sunset, so do not account for it in the SVG.
+
+Choose the token by the shape of the original Hebrew text:
+
+1. **Weekday followed by Hebrew date**, for example `יום שלישי כ״ז סיון תשפ״ו`: use `hdate-label-he`. After sunset the editor adds "אור ל" to the date (for example `יום שלישי אור לכ״ח סיון תשפ״ו`).
+2. **Weekday alone**, for example `יום שלישי`: use `day-he`, or `dayname-he` if the original has no "יום". Use `hday-label-he` only when the line should read "מוצאי שבת קודש" on Saturday night.
+3. **Hebrew date alone, with no weekday**, for example `כ״ז סיון תשפ״ו`: use `hdate-he`. This follows the sunset rule for the day of the month but never adds "אור ל".
+4. **Day of the month alone**, for example `כ״ז`: use `hday-he`.
+
+Additional rules:
+
+- Do not create separate fields for "אור ל", "יום", or "מוצאי שבת קודש" when `hdate-label-he` or `hday-label-he` supplies them. If the original SVG splits the weekday or "אור ל" from the date into separate tspans, do not guess. Flag the line and describe the structure.
+- If the original wording has a different shape, do not tag it with a label token. Examples: "אור ליום רביעי" naming the following weekday, "ליל…", "ערב שבת", or a date written with no Hebrew month. Report it instead.
+- Do not add a chuppah tag or field just to support `hdate-label-he`.
+
+### Rules
+
+1. Tag only content that is derived from the selected date or time, such as the English date, Hebrew date, parsha, Kabulas Punim time, chuppah time, and Simchas Chosson V'Kallah time.
+2. Do not tag names, venues, addresses, or other fixed or customer-supplied content.
+3. Choose tokens that match the text actually shown. Match the language of the text (English or Hebrew), the format (words or numerals), and the casing (use `:upper`, `:lower`, or `:title` to match the existing text). The one exception is a stand-alone English date, which should use `date-styled` where possible (see "English dates and date styles").
+4. Use a bare token when the field's whole text is the token's value. Use a template when the field mixes date or time values with fixed words that are not separate fields.
+5. If a line is split into separate tspans under Section 5, put `data-autofill` on the tspan that holds the date or time value only. Fixed prefixes and suffixes stay as their own hidden fields without autofill.
+6. Do not put `data-autofill` on a `data-multiline="true"` parent.
+7. Keep the original text in every autofilled field. Autofill never changes the SVG's existing text.
+8. An autofilled field keeps its normal visibility. Apply `data-editor-hidden="true"` or leave it visible using the same rules as Section 3.
+9. Autofill is independent of `data-center`, `data-multiline`, and `data-advanced`. Do not add or remove those because of autofill.
+10. If you are unsure which token fits, or the text could match more than one, flag the field rather than guessing.
+11. Preserve spaces and punctuation inside templates exactly as they appear in the original text.
+12. A time that belongs to Simchas Chosson V'Kallah (the celebration or dancing after the meal) uses `simcha-` tokens. Do not use `chuppa-` or `kabalas-` tokens for it, even if the three times look similar.
+13. Tag the time value only, exactly as for Kabulas Punim and Chuppah. Words such as "Simchas Chosson V'Kallah to follow at" stay as separate hidden fields with no autofill.
+14. If the original text names a Simchas Chosson V'Kallah time but you cannot tell which event it belongs to, flag it rather than guessing.
+
+**Final instruction:**
+
+This is an existing approved design. Your job is to add the editing infrastructure without changing the artwork.
+
+When in doubt, preserve the original SVG structure rather than making a change that could affect the design.
