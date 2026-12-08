@@ -1,0 +1,206 @@
+/* Occasion picker — sits between the home page and the catalog.
+   Inherits fonts and colours from site.css; borrows the journey
+   eyebrow + divider styles already used on the home page. */
+
+.occasions {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: clamp(48px, 8vw, 96px) 20px clamp(56px, 8vw, 104px);
+}
+
+.occasions-heading {
+    text-align: center;
+    margin-bottom: clamp(36px, 5vw, 56px);
+}
+
+.occasions-heading h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+    line-height: 1.1;
+    margin: 0.4em 0 0.35em;
+}
+
+.occasions-heading p {
+    max-width: 34em;
+    margin: 0 auto;
+    opacity: 0.75;
+}
+
+/* Grid of occasion buttons */
+.occasion-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 18px;
+}
+
+.occasion-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-height: 190px;
+    padding: 26px 26px 22px;
+    border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 2%, transparent);
+    color: inherit;
+    text-decoration: none;
+    overflow: hidden;
+    transition:
+        transform 0.35s ease,
+        border-color 0.35s ease,
+        box-shadow 0.35s ease;
+    animation: occasion-in 0.6s ease both;
+    animation-delay: var(--delay, 0ms);
+}
+
+/* Thin accent line that draws across on hover */
+.occasion-card::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 100%;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform 0.45s ease;
+    opacity: 0.6;
+}
+
+.occasion-card:hover,
+.occasion-card:focus-visible {
+    transform: translateY(-4px);
+    border-color: color-mix(in srgb, currentColor 35%, transparent);
+    box-shadow: 0 14px 30px -18px rgba(0, 0, 0, 0.35);
+}
+
+.occasion-card:hover::after,
+.occasion-card:focus-visible::after {
+    transform: scaleX(1);
+}
+
+.occasion-card:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 3px;
+}
+
+.occasion-number {
+    font-size: 0.75rem;
+    letter-spacing: 0.2em;
+    opacity: 0.5;
+}
+
+/* Line icon from assets/occasions/{name}.svg.
+   Drawn with a mask so it always takes the card's text colour,
+   whatever colour the SVG file itself uses. */
+.occasion-icon {
+    display: block;
+    width: 64px;
+    height: 64px;
+    margin-top: 18px;
+    background-color: currentColor;
+    -webkit-mask: var(--icon) center / contain no-repeat;
+    mask: var(--icon) center / contain no-repeat;
+    opacity: 0.8;
+    animation: occasion-in 0.5s ease both;
+    transition:
+        transform 0.35s ease,
+        opacity 0.35s ease;
+}
+
+.occasion-card:hover .occasion-icon,
+.occasion-card:focus-visible .occasion-icon {
+    transform: translateY(-2px);
+    opacity: 1;
+}
+
+.occasion-card.has-icon h2 {
+    margin-top: 14px;
+}
+
+.occasion-card h2 {
+    font-size: clamp(1.4rem, 2.4vw, 1.75rem);
+    line-height: 1.15;
+    margin: 18px 0 6px;
+    text-transform: capitalize;
+}
+
+.occasion-count {
+    font-size: 0.72rem;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    opacity: 0.6;
+}
+
+.occasion-arrow {
+    position: absolute;
+    top: 22px;
+    right: 24px;
+    font-size: 1.2rem;
+    opacity: 0.35;
+    transition:
+        transform 0.35s ease,
+        opacity 0.35s ease;
+}
+
+.occasion-card:hover .occasion-arrow,
+.occasion-card:focus-visible .occasion-arrow {
+    transform: translateX(4px);
+    opacity: 1;
+}
+
+.occasions-message {
+    text-align: center;
+    margin-top: 24px;
+    opacity: 0.75;
+}
+
+.occasions-footer {
+    text-align: center;
+    margin-top: clamp(36px, 5vw, 56px);
+}
+
+@keyframes occasion-in {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: none;
+    }
+}
+
+@media (max-width: 560px) {
+    .occasion-grid {
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+    }
+
+    .occasion-card {
+        min-height: 150px;
+        padding: 20px 18px 18px;
+    }
+
+    .occasion-arrow {
+        top: 16px;
+        right: 16px;
+    }
+
+    .occasion-icon {
+        width: 48px;
+        height: 48px;
+        margin-top: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .occasion-card,
+    .occasion-card::after,
+    .occasion-arrow,
+    .occasion-icon {
+        animation: none;
+        transition: none;
+    }
+}
