@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+    <font-declaration data-font-family="Montserrat" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&amp;display=swap" data-font-weight="300" data-font-style="normal" />
+    <font-declaration data-font-family="Marcellus" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Marcellus&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Marcellus&display=swap");
+]]></style>
+  </defs>
+
+  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
+
+  <!-- Vertical name, reading bottom to top (G7) -->
+  <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="78.5" y="205.3" transform="rotate(-90 78.5 205.3)" font-family="Montserrat" font-size="37.5" font-weight="300" font-style="normal" fill="#262323" text-anchor="start" letter-spacing="1.3">YAAKOV</text>
+
+  <!-- Vertical rule -->
+  <line x1="97.1" y1="32.2" x2="97.1" y2="522.5" stroke="#262323" stroke-width="1.3" />
+
+  <!-- Hebrew opening block (left-aligned at x 127.6) -->
+  <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="127.6" y="250.8" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשי״ת</text>
+  <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="127.6" y="269" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את כבודכם</text>
+  <text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true" x="127.6" y="287.2" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">להשתתף בשמחת הבר מצוה</text>
+  <text id="heb_bar_mitzvah_title" data-field="heb_bar_mitzvah_title" data-label="Bar Mitzvah Title" data-editor-hidden="true" x="127.6" y="305.4" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">של בננו היקר</text>
+
+  <!-- Hebrew name with honorific -->
+  <text x="127.6" y="337" font-family="Arimo" font-size="20" font-weight="400" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name">שמואל יעקב </tspan><tspan id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true" font-size="10">נ״י</tspan></text>
+
+  <!-- Hebrew aliyah lines -->
+  <text id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true" x="127.6" y="364.3" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">העליה לתורה תתקיים אי״ה</text>
+  <text x="127.6" y="382.5" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="ב{day-he}">בשבת קודש</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">בא</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Date" data-autofill="hdate-he">י׳ שבט תשפ״ה</tspan></text>
+
+  <!-- English details -->
+  <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled-nodow:upper" x="127.6" y="400.9" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">THE EIGHTH OF JANUARY, 2025</text>
+
+  <!-- Venue (4A override) -->
+  <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="127.6" y="419.5" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">ATERES ELKA</text>
+  <text id="heb_address" data-field="heb_address" data-label="Address" x="127.6" y="436.9" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">2905 WALNUT AVENUE</text>
+  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="127.6" y="455.5" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">OWINGS MILLS, MARYLAND</text>
+
+  <text x="127.6" y="472.9" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">EIGHT-FIFTEEN</tspan></text>
+  <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="127.6" y="491.5" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">KIDDUSH FOLLOWING DAVENING</text>
+
+  <!-- Parents -->
+  <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="127.6" y="520.9" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">SHIMON AND ROCHEL LEAH STERN</text>
+
+  <!-- Grandparents (4B addition, centred on the text column) -->
+  <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="248.5" y="543" font-family="Arimo" font-size="8.5" font-weight="400" font-style="normal" fill="#262323" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+  <text id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents" data-multiline="true" x="315" y="559" font-family="Arimo" font-size="8.5" font-weight="500" font-style="normal" fill="#262323" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="315" dy="0">הרב חיים מנחם וחוה בערגער</tspan><tspan x="315" dy="14.5">מרת יהודית רייך</tspan></text>
+  <text id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents" data-multiline="true" x="182" y="559" font-family="Arimo" font-size="8.5" font-weight="500" font-style="normal" fill="#262323" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="182" dy="0">הרב משה ולאה בראון</tspan><tspan x="182" dy="14.5">הרב יצחק מאיר ושרה פרידמאן</tspan></text>
+</svg>

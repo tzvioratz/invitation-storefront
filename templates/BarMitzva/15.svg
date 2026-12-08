@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Pinyon Script" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Pinyon+Script&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="700" data-font-style="normal" />
+    <font-declaration data-font-family="Jost" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&amp;display=swap" data-font-weight="600" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Pinyon+Script&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap");
+]]></style>
+  </defs>
+
+  <!-- Landscape design (612 x 396) turned 90 degrees clockwise onto the portrait page (G1) -->
+  <g transform="translate(396,0) rotate(90)">
+
+    <rect x="0" y="0" width="612" height="396" fill="#FFFFFF" />
+
+    <text id="heb_opening_blessing" data-field="heb_opening_blessing" data-label="Opening Blessing" data-editor-hidden="true" x="305.5" y="31.4" font-family="Arimo" font-size="10" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="middle" direction="rtl" unicode-bidi="embed">בס״ד</text>
+
+    <!-- Upper rows: English right-aligned at x 298.2 | Hebrew left-aligned at x 312.7 -->
+    <text id="heb_gratitude_line_english" data-field="heb_gratitude_line_english" data-label="Gratitude Line (English)" data-editor-hidden="true" x="299" y="52.9" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">WITH GRATITUDE TO HASHEM YISBORACH</text>
+    <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="312.7" y="52.9" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשי״ת</text>
+    <text id="heb_invitation_line1_english" data-field="heb_invitation_line1_english" data-label="Invitation Wording Line 1 (English)" data-editor-hidden="true" x="299" y="70.6" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">WE TAKE GREAT PLEASURE IN INVITING YOU</text>
+    <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="312.7" y="70.6" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את קרובינו וידידינו</text>
+    <text id="heb_invitation_line2_english" data-field="heb_invitation_line2_english" data-label="Invitation Wording Line 2 (English)" data-editor-hidden="true" x="299" y="87.4" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">TO JOIN US AT THE SIMCHAS BAR MITZVAH</text>
+    <text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true" x="312.7" y="87.4" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">להשתתף בשמחת הבר מצוה</text>
+    <text id="heb_bar_mitzvah_title_english" data-field="heb_bar_mitzvah_title_english" data-label="Bar Mitzvah Title (English)" data-editor-hidden="true" x="299" y="104.2" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">OF OUR DEAR SON</text>
+    <text id="heb_bar_mitzvah_title" data-field="heb_bar_mitzvah_title" data-label="Bar Mitzvah Title" data-editor-hidden="true" x="312.7" y="104.2" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">של בננו היקר</text>
+
+    <!-- Name block -->
+    <text id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name" x="305.5" y="144.6" font-family="Arimo" font-size="28" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="middle" direction="rtl" unicode-bidi="embed">יעקב דוד</text>
+    <text id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true" x="246" y="144" font-family="Arimo" font-size="10" font-weight="400" font-style="normal" fill="#211E1D" text-anchor="start" direction="rtl" unicode-bidi="embed">נ״י</text>
+    <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="305.5" y="165" font-family="Pinyon Script" font-size="26" font-weight="400" font-style="normal" fill="#211E1D" text-anchor="middle">Yaakov</text>
+
+    <!-- Lower rows (venue rows per 4A: English rows 3-5, Hebrew rows 4-5) -->
+    <text x="299" y="198.2" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8" xml:space="preserve"><tspan id="heb_weekday_english" data-field="heb_weekday_english" data-label="Weekday (English)">SHABBOS KODESH</tspan><tspan id="heb_parsha_prefix_english" data-field="heb_parsha_prefix_english" data-label="Parsha Prefix (English)" data-editor-hidden="true"> PARSHAS </tspan><tspan id="heb_parsha_english" data-field="heb_parsha_english" data-label="Parsha (English)" data-autofill="parsha-name-en:upper">NOACH</tspan></text>
+    <text id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true" x="312.7" y="198.2" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">העליה לתורה תתקיים בס״ד</text>
+    <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled-nodow:upper" x="299" y="215.2" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">THE NINTH OF OCTOBER, 2025</text>
+    <text x="312.7" y="215.2" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="ב{day-he}">בשבת קודש</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">נח</tspan></text>
+    <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="299" y="232.2" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">ATERES ELKA</text>
+    <text id="heb_date" data-field="heb_date" data-label="Date" data-autofill="hdate-he" x="312.7" y="232.2" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">ג׳ חשון תשפ״ה</text>
+    <text id="heb_address" data-field="heb_address" data-label="Address" x="299" y="249.2" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">2905 WALNUT AVENUE</text>
+    <text id="heb_venue_hebrew" data-field="heb_venue_hebrew" data-label="Venue (Hebrew)" x="312.7" y="249.2" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">עטרת עלקא</text>
+    <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="299" y="266.2" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">OWINGS MILLS, MARYLAND</text>
+    <text id="heb_city_state_hebrew" data-field="heb_city_state_hebrew" data-label="City, State (Hebrew)" x="312.7" y="266.2" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">אוויגס מילז, מרילנד</text>
+    <text x="299" y="283.2" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">EIGHT-FIFTEEN</tspan></text>
+    <text x="312.7" y="283.2" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_shacharis_prefix_hebrew" data-field="heb_shacharis_prefix_hebrew" data-label="Shacharis Prefix (Hebrew)" data-editor-hidden="true">תפילת שחרית בשעה </tspan><tspan id="heb_shacharis_hebrew" data-field="heb_shacharis_hebrew" data-label="Shacharis Time (Hebrew)">8:15</tspan></text>
+    <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="299" y="300.2" font-family="Jost" font-size="9" font-weight="600" font-style="normal" fill="#211E1D" text-anchor="end" letter-spacing="0.8">KIDDUSH FOLLOWING DAVENING</text>
+    <text id="heb_kiddush_line_hebrew" data-field="heb_kiddush_line_hebrew" data-label="Kiddush Details (Hebrew)" x="312.7" y="300.2" font-family="Arimo" font-size="11.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="end" direction="rtl" unicode-bidi="embed">קידוש אחר התפילה</text>
+
+    <!-- Parents -->
+    <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="305.5" y="329.5" font-family="Arimo" font-size="11" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="middle" direction="rtl" unicode-bidi="embed">דוד ברגר ורעיתו</text>
+
+    <!-- Grandparents (existing section, reproduced as-is) -->
+    <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="305.5" y="353.1" font-family="Arimo" font-size="9.5" font-weight="700" font-style="normal" fill="#211E1D" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+    <text x="305.5" y="370" font-family="Arimo" font-size="10.4" font-weight="400" font-style="normal" fill="#211E1D" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents">ר׳ אברהם ברגר ורעיתו</tspan><tspan id="heb_grandparents_separator" data-field="heb_grandparents_separator" data-label="Grandparents Separator" data-editor-hidden="true"> | </tspan><tspan id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents">הרב איסר פישר ורעיתו</tspan></text>
+  </g>
+</svg>

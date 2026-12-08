@@ -21,7 +21,7 @@ import { buildOptions, buildQuantityOptions } from "./options-panel.js";
 import { buildAddOnControls } from "./addons-panel.js";
 import { buildFields } from "./field-panel.js";
 import { createEventActions } from "./event-actions.js";
-import { drawPages, syncMonogramThumbs, initPreviewControls } from "./preview.js";
+import { drawPages, syncMonogramThumbs, initPreviewControls, setupRotateButton  } from "./preview.js";
 import { updatePrice } from "./invoice.js";
 import { getDraftState, applyDraftState, addResetButton } from "./editor-draft.js";
 import { createFontPanel } from "./font-picker.js";
@@ -64,6 +64,7 @@ try {
     buildFields();
     setupZoomPreview();
     addResetButton();
+    setupRotateButton();
     drawPages();
 
     editor.monogramPanel = mountMonogramPanel($("#monogramPanel"), {

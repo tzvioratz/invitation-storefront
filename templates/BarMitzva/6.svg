@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Allison" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Allison&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Karantina" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Karantina" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&amp;display=swap" data-font-weight="700" data-font-style="normal" />
+    <font-declaration data-font-family="Oswald" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Allison&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Oswald:wght@400;500&display=swap");
+]]></style>
+  </defs>
+
+  <!-- Landscape design (612 x 396) turned 90 degrees clockwise onto the portrait page (G1) -->
+  <g transform="translate(396,0) rotate(90)">
+
+    <rect x="0" y="0" width="612" height="396" fill="#FFFFFF" />
+
+    <!-- Opening lines (left-aligned at x 35.9) -->
+    <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="35.9" y="64.5" font-family="Karantina" font-size="14" font-weight="700" font-style="normal" fill="#1E1E1E" text-anchor="end" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשם יתברך</text>
+    <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="35.9" y="85.3" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">WE TAKE PLEASURE IN INVITING YOU TO JOIN US</text>
+    <text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true" x="35.9" y="105.6" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">AT THE SIMCHAS BAR MITZVAH OF OUR DEAR SON</text>
+
+    <!-- Hebrew name with honorific -->
+    <text x="35.9" y="142.4" font-family="Karantina" font-size="24" font-weight="400" font-style="normal" fill="#1E1E1E" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name">ישראל </tspan><tspan id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true" font-size="13">נ״י</tspan></text>
+
+    <!-- Details -->
+    <text x="35.9" y="170.5" font-family="Karantina" font-size="14" font-weight="700" font-style="normal" fill="#1E1E1E" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true">שתתקיים אי״ה </tspan><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="day-he">שבת קודש</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">בשלח</tspan></text>
+    <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled-nodow:upper" x="35.9" y="191.6" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">THE EIGHTH OF FEBRUARY, 2025</text>
+
+    <!-- Venue (4A override) -->
+    <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="35.9" y="212" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">ATERES ELKA</text>
+    <text id="heb_address" data-field="heb_address" data-label="Address" x="35.9" y="232.4" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">2905 WALNUT AVENUE</text>
+    <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="35.9" y="252.8" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">OWINGS MILLS, MARYLAND</text>
+
+    <text x="35.9" y="273.2" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">NINE O'CLOCK</tspan></text>
+    <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="35.9" y="293.6" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">KIDDUSH FOLLOWING DAVENING</text>
+
+    <!-- Parents -->
+    <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="35.9" y="323.4" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">YISROEL AND NAOMI GOLDBERG</text>
+
+    <!-- Grandparents (existing section, reproduced as-is) -->
+    <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="35.9" y="348.2" font-family="Karantina" font-size="9" font-weight="700" font-style="normal" fill="#1E1E1E" text-anchor="end" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+    <text x="35.9" y="362.8" font-family="Oswald" font-size="8.3" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start" xml:space="preserve"><tspan id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents">ZVI AND DEVORAH GOLDBERG</tspan><tspan id="heb_grandparents_separator" data-field="heb_grandparents_separator" data-label="Grandparents Separator" data-editor-hidden="true"> . </tspan><tspan id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents">MORDY AND DINA FREUND</tspan></text>
+
+    <!-- Script name, lower right -->
+    <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="476.5" y="338" font-family="Allison" font-size="80" font-weight="400" font-style="normal" fill="#1E1E1E" text-anchor="middle">Yisroel</text>
+  </g>
+</svg>

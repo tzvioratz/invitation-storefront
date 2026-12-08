@@ -12,7 +12,7 @@ let zoomY = 0;
 let zoomPointers = new Map();
 let zoomDrag = null;
 let zoomPinch = null;
-
+let zoomRotation = 0;
 // Page navigation + where the page comes from. Defaults are the editor's.
 let nav = null;
 
@@ -34,6 +34,7 @@ export function setupZoomPreview(options = {}) {
         getIndex: () => editor.activePage,
         getCount: () => editor.rendered?.pages.length || 0,
         goTo: (i) => { editor.activePage = i; hooks.redraw(); },
+        getRotation: () => editor.activeRotation  || 0, 
         ...options
     };
 
@@ -79,6 +80,7 @@ export function setupZoomPreview(options = {}) {
             aria-label="Zoom level">
         <button type="button" class="zoom-plus" aria-label="Zoom in">+</button>
         <span class="zoom-percentage">100%</span>
+                <button type="button" class="zoom-rotate" aria-label="Rotate 90 degrees" title="Rotate">↻</button>
         <button type="button" class="zoom-reset">Reset</button>
     </div>
 `;
@@ -102,6 +104,12 @@ export function setupZoomPreview(options = {}) {
 
     zoomPreview.querySelector(".zoom-reset")
         .addEventListener("click", resetZoom);
+    
+    zoomPreview.querySelector(".zoom-rotate")
+        .addEventListener("click", () => {
+            zoomRotation = (zoomRotation + 90) % 360;
+            resetZoom();
+        });
 
     zoomPreview.querySelector(".zoom-page-prev")
         .addEventListener("click", () => {
@@ -263,6 +271,17 @@ export function syncZoomPreview() {
 
     const clone = currentPage.cloneNode(true);
     stripMonogramUi(clone);
+        // Undo the editor's view-only rotation; the overlay rotates on its own.
+    clone.style.removeProperty("transform");
+    clone.style.removeProperty("aspect-ratio");
+        ["width", "height", "max-width", "max-height"].forEach((p) => clone.style.removeProperty(p));
+    if ("origRatio" in clone.dataset) {
+        clone.style.setProperty("--page-ratio", clone.dataset.origRatio);
+    }
+    const cloneSvg = clone.querySelector("svg");
+    if (cloneSvg && "origSvgStyle" in clone.dataset) {
+        cloneSvg.setAttribute("style", clone.dataset.origSvgStyle);
+    }
 
     // Remove editor-only selection highlights
     clone.querySelectorAll(".field-highlight, .field-highlight-box")
@@ -275,6 +294,7 @@ export function syncZoomPreview() {
         });
 
     zoomArtwork.replaceChildren(clone);
+    zoomRotation = nav.getRotation?.() || 0; 
     sizeZoomArtwork();
 
     if (!zoomPreview.hidden) {
@@ -299,7 +319,8 @@ function openZoomPreview() {
     zoomPointers.clear();
     zoomDrag = null;
     zoomPinch = null;
-
+    
+zoomRotation = nav.getRotation?.() || 0;
     requestAnimationFrame(resetZoom);
 }
 
@@ -320,8 +341,8 @@ function resetZoom() {
     const rect = zoomStage.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
 
-    const { w, h } = getZoomArtSize();
-
+    const { w, h } = getRotatedArtSize();
+    
     zoomFitScale = Math.min(
         rect.width * 0.84 / w,
         rect.height * 0.84 / h
@@ -342,6 +363,10 @@ function getZoomArtSize() {
         ? { w: vb.width, h: vb.height }
         : { w: 400, h: 600 }; // fallback for non-SVG pages
 }
+function getRotatedArtSize() {
+    const { w, h } = getZoomArtSize();
+    return zoomRotation % 180 ? { w: h, h: w } : { w, h };
+}
 
 function sizeZoomArtwork() {
     const { w, h } = getZoomArtSize();
@@ -357,9 +382,22 @@ function sizeZoomArtwork() {
 
 function updateZoomTransform() {
     const scale = zoomFitScale * zoomLevel;
+    const { w, h } = getZoomArtSize();
 
+    // After rotating about the top-left corner, shift back so the
+    // rotated page's top-left sits at (0,0). That keeps all the existing
+    // pan/zoom math unchanged.
+    const shift = {
+        0: [0, 0],
+        90: [h, 0],
+        180: [w, h],
+        270: [0, w]
+    }[zoomRotation];
+
+    zoomArtwork.style.transformOrigin = "0 0";
     zoomArtwork.style.transform =
-        `translate(${zoomX}px, ${zoomY}px) scale(${scale})`;
+        `translate(${zoomX}px, ${zoomY}px) scale(${scale}) ` +
+        `translate(${shift[0]}px, ${shift[1]}px) rotate(${zoomRotation}deg)`;
 
     zoomSlider.value = Math.round(zoomLevel * 100);
 

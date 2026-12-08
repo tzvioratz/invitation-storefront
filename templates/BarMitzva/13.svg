@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Karantina" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&amp;display=swap" data-font-weight="700" data-font-style="normal" />
+    <font-declaration data-font-family="Montserrat" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&amp;display=swap" data-font-weight="600" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&display=swap");
+]]></style>
+  </defs>
+
+  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
+
+  <!-- Open frame: left side broken where the name crosses it -->
+  <path d="M 24 91.6 V 24 H 369.8 V 588 H 24 V 176.7" fill="none" stroke="#3A567E" stroke-width="2.4" stroke-linejoin="miter" />
+
+  <!-- Name block, aligned to the frame's left edge -->
+  <text id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name" x="23" y="148.4" font-family="Karantina" font-size="66" font-weight="700" font-style="normal" fill="#3A567E" text-anchor="end" direction="rtl" unicode-bidi="embed">אברהם</text>
+  <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="31.6" y="164.7" font-family="Montserrat" font-size="12.5" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="start" letter-spacing="1.45">AVROHOM</text>
+
+  <!-- Body (right-aligned at x 346.9) -->
+  <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="346.9" y="291.3" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="start" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשי״ת</text>
+  <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="346.9" y="309.8" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="start" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את כבודכם</text>
+  <text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true" x="346.9" y="328.3" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="start" direction="rtl" unicode-bidi="embed">להשתתף בשמחת הבר מצוה</text>
+  <text x="346.9" y="346.8" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="start" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_bar_mitzvah_title" data-field="heb_bar_mitzvah_title" data-label="Bar Mitzvah Title" data-editor-hidden="true">של בננו היקר </tspan><tspan id="heb_bar_mitzvah_name2" data-field="heb_bar_mitzvah_name2" data-label="Bar Mitzvah Boy's Name (2)">אברהם</tspan><tspan id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true"> נ״י</tspan></text>
+  <text x="346.9" y="365.3" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="start" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="day-he">יום שני</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Date" data-autofill="hdate-or-he">אור לי״א חשון תשפ״ה</tspan></text>
+  <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled:upper" x="347.3" y="385.5" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="end" letter-spacing="0.4">MONDAY, THE TWELFTH OF NOVEMBER</text>
+  <text x="347.3" y="404" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="end" letter-spacing="0.4" xml:space="preserve"><tspan id="heb_seudah_prefix" data-field="heb_seudah_prefix" data-label="Seudah Prefix" data-editor-hidden="true">DESSERT RECEPTION AT </tspan><tspan id="heb_seudah" data-field="heb_seudah" data-label="Seudah Time" data-autofill="seudah-en:upper">NINE-THIRTY</tspan><tspan id="heb_seudah_suffix" data-field="heb_seudah_suffix" data-label="Seudah Suffix" data-editor-hidden="true"> PM</tspan></text>
+
+  <!-- Venue (4A override) -->
+  <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="347.3" y="422.5" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="end" letter-spacing="0.4">ATERES ELKA</text>
+  <text id="heb_address" data-field="heb_address" data-label="Address" x="347.3" y="441" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="end" letter-spacing="0.4">2905 WALNUT AVENUE</text>
+  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="347.3" y="459.5" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="end" letter-spacing="0.4">OWINGS MILLS, MARYLAND</text>
+
+  <!-- Parents -->
+  <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="347.3" y="486.5" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="end" letter-spacing="0.4">YEHUDA AND LEAH BERKOWITZ</text>
+
+  <!-- Grandparents (existing section, reproduced as-is) -->
+  <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="346.9" y="513" font-family="Arimo" font-size="9" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="start" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+  <text id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents" x="347.5" y="526" font-family="Montserrat" font-size="6.5" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="end" letter-spacing="0.6">DOVID AND ALIZA BERKOWITZ</text>
+  <text id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents" x="347.5" y="540" font-family="Montserrat" font-size="6.5" font-weight="600" font-style="normal" fill="#3A567E" text-anchor="end" letter-spacing="0.6">YERUCHEM AND BROCHA COHEN</text>
+</svg>
