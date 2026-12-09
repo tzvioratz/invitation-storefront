@@ -12,6 +12,7 @@ import { mountMonogramPanel } from "./monogram-panel.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
 import { applyFontMap , createFontPanel, ensureFontLoaded } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
+import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money } from "./pricing.js";
 
 // Template pages are always drawn 400 x 600 CSS px (see editor.css).
 const ART_W = 400, ART_H = 600, PX_PER_IN = 96, MAX_SHEETS = 120;
@@ -333,9 +334,68 @@ function buildSummary() {
     qty.value = sources[0].quantity;
     qty.oninput = () => {
         sources[0].quantity = Math.max(0, Math.round(Number(qty.value)) || 0);
+        updateCurrentPrice();
         buildPrintList();
         renderSheets();
     };
+    updateCurrentPrice();
+}
+
+// Recalculates the order with the current options and quantities.
+function updateCurrentPrice() {
+    if (!invitation || !sources.length) return;
+
+    let box = $("#currentPrice");
+    if (!box) {
+        box = el("div", "current-price");
+        box.id = "currentPrice";
+        $("#orderSummary").after(box);
+    }
+    box.replaceChildren();
+    box.append(el("h3", "current-price-title", "Current price"));
+
+    const dl = el("dl", "order-summary");
+    const row = (label, amount) => dl.append(el("dt", "", label), el("dd", "", amount == null ? "—" : money(amount)));
+
+    // Invitation
+    const inv = sources[0];
+    const qty = inv.quantity;
+    const invTotal = calculateEstimate(invitation, selection, qty);
+    const designFee = qty > 0 ? Number(invitation.designBaseFees?.[selection.design] || 0) : 0;
+    row(`${invitation.title} × ${qty}`, invTotal - designFee);
+    if (designFee > 0) row(`Design fee (${selection.design})`, designFee);
+
+    // Add-ons
+    let total = invTotal;
+    sources.slice(1).forEach(src => {
+        const definition = addOnCatalog?.addOns.find(a => a.id === src.original.addOnId);
+        const label = `${src.title} × ${src.quantity}` + (src.design ? ` · ${src.design.title}` : "");
+        if (!definition) { row(label + " (not in catalog)", null); return; }
+        const t = calculateAddOnTotal(definition, src.design, src.quantity);
+        total += t;
+        row(label, t);
+    });
+
+    row("Total", total);
+    dl.lastElementChild.classList.add("current-price-total");
+    dl.lastElementChild.previousElementSibling.classList.add("current-price-total");
+
+    // Compare with the price saved on the order.
+    const saved = Number(String(order?.raw?.["Estimated Order Total"] ?? "").replace(/[^\d.-]/g, ""));
+    if (order?.raw?.["Estimated Order Total"] && Number.isFinite(saved)) {
+        const diff = total - saved;
+        const text = Math.abs(diff) < 0.005
+            ? "Same as the saved estimate"
+            : `${diff > 0 ? "+" : "−"}${money(Math.abs(diff))} vs. saved estimate (${money(saved)})`;
+        dl.append(el("dt", "", "Change"), el("dd", Math.abs(diff) < 0.005 ? "" : "current-price-changed", text));
+    }
+
+    box.append(dl);
+
+    if (qty > 0 && !getQuantityOptions(invitation).includes(qty)) {
+        box.append(el("p", "current-price-note",
+            `${qty} is not one of the catalog quantities, so the price uses the regular per-card rate.`));
+    }
 }
 
 function buildOptionControls() {
@@ -360,6 +420,7 @@ function buildOptionControls() {
 
         select.addEventListener("change", async () => {
             selection[key] = select.value;
+            updateCurrentPrice();
             if (key === "format") applyCardSizeFromFormat();
             await renderSource(sources[0]);
             refreshPieces();
@@ -476,6 +537,7 @@ function buildAddOnHeader(src, block) {
                 .forEach(k => overrides.delete(k));
 
             await renderSource(src);
+            updateCurrentPrice();
             fillSourceBlock(src);
             refreshPieces();
         });
@@ -493,6 +555,7 @@ function buildAddOnHeader(src, block) {
     qty.value = src.quantity;
     qty.addEventListener("input", () => {
         src.quantity = Math.max(0, Math.round(Number(qty.value)) || 0);
+        updateCurrentPrice();
         buildPrintList();
         renderSheets();
     });

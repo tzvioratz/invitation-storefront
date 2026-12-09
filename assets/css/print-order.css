@@ -347,3 +347,9 @@
     padding-top: .6rem;
     border-top: 1px solid #e5e5e5;
 }
+
+.current-price { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--line); }
+.current-price-title { font-size: 14px; margin: 0 0 10px; }
+.current-price .current-price-total { font-weight: 700; color: var(--navy); padding-top: 4px; border-top: 1px solid var(--line); }
+.current-price .current-price-changed { color: #9a4a1c; font-weight: 600; }
+.current-price-note { font-size: 11px; color: var(--muted); margin: 8px 0 0; }
