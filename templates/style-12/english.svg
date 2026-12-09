@@ -29,15 +29,15 @@
 
 <!-- Opening lines -->
 <text id="eng_gratitude_line" data-field="eng_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="98" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">WITH GRATITUDE TO HASHEM</text>
-<text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="120" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">MR. AND MRS. MOSHE BASCH</text>
-<text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="142" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">MR. AND MRS. YOSSI FRIEDMAN</text>
+<text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="120" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">RABBI AND DR. YISRO CUSHI </text>
+<text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="142" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">RABBI AND MRS. AMRAM AND YOCHEVED LEVI</text>
 <text id="eng_invitation_line1" data-field="eng_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="164" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">REQUEST THE HONOR OF YOUR PRESENCE</text>
 <text id="eng_invitation_line2" data-field="eng_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="187" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
 
 <!-- Names -->
-<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="259" font-family="Libre Bodoni" font-size="25" font-weight="400" font-style="normal" letter-spacing="1.5" fill="#1a1a1a" text-anchor="middle">ARYEH</text>
+<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="259" font-family="Libre Bodoni" font-size="25" font-weight="400" font-style="normal" letter-spacing="1.5" fill="#1a1a1a" text-anchor="middle">MOSHE</text>
 <text id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="298" font-family="Imperial Script" font-size="30" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle">and</text>
-<text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="328" font-family="Libre Bodoni" font-size="25" font-weight="400" font-style="normal" letter-spacing="1.5" fill="#1a1a1a" text-anchor="middle">DEVORAH</text>
+<text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="328" font-family="Libre Bodoni" font-size="25" font-weight="400" font-style="normal" letter-spacing="1.5" fill="#1a1a1a" text-anchor="middle">TZIPI</text>
 
 <!-- Date and time -->
 <text id="eng_date" data-field="eng_date" data-label="Wedding Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="380" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">MONDAY, THE NINETEENTH OF AUGUST</text>

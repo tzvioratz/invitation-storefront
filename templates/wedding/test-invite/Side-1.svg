@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration
+      data-font-family="Playfair Display SC"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Playfair+Display+SC:wght@400&amp;display=swap"
+      data-font-weight="400"
+      data-font-style="normal" />
+    <font-declaration
+      data-font-family="Ballet"
+      data-font-provider="google"
+      data-font-source="https://fonts.googleapis.com/css2?family=Ballet:opsz@16..72&amp;display=swap"
+      data-font-weight="400"
+      data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display+SC:wght@400&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Ballet:opsz@16..72&display=swap");
+    ]]></style>
+  </defs>
+  <rect x="0" y="0" width="396" height="612" fill="#ffffff" />
+  <!-- Opening lines -->
+  <text id="eng_gratitude_line" data-field="eng_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="100" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">WITH GRATITUDE TO HASHEM YISBORACH</text>
+  <text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="124" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">MR. AND MRS. DOVID BRAUN</text>
+  <text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="148" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">RABBI AND MRS. PINCHAS BERGER</text>
+  <text id="eng_invitation_line1" data-field="eng_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="171" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">REQUEST THE HONOUR OF YOUR PRESENCE</text>
+  <text id="eng_invitation_line2" data-field="eng_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="195" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
+  <!-- Script names -->
+  <text xml:space="preserve" x="192" y="281" font-family="Ballet, cursive" font-size="46" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle"><tspan id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" data-center="true">Miri</tspan><tspan id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" font-size="25" dy="15"> and</tspan></text>
+  <text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="216" y="334" font-family="Ballet, cursive" font-size="46" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle">Moishe</text>
+  <!-- Date and time -->
+  <text id="eng_date" data-field="eng_date" data-label="Wedding Date" data-autofill="date-styled:upper" x="198" y="395" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">MONDAY, THE TWENTIETH OF MARCH</text>
+  <text xml:space="preserve" x="198" y="419" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-en:upper">SIX-THIRTY</tspan><tspan id="eng_kabulas_punim_suffix" data-field="eng_kabulas_punim_suffix" data-label="Kabulas Punim Suffix" data-editor-hidden="true"> IN THE EVENING</tspan></text>
+  <text xml:space="preserve" x="198" y="443" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN-THIRTY</tspan></text>
+  <!-- Venue -->
+  <text id="eng_venue" data-field="eng_venue" data-label="Venue" x="198" y="475" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">ATERES ELKA</text>
+  <text id="eng_address" data-field="eng_address" data-label="Address" x="198" y="498" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">2905 WALNUT AVENUE</text>
+  <text id="eng_city_state" data-field="eng_city_state" data-label="City, State" x="198" y="522" font-family="Playfair Display SC, serif" font-size="10" font-weight="400" font-style="normal" letter-spacing="0.3" fill="#111111" text-anchor="middle">OWINGS MILLS, MARYLAND</text>
+</svg>

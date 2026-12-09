@@ -31,15 +31,15 @@
 
   <!-- Hosts / gratitude block -->
   <text id="eng_gratitude_line" data-field="eng_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="130" font-family="Cormorant Garamond, serif" font-size="11" font-weight="500" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.5">WITH GRATITUDE TO HASHEM YISBORACH</text>
-  <text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="152" font-family="Cormorant Garamond, serif" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle" letter-spacing="0.8">RABBI AND MRS. AARON ROSENBAUM</text>
-  <text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="170" font-family="Cormorant Garamond, serif" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle" letter-spacing="0.8">MR. AND MRS. YITZCHOK FELDMAN</text>
+  <text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="152" font-family="Cormorant Garamond, serif" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle" letter-spacing="0.8">RABBI AND DR. YISRO CUSHI </text>
+  <text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="170" font-family="Cormorant Garamond, serif" font-size="12" font-weight="600" fill="#1a1a1a" text-anchor="middle" letter-spacing="0.8">RABBI AND MRS. AMRAM AND YOCHEVED LEVI</text>
   <text id="eng_invitation_line1" data-field="eng_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="192" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2">WOULD BE HONORED BY YOUR PRESENCE</text>
   <text id="eng_invitation_line2" data-field="eng_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="210" font-family="Cormorant Garamond, serif" font-size="11" font-weight="400" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.2">AT THE MARRIAGE OF THEIR CHILDREN</text>
 
   <!-- Couple names in script -->
-  <text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="270" font-family="Great Vibes, cursive" font-size="48" font-weight="400" fill="#1a1a1a" text-anchor="middle">Aliza</text>
+  <text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="270" font-family="Great Vibes, cursive" font-size="48" font-weight="400" fill="#1a1a1a" text-anchor="middle">Tzipi</text>
   <text id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="300" font-family="Great Vibes, cursive" font-size="28" font-weight="400" fill="#1a1a1a" text-anchor="middle">&amp;</text>
-  <text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="340" font-family="Great Vibes, cursive" font-size="48" font-weight="400" fill="#1a1a1a" text-anchor="middle">Boruch</text>
+  <text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="340" font-family="Great Vibes, cursive" font-size="48" font-weight="400" fill="#1a1a1a" text-anchor="middle">Moshe</text>
 
   <!-- Date and times -->
   <text id="eng_date" data-field="eng_date" data-label="Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="390" font-family="Cormorant Garamond, serif" font-size="12" font-weight="500" fill="#1a1a1a" text-anchor="middle" letter-spacing="1.5">SUNDAY, THE TWELFTH OF NOVEMBER</text>

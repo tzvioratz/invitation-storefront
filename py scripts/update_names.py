@@ -57,19 +57,19 @@ from pathlib import Path
 NAMES = {
     "eng": {
         "chosson": "Moshe",
-        "kallah": "Leah",
-        "chosson_parents": "Rabbi and Mrs. Avi Fried",
-        "kallah_parents": "Rabbi and Mrs. Raphael Gold",
+        "kallah": "Tzipi",
+        "chosson_parents": "Rabbi and Mrs. Amram and Yocheved Levi",
+        "kallah_parents": "Rabbi and Dr. Yisro Cushi ",
         "chosson_grandparents": None,
         "kallah_grandparents": None,
     },
     "heb": {
         "chosson": "משה",
-        "kallah": "לאה מרים",
-        "chosson_parents": "אברהם ובתשבע פריד",
-        "kallah_parents": "רפאל ואסתר שרה גאלד",
-        "chosson_grandparents": ["הרב חיים מנחם וחוה בערגער", "מרת יהודית רייך"],
-        "kallah_grandparents": ["הרב משה ולאה בראון", "הרב יצחק מאיר ושרה פרידמאן"],
+        "kallah": "צפורה",
+        "chosson_parents": "עמרם ויוכבד לוי",
+        "kallah_parents": "יתרו ואסתר כושי",
+        "chosson_grandparents": ["הרב קהת ומלכה ", "הרב לוי ועדינה "],
+        "kallah_grandparents": ["הרב רעואל ולאה", "הרב יצחק מאיר ושרה "],
     },
 }
 

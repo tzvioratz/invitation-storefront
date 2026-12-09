@@ -28,8 +28,9 @@
 /* Grid of occasion buttons */
 .occasion-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-    gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 260px));
+    justify-content: center;
+    gap: 25px;
 }
 
 .occasion-card {
@@ -37,7 +38,7 @@
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    min-height: 190px;
+    min-height: 250px;
     padding: 26px 26px 22px;
     border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
     border-radius: 4px;
@@ -59,7 +60,7 @@
     position: absolute;
     left: 0;
     bottom: 0;
-    height: 2px;
+    height: 4px;
     width: 100%;
     background: currentColor;
     transform: scaleX(0);
@@ -135,7 +136,7 @@
 
 .occasion-arrow {
     position: absolute;
-    top: 22px;
+    top: 35px;
     right: 24px;
     font-size: 1.2rem;
     opacity: 0.35;

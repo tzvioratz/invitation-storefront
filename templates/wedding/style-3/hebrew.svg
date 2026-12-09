@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+<metadata>
+  <font-declaration
+    data-font-family="Open Sans"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Open Sans"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
+
+<text id="heb_opening_blessing" data-field="heb_opening_blessing" data-label="Opening Blessing" data-editor-hidden="true" x="198" y="67" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">בעזרת השם יתברך</text>
+<text id="heb_opening_verse" data-field="heb_opening_verse" data-label="Opening Verse" data-editor-hidden="true" x="198" y="85" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">נעלה את ירושלים על ראש שמחתנו</text>
+<text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="115" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשי"ת</text>
+<text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="135" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את קרובינו וידידינו</text>
+<text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="153" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">להשתתף בשמחת כלולות בנינו היקרים</text>
+
+<line x1="124" y1="186" x2="272" y2="186" stroke="#333333" stroke-width="0.6"/>
+
+<text id="heb_chosson_title" data-field="heb_chosson_title" data-label="Chosson Title" data-editor-hidden="true" x="284" y="221" font-family="'Open Sans', sans-serif" font-size="8.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">החתן</text>
+<text id="heb_chosson" data-field="heb_chosson" data-label="Chosson's Name" x="204" y="222" font-family="'Open Sans', sans-serif" font-size="23" font-weight="500" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">משה דוד הכהן</text>
+<text id="heb_chosson_honorific" data-field="heb_chosson_honorific" data-label="Chosson's Honorific" data-editor-hidden="true" x="92" y="221" font-family="'Open Sans', sans-serif" font-size="8.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">נ"י</text>
+<text id="heb_names_connector" data-field="heb_names_connector" data-label="Names Connector" data-editor-hidden="true" x="188" y="236" font-family="'Open Sans', sans-serif" font-size="8.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">עב"ג</text>
+<text id="heb_kallah_title" data-field="heb_kallah_title" data-label="Kallah Title" data-editor-hidden="true" x="237" y="265" font-family="'Open Sans', sans-serif" font-size="8.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">הכלה</text>
+<text id="heb_kallah" data-field="heb_kallah" data-label="Kallah's Name" x="193" y="266" font-family="'Open Sans', sans-serif" font-size="23" font-weight="500" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">שירה</text>
+<text id="heb_kallah_honorific" data-field="heb_kallah_honorific" data-label="Kallah's Honorific" data-editor-hidden="true" x="154" y="265" font-family="'Open Sans', sans-serif" font-size="8.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">תחי'</text>
+
+<line x1="124" y1="278" x2="272" y2="278" stroke="#333333" stroke-width="0.6"/>
+
+<text id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true" x="198" y="320" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">שתתקיים אי"ה למזל טוב בשעה טובה ומוצלחת</text>
+<text xml:space="preserve" x="198" y="338" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="ב{day-he}">ביום שני</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">ויקרא</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Hebrew Date" data-autofill="hdate-or-he">אור לכ"ח אדר תשפ"ד</tspan></text>
+<text xml:space="preserve" x="198" y="357" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_kabulas_punim_prefix" data-field="heb_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">קבלת פנים בשעה </tspan><tspan id="heb_kabulas_punim" data-field="heb_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-he">שש וחצי</tspan><tspan id="heb_kabulas_punim_suffix" data-field="heb_kabulas_punim_suffix" data-label="Kabulas Punim Suffix" data-editor-hidden="true"> בערב</tspan></text>
+<text xml:space="preserve" x="198" y="376" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_chuppah_prefix" data-field="heb_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">החופה בשעה </tspan><tspan id="heb_chuppah" data-field="heb_chuppah" data-label="Chuppah Time" data-autofill="chuppa-he">שבע וחצי</tspan></text>
+
+<text id="heb_venue" data-field="heb_venue" data-label="Venue" x="198" y="407" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">עטרת עלקא</text>
+<text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="427" font-family="'Open Sans', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">אוויגס מילז, מרילנד</text>
+
+<text id="heb_chosson_parents_caption" data-field="heb_chosson_parents_caption" data-label="Chosson's Parents Caption" data-editor-hidden="true" x="275" y="459" font-family="'Open Sans', sans-serif" font-size="8.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">הורי החתן</text>
+<text id="heb_kallah_parents_caption" data-field="heb_kallah_parents_caption" data-label="Kallah's Parents Caption" data-editor-hidden="true" x="122" y="459" font-family="'Open Sans', sans-serif" font-size="8.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">הורי הכלה</text>
+<text id="heb_chosson_parents" data-field="heb_chosson_parents" data-label="Chosson's Parents" x="275" y="477" font-family="'Open Sans', sans-serif" font-size="10.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">אליהו הכהן ונחמה שווארץ</text>
+<text id="heb_kallah_parents" data-field="heb_kallah_parents" data-label="Kallah's Parents" x="122" y="477" font-family="'Open Sans', sans-serif" font-size="10.5" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">אברהם וגיטל פרידמן</text>
+
+<text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="198" y="509" font-family="'Open Sans', sans-serif" font-size="10" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+
+<text id="heb_chosson_grandparents" data-field="heb_chosson_grandparents" data-label="Chosson's Grandparents" data-multiline="true" x="275" y="526" font-family="'Open Sans', sans-serif" font-size="9.3" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="275" dy="0">ר' חיים הכהן וחוה שווארץ</tspan><tspan x="275" dy="13">מרת לאה רייך</tspan><tspan x="275" dy="14" font-size="7.5">אשת המנוח הרב יעקב ז"ל</tspan></text>
+<text id="heb_kallah_grandparents" data-field="heb_kallah_grandparents" data-label="Kallah's Grandparents" data-multiline="true" x="121" y="526" font-family="'Open Sans', sans-serif" font-size="9.3" font-weight="400" font-style="normal" fill="#111111" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="121" dy="0">הרב משה מאיר וחנה פרידמן</tspan><tspan x="121" dy="13">ר' יצחק מאיר ושרה גולנברג</tspan><tspan x="121" dy="12">מרת חי' רייזל שטיין</tspan></text>
+</svg>
