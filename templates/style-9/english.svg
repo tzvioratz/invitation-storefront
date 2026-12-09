@@ -17,7 +17,7 @@
 
 <!-- Monogram and rule -->
 <text id="eng_monogram" data-field="eng_monogram" data-label="Monogram" x="48" y="85" font-family="Cormorant SC" font-size="44" font-weight="500" font-style="normal" fill="#111111" text-anchor="start">M</text>
-<line x1="84" y1="73" x2="142" y2="73" stroke="#111111" stroke-width="0.75" />
+<line data-follow="eng_monogram"  x1="84" y1="73" x2="142" y2="73" stroke="#111111" stroke-width="0.75" />
 
 <!-- Parents and invitation lines -->
 <text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="48" y="141" font-family="Cormorant SC" font-size="11" font-weight="500" font-style="normal" letter-spacing="0.4" fill="#111111" text-anchor="start">Rabbi and Dr. Yisro Cushi </text>

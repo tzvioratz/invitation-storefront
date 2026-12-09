@@ -288,10 +288,15 @@ export async function computeTokens({
     const motzei = roll && date.getDay() === 6;
     tokens['hday-label-he'] = motzei ? 'מוצאי שבת קודש' : tokens['day-he'];
     if (afterSunset != null) {
-      tokens['hdate-label-he'] = motzei
-        ? `מוצאי שבת קודש ${tokens['hdate-he']}`
-        : `${tokens['day-he']} ${roll ? 'אור ל' : ''}${tokens['hdate-he']}`;
-    }
+  tokens['hdate-label-he'] = motzei
+    ? `מוצאי שבת קודש ${tokens['hdate-he']}`
+    : `${tokens['day-he']} ${roll ? 'אור ל' : ''}${tokens['hdate-he']}`;
+  // Date only, no weekday (for templates that put the weekday in a separate field):
+  //   before sunset: כ״ז אדר תשפ״ד      after sunset: אור לכ״ח אדר תשפ״ד
+  tokens['hdate-or-he'] = motzei
+    ? tokens['hdate-he']
+    : `${roll ? 'אור ל' : ''}${tokens['hdate-he']}`;
+}
 
     const hdDay = new HDate(new Date(y, mo, d)); // parsha = the Shabbos on/after the picked day itself
 
@@ -349,7 +354,7 @@ const DATE_TOKENS = new Set([
   ...['h', 'nh'].flatMap((p) =>
     ['day-he', 'month-he', 'year-he', 'date-he', 'day-num', 'month-en', 'year-num', 'day-ordinal-words', 'year-words', 'date-en']
       .map((x) => p + x)),
-  'hday-label-he', 'hdate-label-he',
+  'hday-label-he', 'hdate-label-he', 'hdate-or-he',
   'parsha-en', 'parsha-name-en', 'parsha-he', 'parsha-name-he',
 ]);
 
@@ -579,8 +584,7 @@ export function mountEventPicker({
   const waitingFor = (name) => {
     const k = timeKeyOf(name);
     if (k) return `a ${labelOf(k)} time`;
-    if (name === 'hdate-label-he' && anchorKey) return `a ${labelOf(anchorKey)} time`;
-    return null;
+if ((name === 'hdate-label-he' || name === 'hdate-or-he') && anchorKey) return `a ${labelOf(anchorKey)} time`;    return null;
   };
 
   // Which fields we've hidden, so we can show them again when the date is cleared.

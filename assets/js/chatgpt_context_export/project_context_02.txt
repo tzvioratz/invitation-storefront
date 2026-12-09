@@ -1,1407 +1,696 @@
 
 =========================
-FILE: /editor.js
+FILE: /BarMitzva/4.svg
 =========================
-import { getStoreData, getInvitation } from "./data.js";
-import { renderInvitation, updateRenderedWording } from "./template-renderer.js";
-import { validatePricing } from "./pricing.js";
-import { CONFIG } from "./config.js";
-import { getActiveAddOns, isAddOnAvailableForInvitation } from "./addons-data.js";
-import { createAdvancedControls } from "./field-advanced.js";
-import { getLineHost, createExtraLine, removeExtraLine } from "./line-manager.js";
-import { mountEventPicker } from "./event-autofill.js";
-import { initTour } from "./tour.js";
-import steps from "./tour-steps.js";
-import { mountMonogramPanel } from "./monogram-panel.js";
-import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages } from "./monogram.js";
-import { editor, hooks } from "./editor-state.js";
-import { initDraft } from "./draft-store.js";
-import { $, esc, svgOf } from "./dom.js";
-import { createHebrewKeyboard } from "./hebrew-keyboard.js";
-import { setupZoomPreview } from "./zoom-preview.js";
-import { initReviewFlow } from "./review-flow.js";
-import { initReviewButton } from "./order-model.js";
-import { buildOptions, buildQuantityOptions } from "./options-panel.js";
-import { buildAddOnControls } from "./addons-panel.js";
-import { buildFields } from "./field-panel.js";
-import { createEventActions } from "./event-actions.js";
-import { drawPages, syncMonogramThumbs, initPreviewControls } from "./preview.js";
-import { updatePrice } from "./invoice.js";
-import { getDraftState, applyDraftState, addResetButton } from "./editor-draft.js";
-import { createFontPanel } from "./font-picker.js";
-
-
-initTour({ steps });
-const params = new URLSearchParams(location.search),
-    id = params.get("id");
-
-Object.assign(hooks, { refresh, redraw: drawPages, rebuildFields: buildFields, updatePrice });
-
-initReviewFlow();
-initReviewButton();
-initPreviewControls();
-
-try {
-    const data = await getStoreData();
-    editor.invitation = getInvitation(data, id);
-    if (!editor.invitation) throw new Error("This invitation is not available.");
-    $("#editorTitle").textContent = editor.invitation.title;
-    $("#returnLink").href = "../invitation/?id=" + encodeURIComponent(id);
-    // Make sure the invitation's pricing configuration is valid.
-    validatePricing(editor.invitation);
-
-    editor.selection = {
-        format: editor.invitation.formats[0],
-        paper: editor.invitation.papers[0],
-        design: editor.invitation.designOptions[0]
-    };
-
-    buildQuantityOptions();
-    buildOptions();
-
-    editor.rendered = await renderInvitation({
-        invitation: editor.invitation,
-        target: document.createElement("div"),
-        wording: editor.wording,
-        options: editor.selection
-    });
-    buildFields();
-    setupZoomPreview();
-    addResetButton();
-    drawPages();
-
-    editor.monogramPanel = mountMonogramPanel($("#monogramPanel"), {
-        getSvg: () => svgOf($("#largePreview")),
-        getMono: () => editor.mono,
-        setMono: (m) => {
-            editor.mono = m;
-        },
-        getPage: () => editor.activePage,
-        getPageLabel: (i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`,
-        redraw: () => drawPages(),
-        onChange: syncMonogramThumbs
-    });
-
-    // Date & times picker (autofills fields tagged with data-autofill)
-    editor.pickerSlot = document.createElement("div");
-    $("#fieldControls").before(editor.pickerSlot);
-
-    mountEventPicker({
-        container: editor.pickerSlot,
-        getTargets: () =>
-            editor.rendered.fields
-                .filter((f) => !editor.removedFields.includes(f.id) && !editor.extraLines.some((e) => e.id === f.id))
-                .map((f) => ({
-                    id: f.id,
-                    label: f.label,
-                    maxLength: f.maxLength,
-                    template:
-                        f.autofill ?? f.occurrences.map((o) => o.node?.getAttribute?.("data-autofill")).find(Boolean)
-                }))
-                .filter((t) => t.template),
-        setField: (fieldId, value) => {
-            editor.wording[fieldId] = value;
-            const input = document.querySelector(`#fieldControls [data-field="${CSS.escape(fieldId)}"]`);
-            if (input) input.value = value;
-        },
-        onApplied: () => {
-            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
-            drawPages();
-        },
-        actions: createEventActions()
-    });
-
-const fontSlot = document.createElement("div");
-    $("#fieldControls").before(fontSlot);
-    const fontPanel = createFontPanel({
-        host: fontSlot,
-        getSvgs: () => [...document.querySelectorAll("#largePreview svg, #pageThumbs svg")],
-        state: editor,
-        isLocked: (el) => {
-            const id = el.closest("[data-field]")?.dataset.field;
-            return !!(id && editor.fieldStyles[id]?.fontFamily);
-        },
-        onChange: () => editor.draft?.save?.()
-    });
-    hooks.syncFonts = fontPanel.sync;
-    
-    // Load and display optional add-ons.
-    editor.availableAddOns = await getActiveAddOns();
-
-    await buildAddOnControls();
-
-    console.log("Add-on controls built.");
-
-    updatePrice();
-
-    editor.draft = initDraft({
-        templateId: editor.invitation.id,
-        root: document,
-        bannerHost: $("#fieldControls").parentElement,
-        getState: getDraftState,
-        applyState: applyDraftState
-    });
-} catch (e) {
-    console.error(e);
-    $("#editorTitle").textContent = "Unable to load invitation";
-    $("#fieldControls").textContent = e.message;
-}
-
-function refresh() {
-    const target = document.createElement("div");
-    return renderInvitation({
-        invitation: editor.invitation,
-        target,
-        wording: editor.wording,
-        styles: editor.fieldStyles,
-        extraLines: editor.extraLines,
-        removedFields: editor.removedFields,
-        options: editor.selection
-    }).then((r) => {
-        editor.rendered = r;
-        drawPages();
-        updatePrice();
-    });
-}
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Rubik" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Rubik" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+    <font-declaration data-font-family="Michroma" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Michroma&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Michroma&display=swap");
+]]></style>
+  </defs>
+
+  <!-- Landscape design (612 x 396) turned 90 degrees clockwise onto the portrait page (G1) -->
+  <g transform="translate(396,0) rotate(90)">
+
+    <!-- Navy border band with white field -->
+    <rect x="5.65" y="5.65" width="600.7" height="384.7" fill="#FFFFFF" stroke="#3A567E" stroke-width="11.3" />
+
+    <!-- Name block -->
+    <text id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name" x="305.5" y="85" font-family="Rubik" font-size="44" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" direction="rtl" unicode-bidi="embed" letter-spacing="6">אליעזר</text>
+    <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="306.3" y="113" font-family="Michroma" font-size="20" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1.5">ELIEZER</text>
+
+    <!-- Body -->
+    <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="305.5" y="167" font-family="Rubik" font-size="10.5" font-weight="500" font-style="normal" fill="#3A567E" text-anchor="middle" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשם יתברך</text>
+    <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="305.5" y="183" font-family="Michroma" font-size="6.5" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1">WE TAKE PLEASURE IN INVITING YOU TO JOIN US</text>
+    <text x="305.5" y="199" font-family="Michroma" font-size="6.5" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1" direction="ltr" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true">AT THE SEUDAS BAR MITZVAH OF OUR DEAR SON </tspan><tspan id="heb_bar_mitzvah_name_english2" data-field="heb_bar_mitzvah_name_english2" data-label="Bar Mitzvah Boy's English Name (2)">ELIEZER </tspan><tspan id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true" font-family="Rubik" font-size="9" font-weight="500" letter-spacing="0">נ״י</tspan></text>
+    <text x="305.5" y="215" font-family="Michroma" font-size="6.5" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1" direction="ltr" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled:upper">MONDAY, THE FOURTH OF NOVEMBER</tspan><tspan id="heb_dates_separator" data-field="heb_dates_separator" data-label="Separator Between Dates" data-editor-hidden="true"> | </tspan><tspan font-family="Rubik" font-size="10.5" font-weight="500" letter-spacing="0"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="day-he">יום שני</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Date" data-autofill="hdate-or-he">אור לד׳ חשון תשפ״ה</tspan></tspan></text>
+    <text x="305.5" y="231" font-family="Michroma" font-size="6.5" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1" xml:space="preserve"><tspan id="heb_seudah" data-field="heb_seudah" data-label="Seudah Time" data-autofill="seudah-en:upper">SEVEN-THIRTY</tspan><tspan id="heb_seudah_suffix" data-field="heb_seudah_suffix" data-label="Seudah Suffix" data-editor-hidden="true"> PM</tspan></text>
+
+    <!-- Venue (4A override) -->
+    <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="305.5" y="247" font-family="Michroma" font-size="6.5" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1">ATERES ELKA</text>
+    <text id="heb_address" data-field="heb_address" data-label="Address" x="305.5" y="263" font-family="Michroma" font-size="6.5" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1">2905 WALNUT AVENUE</text>
+    <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="305.5" y="279" font-family="Michroma" font-size="6.5" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1">OWINGS MILLS, MARYLAND</text>
+
+    <!-- Parents -->
+    <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="305.5" y="310" font-family="Michroma" font-size="6.5" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="1">YAAKOV AND ESTI LEFKOWITZ</text>
+
+    <!-- Grandparents (existing section, reproduced as-is) -->
+    <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="305.5" y="338" font-family="Rubik" font-size="8" font-weight="500" font-style="normal" fill="#3A567E" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+    <text x="305.5" y="354" font-family="Michroma" font-size="5.8" font-weight="400" font-style="normal" fill="#3A567E" text-anchor="middle" letter-spacing="0.8" xml:space="preserve"><tspan id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents">DOVID AND ALIZA LEFKOWITZ</tspan><tspan id="heb_grandparents_separator" data-field="heb_grandparents_separator" data-label="Grandparents Separator" data-editor-hidden="true"> | </tspan><tspan id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents">YERUCHEM AND LEAH COHEN</tspan></text>
+  </g>
+</svg>
 
 =========================
-FILE: /event-actions.js
+FILE: /BarMitzva/5.svg
 =========================
-import { editor, hooks } from "./editor-state.js";
-import { getLineHost, createExtraLine, removeExtraLine } from "./line-manager.js";
-import { updateRenderedWording } from "./template-renderer.js";
-
-export function createEventActions() {
-  return {
-  
-        canSplit: (fieldId) => {
-            const f = editor.rendered.fields.find((x) => x.id === fieldId);
-            return !!getLineHost(f?.occurrences[0]?.node);
-        },
-        split: async (fieldId, first, second) => {
-            const entry = createExtraLine(editor.extraLines, fieldId, "below");
-            editor.extraLines = [...editor.extraLines, entry];
-            if (editor.fieldStyles[fieldId]) editor.fieldStyles[entry.id] = { ...editor.fieldStyles[fieldId] };
-            editor.wording[fieldId] = first;
-            editor.wording[entry.id] = second;
-            await hooks.refresh();
-            hooks.rebuildFields();
-            return entry.id;
-        },
-        unsplit: async (fieldId, extraId) => {
-            editor.extraLines = removeExtraLine(editor.extraLines, extraId);
-            delete editor.wording[extraId];
-            delete editor.fieldStyles[extraId];
-            editor.revealedHidden.delete(extraId);
-            await hooks.refresh();
-            hooks.rebuildFields();
-        },
-                canShrink: (fieldId) => {
-            const f = editor.rendered.fields.find((x) => x.id === fieldId);
-            return Number.isFinite(parseFloat(f?.styleDefaults?.fontSize));
-        },
-        shrink: (fieldId, value) => {
-            const f = editor.rendered.fields.find((x) => x.id === fieldId);
-            const base = parseFloat(f.styleDefaults.fontSize);
-            const wanted = Number(f.maxLength) / value.length;      // e.g. 40 / 59 = 0.68
-            const ratio = Math.max(0.6, Math.min(1, wanted));       // never below 60%
-
-            if (!editor.shrinkBackup.has(fieldId)) {
-                editor.shrinkBackup.set(fieldId, editor.fieldStyles[fieldId]?.fontSize);   // remember any manual size
-            }
-            editor.fieldStyles[fieldId] = {
-                ...(editor.fieldStyles[fieldId] || {}),
-                fontSize: Math.max(6, Math.floor(base * ratio))
-            };
-
-            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
-            hooks.redraw();
-            hooks.rebuildFields();            // refreshes the Size box in "Advanced"
-            return wanted >= 0.6;     // false = hit the floor, may still be tight
-        },
-        unshrink: (fieldId) => {
-            const previous = editor.shrinkBackup.get(fieldId);
-            editor.shrinkBackup.delete(fieldId);
-            const next = { ...(editor.fieldStyles[fieldId] || {}) };
-            if (previous == null) delete next.fontSize; else next.fontSize = previous;
-            if (Object.keys(next).length) editor.fieldStyles[fieldId] = next;
-            else delete editor.fieldStyles[fieldId];
-
-            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
-            hooks.redraw();
-            hooks.rebuildFields();
-        }
-    }
-  
-  
-}
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+    <font-declaration data-font-family="Montserrat" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&amp;display=swap" data-font-weight="300" data-font-style="normal" />
+    <font-declaration data-font-family="Marcellus" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Marcellus&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Marcellus&display=swap");
+]]></style>
+  </defs>
+
+  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
+
+  <!-- Vertical name, reading bottom to top (G7) -->
+  <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="78.5" y="205.3" transform="rotate(-90 78.5 205.3)" font-family="Montserrat" font-size="37.5" font-weight="300" font-style="normal" fill="#262323" text-anchor="start" letter-spacing="1.3">YAAKOV</text>
+
+  <!-- Vertical rule -->
+  <line x1="97.1" y1="32.2" x2="97.1" y2="522.5" stroke="#262323" stroke-width="1.3" />
+
+  <!-- Hebrew opening block (left-aligned at x 127.6) -->
+  <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="127.6" y="250.8" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשי״ת</text>
+  <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="127.6" y="269" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את כבודכם</text>
+  <text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true" x="127.6" y="287.2" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">להשתתף בשמחת הבר מצוה</text>
+  <text id="heb_bar_mitzvah_title" data-field="heb_bar_mitzvah_title" data-label="Bar Mitzvah Title" data-editor-hidden="true" x="127.6" y="305.4" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">של בננו היקר</text>
+
+  <!-- Hebrew name with honorific -->
+  <text x="127.6" y="337" font-family="Arimo" font-size="20" font-weight="400" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name">שמואל יעקב </tspan><tspan id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true" font-size="10">נ״י</tspan></text>
+
+  <!-- Hebrew aliyah lines -->
+  <text id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true" x="127.6" y="364.3" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed">העליה לתורה תתקיים אי״ה</text>
+  <text x="127.6" y="382.5" font-family="Arimo" font-size="11" font-weight="500" font-style="normal" fill="#262323" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="ב{day-he}">בשבת קודש</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">בא</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Date" data-autofill="hdate-he">י׳ שבט תשפ״ה</tspan></text>
+
+  <!-- English details -->
+  <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled-nodow:upper" x="127.6" y="400.9" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">THE EIGHTH OF JANUARY, 2025</text>
+
+  <!-- Venue (4A override) -->
+  <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="127.6" y="419.5" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">ATERES ELKA</text>
+  <text id="heb_address" data-field="heb_address" data-label="Address" x="127.6" y="436.9" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">2905 WALNUT AVENUE</text>
+  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="127.6" y="455.5" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">OWINGS MILLS, MARYLAND</text>
+
+  <text x="127.6" y="472.9" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">EIGHT-FIFTEEN</tspan></text>
+  <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="127.6" y="491.5" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">KIDDUSH FOLLOWING DAVENING</text>
+
+  <!-- Parents -->
+  <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="127.6" y="520.9" font-family="Marcellus" font-size="8.3" font-weight="400" font-style="normal" fill="#262323" text-anchor="start">SHIMON AND ROCHEL LEAH STERN</text>
+
+  <!-- Grandparents (4B addition, centred on the text column) -->
+  <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="248.5" y="543" font-family="Arimo" font-size="8.5" font-weight="400" font-style="normal" fill="#262323" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+  <text id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents" data-multiline="true" x="315" y="559" font-family="Arimo" font-size="8.5" font-weight="500" font-style="normal" fill="#262323" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="315" dy="0">הרב חיים מנחם וחוה בערגער</tspan><tspan x="315" dy="14.5">מרת יהודית רייך</tspan></text>
+  <text id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents" data-multiline="true" x="182" y="559" font-family="Arimo" font-size="8.5" font-weight="500" font-style="normal" fill="#262323" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="182" dy="0">הרב משה ולאה בראון</tspan><tspan x="182" dy="14.5">הרב יצחק מאיר ושרה פרידמאן</tspan></text>
+</svg>
 
 =========================
-FILE: /event-autofill.js
+FILE: /BarMitzva/6.svg
 =========================
-/**
- * event-autofill.js  (shared module)
- *
- * A date picker + three time dropdowns (Kabalas Ponim, Chuppa, Simchas Chosson
- * V'Kalla) that auto-fill every invitation field tagged with `data-autofill`
- * in the SVG templates.
- *
- * Nothing template-specific lives here: each template says what a field
- * should contain, e.g.
- *
- *   <text data-field="card2_dateline"
- *         data-autofill="{day-en}, the {date-ordinal-words} of {month-en}">
- *   <text data-field="card2_hebdate"  data-autofill="hdate-label-he">
- *   <text data-field="card2_parsha"   data-autofill="parsha-he">
- *   <text data-field="card2_kabalas"  data-autofill="kabalas-en:upper">
- *   <text data-field="card2_simcha"   data-autofill="simcha-en">
- *
- * Values go through your existing setField(name, value), so they end up in the
- * normal wording state -> order JSON -> print page. No backend/print changes.
- *
- * Fields that were auto-filled are hidden in the editor (via setFieldHidden).
- */
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Allison" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Allison&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Karantina" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Karantina" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&amp;display=swap" data-font-weight="700" data-font-style="normal" />
+    <font-declaration data-font-family="Oswald" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Oswald:wght@400;500&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Allison&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Karantina:wght@400;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Oswald:wght@400;500&display=swap");
+]]></style>
+  </defs>
 
-export const VERSION = 'styles-v7';
-const HEBCAL_URL = 'https://cdn.jsdelivr.net/npm/@hebcal/core@5/+esm'; // pin or vendor if you prefer
-let hebcalPromise = null;
-export function loadHebcal() {
-  return (hebcalPromise ??= import(HEBCAL_URL));
-}
+  <!-- Landscape design (612 x 396) turned 90 degrees clockwise onto the portrait page (G1) -->
+  <g transform="translate(396,0) rotate(90)">
 
-/** ZIP used for sunset when the customer doesn't enter one. */
-export const DEFAULT_ZIP = '21117';
-/** Offline fallback for DEFAULT_ZIP (Owings Mills, MD), used if the ZIP lookup fails. Override with the `location` option. */
-export const DEFAULT_LOCATION = { name: 'Owings Mills, MD', lat: 39.4154, lon: -76.7797, elevation: 0, tzid: 'America/New_York' };
+    <rect x="0" y="0" width="612" height="396" fill="#FFFFFF" />
 
-const zipCache = new Map();
-/**
- * US ZIP -> {name, lat, lon, elevation, tzid} via Hebcal's public API (the same data Hebcal uses for candle lighting).
- * Rejects if the ZIP is unknown or the request fails.
- */
-export function lookupZip(zip) {
-  if (!zipCache.has(zip)) {
-    const p = fetch(`https://www.hebcal.com/shabbat?cfg=json&zip=${encodeURIComponent(zip)}`)
-      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .then((j) => {
-        const l = j && j.location;
-        if (!l || l.latitude == null || l.longitude == null || !l.tzid) throw new Error('ZIP not found');
-        return { name: l.title || l.city || zip, lat: Number(l.latitude), lon: Number(l.longitude), elevation: 0, tzid: l.tzid };
-      });
-    p.catch(() => zipCache.delete(zip));
-    zipCache.set(zip, p);
-  }
-  return zipCache.get(zip);
-}
+    <!-- Opening lines (left-aligned at x 35.9) -->
+    <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="35.9" y="64.5" font-family="Karantina" font-size="14" font-weight="700" font-style="normal" fill="#1E1E1E" text-anchor="end" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשם יתברך</text>
+    <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="35.9" y="85.3" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">WE TAKE PLEASURE IN INVITING YOU TO JOIN US</text>
+    <text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true" x="35.9" y="105.6" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">AT THE SIMCHAS BAR MITZVAH OF OUR DEAR SON</text>
 
-/** The time dropdowns. Token names are `<key>-en`, `<key>-num`, `<key>-num-ampm`, `<key>-he`. */
-const TIME_KEYS = ['kabalas', 'chuppa', 'simcha'];
+    <!-- Hebrew name with honorific -->
+    <text x="35.9" y="142.4" font-family="Karantina" font-size="24" font-weight="400" font-style="normal" fill="#1E1E1E" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name">ישראל </tspan><tspan id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true" font-size="13">נ״י</tspan></text>
 
-/* ───────────── English number words ───────────── */
+    <!-- Details -->
+    <text x="35.9" y="170.5" font-family="Karantina" font-size="14" font-weight="700" font-style="normal" fill="#1E1E1E" text-anchor="end" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true">שתתקיים אי״ה </tspan><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="day-he">שבת קודש</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">בשלח</tspan></text>
+    <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled-nodow:upper" x="35.9" y="191.6" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">THE EIGHTH OF FEBRUARY, 2025</text>
 
-const ONES = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
-  'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
-const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
-const IRREGULAR_ORD = { one: 'first', two: 'second', three: 'third', five: 'fifth', eight: 'eighth', nine: 'ninth', twelve: 'twelfth' };
+    <!-- Venue (4A override) -->
+    <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="35.9" y="212" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">ATERES ELKA</text>
+    <text id="heb_address" data-field="heb_address" data-label="Address" x="35.9" y="232.4" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">2905 WALNUT AVENUE</text>
+    <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="35.9" y="252.8" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">OWINGS MILLS, MARYLAND</text>
 
-const below100 = (n) => (n < 20 ? ONES[n] : TENS[Math.floor(n / 10)] + (n % 10 ? '-' + ONES[n % 10] : ''));
-const below1000 = (n) => {
-  const h = Math.floor(n / 100), r = n % 100;
-  return [h ? ONES[h] + ' hundred' : '', r ? below100(r) : ''].filter(Boolean).join(' ');
-};
-/** 1..9999 -> "two thousand twenty-six" */
-export function numberWords(n) {
-  const t = Math.floor(n / 1000), r = n % 1000;
-  return [t ? ONES[t] + ' thousand' : '', r ? below1000(r) : ''].filter(Boolean).join(' ');
-}
-/** 1..99 -> "twenty-eighth" */
-export function ordinalWords(n) {
-  return below100(n).replace(/(\w+)$/, (w) => IRREGULAR_ORD[w] || (w.endsWith('y') ? w.slice(0, -1) + 'ieth' : w + 'th'));
-}
+    <text x="35.9" y="273.2" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">NINE O'CLOCK</tspan></text>
+    <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="35.9" y="293.6" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">KIDDUSH FOLLOWING DAVENING</text>
 
-/* ───────────── Times ───────────── */
+    <!-- Parents -->
+    <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="35.9" y="323.4" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">YISROEL AND NAOMI GOLDBERG</text>
 
-const pad2 = (n) => String(n).padStart(2, '0');
-const hour12 = (h) => h % 12 || 12;
+    <!-- Grandparents (existing section, reproduced as-is) -->
+    <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="35.9" y="348.2" font-family="Karantina" font-size="9" font-weight="700" font-style="normal" fill="#1E1E1E" text-anchor="end" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+    <text x="35.9" y="362.8" font-family="Oswald" font-size="8.3" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start" xml:space="preserve"><tspan id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents">ZVI AND DEVORAH GOLDBERG</tspan><tspan id="heb_grandparents_separator" data-field="heb_grandparents_separator" data-label="Grandparents Separator" data-editor-hidden="true"> . </tspan><tspan id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents">MORDY AND DINA FREUND</tspan></text>
 
-/** {h:18,m:30} -> "six thirty" / "six o'clock" / "six oh five" */
-export function timeWordsEn({ h, m }) {
-  const hw = ONES[hour12(h)];
-  if (m === 0) return `${hw} o'clock`;
-  return `${hw} ${m < 10 ? 'oh ' + ONES[m] : below100(m)}`;
-}
-export const timeNum = ({ h, m }) => `${hour12(h)}:${pad2(m)}`;
-export const timeNumAmPm = ({ h, m }) => `${timeNum({ h, m })} ${h >= 12 ? 'PM' : 'AM'}`;
-
-const HE_HOURS = ['', 'אחת', 'שתיים', 'שלוש', 'ארבע', 'חמש', 'שש', 'שבע', 'שמונה', 'תשע', 'עשר', 'אחת עשרה', 'שתים עשרה'];
-const HE_MIN = { 5: 'חמש', 10: 'עשר', 15: 'רבע', 20: 'עשרים', 25: 'עשרים וחמש', 30: 'חצי' };
-
-/** {h:18,m:30} -> "שש וחצי"; {h:18,m:45} -> "שבע פחות רבע". Minutes must be multiples of 5. */
-export function timeWordsHe({ h, m }) {
-  const h12 = hour12(h);
-  if (m === 0) return HE_HOURS[h12];
-  if (m <= 30 && HE_MIN[m]) return `${HE_HOURS[h12]} ו${HE_MIN[m]}`;
-  if (m > 30 && HE_MIN[60 - m]) return `${HE_HOURS[(h12 % 12) + 1]} פחות ${HE_MIN[60 - m]}`;
-  return timeNum({ h, m }); // odd minute value: fall back to digits
-}
-
-/** Minutes since midnight of an instant, as seen in the given IANA time zone. */
-function minutesInTz(dt, tzid) {
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: tzid, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(dt);
-  const get = (type) => Number(parts.find((p) => p.type === type).value);
-  return get('hour') * 60 + get('minute');
-}
-
-/* ───────────── Hebrew numerals ───────────── */
-
-const G1 = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
-const G10 = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
-const G100 = ['', 'ק', 'ר', 'ש', 'ת'];
-
-/** 28 -> כ״ח, 30 -> ל׳, 786 -> תשפ״ו (pass year % 1000) */
-export function gematriya(n) {
-  let s = '';
-  while (n >= 400) { s += 'ת'; n -= 400; }
-  if (n >= 100) { s += G100[Math.floor(n / 100)]; n %= 100; }
-  if (n === 15) s += 'טו';
-  else if (n === 16) s += 'טז';
-  else s += G10[Math.floor(n / 10)] + G1[n % 10];
-  return s.length > 1 ? s.slice(0, -1) + '״' + s.slice(-1) : s + '׳';
-}
-
-const HE_WEEKDAYS = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-
-/* ───────────── Token table ───────────── */
-
-const ordinalSuffix = (n) =>
-  (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' }[n % 10] || 'th'));
-
-/** Everything about the secular date that needs no Hebrew calendar (sync). */
-export function englishTokens(date) {
-  const y = date.getFullYear(), mo = date.getMonth(), d = date.getDate();
-  const dayEn = date.toLocaleDateString('en-US', { weekday: 'long' });
-  const monthEn = date.toLocaleDateString('en-US', { month: 'long' });
-  const ord = ordinalWords(d);
-  const yearWords = numberWords(y);
-  return {
-    'day-en': dayEn,
-    'month-en': monthEn,
-    'day-num': String(d),
-    'day-ordinal': `${d}${ordinalSuffix(d)}`,
-    'month-num': String(mo + 1),
-    'year': String(y),
-    'year-short': pad2(y % 100),
-    'date-ordinal-words': ord,
-    'year-words': yearWords,
-    'date-short': `${monthEn} ${d}, ${y}`,
-    'date-en-full': `${dayEn}, the ${ord} of ${monthEn}, ${yearWords}`,
-    'day-he': date.getDay() === 6 ? 'שבת קודש' : 'יום ' + HE_WEEKDAYS[date.getDay()],   // includes "יום"
-    'dayname-he': date.getDay() === 6 ? 'שבת קודש' : HE_WEEKDAYS[date.getDay()],        // without "יום"
-  };
-}
-
-/**
- * Date styles the customer can choose from. Each is a template over the tokens above.
- * Add, remove or reorder freely (or pass your own list as `dateStyles` to mountEventPicker).
- * Fields opt in with data-autofill="date-styled" (with weekday) or "date-styled-nodow" (without).
- */
-export const DATE_STYLES = [
-  { id: 'ordinal',        tpl: '{day-en}, {month-en} {day-ordinal} {year}' },                               // Tuesday, March 26th 2026
-  { id: 'the-of',         tpl: '{day-en} the {day-ordinal} of {month-en}, {year}' },                        // Tuesday the 26th of March, 2026
-  { id: 'comma-year',     tpl: '{day-en}, {month-en} {day-num}, {year}' },                                  // Tuesday, March 26, 2026
-  { id: 'numeric',        tpl: '{day-en}, {month-num}/{day-num}/{year-short}' },                            // Tuesday, 3/26/26
-  { id: 'words-full',     tpl: '{day-en} the {date-ordinal-words} of {month-en}, {year-words}' },           // Tuesday the twenty-sixth of March, two thousand twenty-six
-  { id: 'month-words',    tpl: '{day-en}, {month-en} {date-ordinal-words}, {year-words}' },                 // Tuesday, March twenty-sixth, two thousand twenty-six
-  { id: 'words-no-year',  tpl: '{day-en}, the {date-ordinal-words} of {month-en}' },                        // Tuesday, the twenty-sixth of March
-  { id: 'short-no-year',  tpl: '{day-en}, {month-en} {day-ordinal}' },                                      // Tuesday, March 26th
-];
-
-/** Render a style template; withDay:false drops the leading weekday ("The 26th of March, 2026"). */
-export function renderDateStyle(tpl, tokens, { withDay = true } = {}) {
-  const t = withDay ? tpl : tpl.replace(/^\{day-en\}(?:,\s*|\s+)/, '');
-  const out = renderTemplate(t, tokens);
-  return out && !withDay ? out.charAt(0).toUpperCase() + out.slice(1) : out;
-}
-
-/**
- * @param {{date: Date, kabalas?: {h,m}|null, chuppa?: {h,m}|null, simcha?: {h,m}|null,
- *          nightfallHour?: number|null, dateStyleTpl?: string|null, location?: object}} input
- *
- * Sunset rule: if the chuppa is at/after sunset (calculated for `location`), the Hebrew day of month
- * (every h* token) moves to the NEXT Hebrew day, and `hdate-label-he` puts "אור ל" in front of it
- * ("יום שלישי אור לכ״ח סיון תשפ״ו"). The weekday itself always stays the picked day, except
- * Saturday after sunset, which reads "מוצאי שבת קודש כ״ח סיון תשפ״ו".
- * `nightfallHour` (24h) is only a fallback if sunset can't be calculated.
- *
- * @returns {Promise<{tokens: Object<string,string>, hebrewOk: boolean}>}
- */
-export async function computeTokens({
-  date, kabalas = null, chuppa = null, simcha = null,
-  nightfallHour = null, dateStyleTpl = null, location = DEFAULT_LOCATION,
-}) {
-  const tokens = englishTokens(date);
-  const y = date.getFullYear(), mo = date.getMonth(), d = date.getDate();
-  const styleTpl = dateStyleTpl || DATE_STYLES[0].tpl;
-  tokens['date-styled'] = renderDateStyle(styleTpl, tokens) ?? '';
-  tokens['date-styled-nodow'] = renderDateStyle(styleTpl, tokens, { withDay: false }) ?? '';
-
-  // Times
-  for (const [key, t] of [['kabalas', kabalas], ['chuppa', chuppa], ['simcha', simcha]]) {
-    if (!t) continue;
-    tokens[`${key}-en`] = timeWordsEn(t);
-    tokens[`${key}-num`] = timeNum(t);
-    tokens[`${key}-num-ampm`] = timeNumAmPm(t);
-    tokens[`${key}-he`] = timeWordsHe(t);
-  }
-
-  // Hebrew calendar + parsha (needs Hebcal; English tokens above still work if it fails)
-  let hebrewOk = true;
-  try {
-    const { HDate, Sedra, Locale, GeoLocation, Zmanim } = await loadHebcal();
-
-    // Is the chuppa at/after sunset? (null = unknown: no chuppa picked yet)
-    let afterSunset = null;
-    if (chuppa) {
-      try {
-        const gloc = new GeoLocation(location.name ?? null, location.lat, location.lon, location.elevation ?? 0, location.tzid);
-        const sunset = new Zmanim(gloc, new Date(y, mo, d), false).sunset();
-        if (sunset && !Number.isNaN(sunset.getTime())) {
-          afterSunset = chuppa.h * 60 + chuppa.m >= minutesInTz(sunset, location.tzid);
-        }
-      } catch (err) {
-        console.warn('Sunset calculation failed:', err);
-      }
-      if (afterSunset == null && nightfallHour != null) afterSunset = chuppa.h >= nightfallHour;
-    }
-    const roll = afterSunset === true;
-
-    const mk = (dt, p) => {
-      const h = new HDate(dt);
-      const hy = h.getFullYear();
-      const name = h.getMonthName();
-      const monthHe = Locale.gettext(name, 'he-x-NoNikud');
-      const monthEnH = Locale.gettext(name, 'ashkenazi');
-      const ord = ordinalWords(h.getDate());
-      const dayHe = gematriya(h.getDate()), yearHe = gematriya(hy % 1000);
-      return {
-        [`${p}day-he`]: dayHe,
-        [`${p}month-he`]: monthHe,
-        [`${p}year-he`]: yearHe,
-        [`${p}date-he`]: `${dayHe} ${monthHe} ${yearHe}`,
-        [`${p}day-num`]: String(h.getDate()),
-        [`${p}month-en`]: monthEnH,
-        [`${p}year-num`]: String(hy),
-        [`${p}day-ordinal-words`]: ord,
-        [`${p}year-words`]: numberWords(hy),
-        [`${p}date-en`]: `the ${ord} of ${monthEnH}, ${numberWords(hy)}`,
-      };
-    };
-    // h*  = Hebrew date of the picked day (next day if the chuppa is after sunset)
-    // nh* = "night of" date: the Hebrew day that begins that evening (for "אור ל…" / "evening of …")
-    Object.assign(tokens, mk(new Date(y, mo, d + (roll ? 1 : 0)), 'h'), mk(new Date(y, mo, d + 1), 'nh'));
-
-    // The weekday never moves: "יום שלישי" / "שבת קודש". Only the Hebrew day of month rolls after sunset,
-    // and then "אור ל" is attached to it:
-    //   before sunset: יום שלישי כ״ז סיון תשפ״ו      after sunset: יום שלישי אור לכ״ח סיון תשפ״ו
-    // Saturday after sunset is Motzei Shabbos instead:  מוצאי שבת קודש כ״ח סיון תשפ״ו
-    // hdate-label-he waits for a chuppa time, since it depends on sunset.
-    const motzei = roll && date.getDay() === 6;
-    tokens['hday-label-he'] = motzei ? 'מוצאי שבת קודש' : tokens['day-he'];
-    if (afterSunset != null) {
-      tokens['hdate-label-he'] = motzei
-        ? `מוצאי שבת קודש ${tokens['hdate-he']}`
-        : `${tokens['day-he']} ${roll ? 'אור ל' : ''}${tokens['hdate-he']}`;
-    }
-
-    const hdDay = new HDate(new Date(y, mo, d)); // parsha = the Shabbos on/after the picked day itself
-
-    try {
-      const sedra = new Sedra(hdDay.getFullYear(), false); // false = Diaspora
-      if (!sedra.lookup(hdDay).chag) {        // skip when that Shabbos is a Yom Tov reading
-        const en = sedra.getString(hdDay, 'ashkenazi');       // "Parshas Matos-Masei"
-        const he = sedra.getString(hdDay, 'he-x-NoNikud');    // "פרשת מטות־מסעי"
-        const strip = (s) => (/\s/.test(s) ? s.replace(/^\S+\s+/, '') : s);
-        Object.assign(tokens, {
-          'parsha-en': en, 'parsha-name-en': strip(en),
-          'parsha-he': he, 'parsha-name-he': strip(he),
-        });
-      }
-    } catch { /* no parsha for this date; those fields are left alone */ }
-  } catch (err) {
-    console.warn('Hebrew calendar failed to load:', err);
-    hebrewOk = false;
-  }
-  return { tokens, hebrewOk };
-}
-
-/* ───────────── Template rendering ───────────── */
-
-const applyCase = (s, mod) =>
-  mod === 'upper' ? s.toUpperCase()
-    : mod === 'lower' ? s.toLowerCase()
-      : mod === 'title' ? s.replace(/(^|[\s-])(\p{L})/gu, (_, a, b) => a + b.toUpperCase())
-        : s;
-
-/**
- * "kabalas-en:upper"  or  "{day-en}, the {date-ordinal-words:title} of {month-en}"
- * Returns null if any token has no value yet (e.g. time not chosen) so the field is left alone.
- */
-export function renderTemplate(tpl, tokens) {
-  return renderTemplateDetailed(tpl, tokens).value;
-}
-
-/** Same as renderTemplate, but also says which tokens had no value. */
-export function renderTemplateDetailed(tpl, tokens) {
-  const src = tpl.includes('{') ? tpl : `{${tpl.trim()}}`;
-  const missing = [];
-  const out = src.replace(/\{([\w-]+)(?::(upper|lower|title))?\}/g, (_, name, mod) => {
-    const v = tokens[name];
-    if (v == null || v === '') { missing.push(name); return ''; }
-    return applyCase(v, mod);
-  });
-  return { value: missing.length ? null : out, missing };
-}
-
-const KNOWN_TOKENS = new Set([
-  'day-en', 'month-en', 'day-num', 'day-ordinal', 'month-num', 'year', 'year-short', 'date-ordinal-words',
-  'year-words', 'date-short', 'date-en-full', 'day-he', 'dayname-he', 'date-styled', 'date-styled-nodow',
-  ...['h', 'nh'].flatMap((p) =>
-    ['day-he', 'month-he', 'year-he', 'date-he', 'day-num', 'month-en', 'year-num', 'day-ordinal-words', 'year-words', 'date-en']
-      .map((x) => p + x)),
-  'hday-label-he', 'hdate-label-he',
-  'parsha-en', 'parsha-name-en', 'parsha-he', 'parsha-name-he',
-  ...TIME_KEYS.flatMap((k) => ['en', 'num', 'num-ampm', 'he'].map((x) => `${k}-${x}`)),
-]);
-const waitingFor = (name) =>
-  name.startsWith('kabalas-') ? 'a Kabalas Ponim time'
-    : name.startsWith('chuppa-') || name === 'hdate-label-he' ? 'a Chuppa time'
-      : name.startsWith('simcha-') ? 'a Simchas Chosson V’Kalla time'
-        : null;
-
-/* ───────────── Splitting a long line ───────────── */
-
-/**
- * Split text at a space into two lines that each fit `max` if possible.
- * Prefers breaking after a comma, then the most even split.
- */
-export function splitText(text, max) {
-  const s = String(text).trim();
-  let best = null;
-  for (let i = 1; i < s.length - 1; i++) {
-    if (s[i] !== ' ') continue;
-    const a = s.slice(0, i).trimEnd(), b = s.slice(i + 1).trimStart();
-    if (!a || !b) continue;
-    const over = Math.max(0, a.length - max) + Math.max(0, b.length - max);
-    const score = over * 10 + Math.abs(a.length - b.length) - (/[,;:]$/.test(a) ? 12 : 0);
-    if (!best || score < best.score) best = { a, b, score };
-  }
-  return best ? [best.a, best.b] : [s, ''];
-}
-
-/* ───────────── Picker UI ───────────── */
-
-function timeOptions({ start = '12:00', end = '23:45', step = 15 } = {}) {
-  const [sh, sm] = start.split(':').map(Number);
-  const [eh, em] = end.split(':').map(Number);
-  const out = [];
-  for (let t = sh * 60 + sm; t <= eh * 60 + em; t += step) out.push({ h: Math.floor(t / 60), m: t % 60 });
-  return out;
-}
-const parseTime = (v) => (v ? { h: +v.split(':')[0], m: +v.split(':')[1] } : null);
-
-function injectStyles() {
-  if (document.getElementById('event-picker-styles')) return;
-  const s = document.createElement('style');
-  s.id = 'event-picker-styles';
-  s.textContent = `
-    .event-picker{display:grid;gap:.6rem;padding:1rem;margin:0 0 1rem;border:1px solid var(--border,#ddd);border-radius:10px;background:var(--surface,#fff)}
-    .event-picker h3{margin:0;font-size:1rem}
-    .event-picker .ep-hint,.event-picker .ep-status{margin:0;font-size:.85rem;opacity:.75}
-    .event-picker label{display:grid;gap:.25rem;font-size:.9rem}
-    .event-picker input,.event-picker select{font:inherit;padding:.5rem;border:1px solid var(--border,#ccc);border-radius:6px;background:#fff}
-    .event-picker .ep-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
-    .event-picker .ep-loc summary{list-style:none;cursor:pointer;font-size:.85rem;opacity:.8;display:flex;align-items:center;gap:.35rem;user-select:none}
-    .event-picker .ep-loc summary::-webkit-details-marker{display:none}
-    .event-picker .ep-loc summary::after{content:"▾";transition:transform .15s}
-    .event-picker .ep-loc[open] summary::after{transform:rotate(180deg)}
-    .event-picker .ep-loc-body{display:grid;gap:.35rem;margin-top:.5rem}
-    .event-picker .ep-loc-note{margin:0;font-size:.8rem;opacity:.7}
-    .event-picker .ep-overflow{display:grid;gap:.5rem}
-    .event-picker .ep-overflow-row{display:grid;gap:.4rem;padding:.6rem;border:1px solid #e0b25a;background:#fff8e8;border-radius:8px}
-    .event-picker .ep-overflow-row p{margin:0;font-size:.85rem}
-    .event-picker .ep-overflow-actions{display:flex;flex-wrap:wrap;gap:.4rem}
-    .event-picker .ep-overflow-actions button{font:inherit;font-size:.85rem;padding:.35rem .7rem;border:1px solid var(--border,#bbb);border-radius:6px;background:#fff;cursor:pointer}
-    .event-picker[hidden],.event-picker [hidden]{display:none!important}
-    @media(max-width:560px){.event-picker .ep-row{grid-template-columns:1fr}}`;
-  document.head.append(s);
-}
-
-/**
- * @param {object} opts
- * @param {HTMLElement} opts.container   where the panel is inserted
- * @param {() => Array<{id:string, template:string, label?:string, maxLength?:number}>} [opts.getTargets]
- *        ALL autofill fields on ALL pages, excluding removed and extra (cloned) lines.
- *        [[id, template], ...] tuples are accepted too.
- * @param {HTMLElement} [opts.previewRoot] fallback if no getTargets: scans it for [data-field][data-autofill]
- * @param {(name:string, value:string)=>void} opts.setField  store ONE value (wording + its input box)
- * @param {(name:string, hidden:boolean)=>void} [opts.setFieldHidden] hide/show a field's input in the editor.
- *        Called with true for every line the autofill filled, false for lines it left alone (or after the
- *        date is cleared / the picker is destroyed). Implement it once in field-panel.js.
- * @param {() => void} [opts.onApplied] called once after a batch of setField calls (redraw here)
- * @param {object} [opts.actions] optional editor hooks for lines that exceed maxLength:
- *   canSplit(id)->bool, split(id, first, second)->Promise<extraLineId>, unsplit(id, extraLineId)->Promise,
- *   canShrink(id)->bool, shrink(id, value)->bool|void (false = couldn't fully fit), unshrink(id)->void
- *   (a button is only shown for hooks you provide)
- * @param {Array} [opts.dateStyles]  defaults to DATE_STYLES
- * @param {object} [opts.kabalasRange] {start:'12:00', end:'23:45', step:15} (step: multiples of 5)
- * @param {object} [opts.chuppaRange]
- * @param {object} [opts.simchaRange]  Simchas Chosson V'Kalla
- * @param {string} [opts.defaultZip]  ZIP used for sunset when the customer leaves the ZIP box blank; defaults to DEFAULT_ZIP (21117)
- * @param {object} [opts.location]  {name, lat, lon, elevation?, tzid} offline fallback if the ZIP lookup fails; defaults to DEFAULT_LOCATION
- * @param {number|null} [opts.nightfallHour] fallback only, used if sunset can't be calculated (e.g. 20)
- */
-export function mountEventPicker({
-  container, getTargets, previewRoot, setField, setFieldHidden, onApplied, actions = {},
-  dateStyles = DATE_STYLES, kabalasRange, chuppaRange, simchaRange, location = DEFAULT_LOCATION, defaultZip = DEFAULT_ZIP, nightfallHour = null,
-}) {
-  injectStyles();
-  console.info(`event-autofill ${VERSION} loaded`);
-  const el = document.createElement('section');
-  el.className = 'event-picker';
-  el.hidden = true;
-
-  const timeOpts = (range) =>
-    '<option value="">— not set —</option>' +
-    timeOptions(range).map((t) => `<option value="${t.h}:${t.m}">${timeNumAmPm(t)}</option>`).join('');
-
-  el.innerHTML = `
-    <h3>Date &amp; times</h3>
-    <p class="ep-hint">Pick your date and times and we’ll fill in the matching lines for you.</p>
-    <label>Date <input type="date" class="ep-date"></label>
-    <label class="ep-style-wrap" hidden>Date style <select class="ep-style"></select></label>
-    <div class="ep-row">
-      <label>Kabalas Ponim <select class="ep-kabalas">${timeOpts(kabalasRange)}</select></label>
-      <label>Chuppa <select class="ep-chuppa">${timeOpts(chuppaRange)}</select></label>
-      <label>Simchas Chosson V’Kalla <select class="ep-simcha">${timeOpts(simchaRange)}</select></label>
-    </div>
-    <details class="ep-loc">
-      <summary>Event location (used for sunset)</summary>
-      <div class="ep-loc-body">
-        <label>ZIP code <input type="text" class="ep-zip" inputmode="numeric" maxlength="5" autocomplete="postal-code" placeholder="${defaultZip}"></label>
-        <p class="ep-loc-note">Sunset decides whether the Hebrew date reads “אור ל…” or “יום…”. Leave blank to use ${defaultZip}.</p>
-      </div>
-    </details>
-    <p class="ep-status" aria-live="polite"></p>
-    <div class="ep-overflow"></div>`;
-  container.append(el);
-
-  const $ = (sel) => el.querySelector(sel);
-  const zipIn = $('.ep-zip'), locNote = $('.ep-loc-note'), dateIn = $('.ep-date'), kSel = $('.ep-kabalas'), cSel = $('.ep-chuppa'), sSel = $('.ep-simcha');
-  const styleSel = $('.ep-style'), styleWrap = $('.ep-style-wrap');
-  const status = $('.ep-status'), overflowBox = $('.ep-overflow');
-  const now = new Date();
-  dateIn.min = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`;
-
-  // Style dropdown: each option shows the customer's own date in that style.
-  dateStyles.forEach((st) => {
-    const o = document.createElement('option');
-    o.value = st.id;
-    styleSel.append(o);
-  });
-  const pickedDate = () => {
-    if (!dateIn.value) return new Date();
-    const [y, m, d] = dateIn.value.split('-').map(Number);
-    return new Date(y, m - 1, d);
-  };
-  function updateStyleLabels() {
-    const tk = englishTokens(pickedDate());
-    dateStyles.forEach((st, i) => {
-      styleSel.options[i].textContent = renderDateStyle(st.tpl, tk) ?? st.id;
-    });
-  }
-  updateStyleLabels();
-
-  const normalize = (t) => (Array.isArray(t) ? { id: t[0], template: t[1] } : t);
-  let targets = [];
-  function refresh() {
-    if (getTargets) {
-      targets = getTargets().map(normalize);
-    } else {
-      const seen = new Map();
-      previewRoot.querySelectorAll('[data-field][data-autofill]').forEach((n) => {
-        const name = n.getAttribute('data-field');
-        if (!seen.has(name)) seen.set(name, n.getAttribute('data-autofill'));
-      });
-      targets = [...seen].map(normalize);
-    }
-    el.hidden = targets.length === 0; // templates with no tagged fields don't show the panel
-    styleWrap.hidden = !targets.some((t) => /date-styled/.test(t.template)); // only if a field uses it
-  }
-
-  // Which fields we've hidden, so we can show them again when the date is cleared.
-  const hiddenIds = new Set();
-  function hideField(id, on) {
-    if (!setFieldHidden) return;
-    setFieldHidden(id, on); // always call: the editor may have re-rendered its panel since last time
-    if (on) hiddenIds.add(id); else hiddenIds.delete(id);
-  }
-
-  const splits = new Map(); // fieldId -> { extraId, original }
-  const shrunk = new Set(); // fieldIds whose font we shrank
-
-  function showOverflow({ t, value, max }) {
-    const row = document.createElement('div');
-    row.className = 'ep-overflow-row';
-    const msg = document.createElement('p');
-    msg.textContent = `“${t.label || t.id}” is ${value.length} characters, but this line fits about ${max}. How should we handle it?`;
-    const btns = document.createElement('div');
-    btns.className = 'ep-overflow-actions';
-    const mk = (text, fn) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = text;
-      b.addEventListener('click', fn);
-      btns.append(b);
-      return b;
-    };
-
-    if (actions.split && (actions.canSplit ? actions.canSplit(t.id) : true) && /\s/.test(value.trim())) {
-      mk('Split onto 2 lines', async () => {
-        const [first, second] = splitText(value, max);
-        const extraId = await actions.split(t.id, first, second);
-        splits.set(t.id, { extraId, original: value });
-        hideField(extraId, true); // the second half is autofilled too
-        const still = Math.max(first.length, second.length) > max;
-        msg.textContent = 'Split onto two lines.' + (still ? ' One line is still long; try shrinking it or a shorter date style.' : '');
-        btns.replaceChildren();
-        mk('Undo', async () => {
-          await actions.unsplit(t.id, extraId);
-          splits.delete(t.id);
-          hideField(extraId, false);
-          setField(t.id, value);
-          onApplied?.();
-          row.remove();
-        });
-      });
-    }
-    if (actions.shrink && (actions.canShrink ? actions.canShrink(t.id) : true)) {
-      mk('Shrink text', () => {
-        const fits = actions.shrink(t.id, value);
-        shrunk.add(t.id);
-        msg.textContent = fits === false
-          ? 'Shrunk as far as still looks good, so it may be tight. You can also split it or pick a shorter date style.'
-          : 'Text shrunk to fit.';
-        btns.replaceChildren();
-        if (actions.unshrink) mk('Undo', () => { actions.unshrink(t.id); shrunk.delete(t.id); row.remove(); });
-      });
-    }
-    mk('Keep as is', () => row.remove());
-
-    row.append(msg, btns);
-    overflowBox.append(row);
-  }
-
-  let run = 0;
-  async function apply() {
-    const mine = ++run;
-    refresh(); // pick up added/removed lines since the last change
-    updateStyleLabels();
-    if (!dateIn.value) {
-      status.textContent = '';
-      overflowBox.replaceChildren();
-      [...hiddenIds].forEach((id) => hideField(id, false)); // nothing is autofilled any more
-      return;
-    }
-    const style = dateStyles.find((st) => st.id === styleSel.value) || dateStyles[0];
-
-    // Sunset location: the customer's ZIP, else the default ZIP. Only looked up once a chuppa time is picked.
-    let loc = location;
-    let locWarn = '';
-    const chuppaTime = parseTime(cSel.value);
-    if (chuppaTime) {
-      const zip = zipIn.value.trim() || defaultZip;
-      if (!/^\d{5}$/.test(zip)) {
-        locWarn = ` “${zip}” isn’t a 5-digit ZIP code, so sunset used ${location.name}.`;
-      } else {
-        try {
-          loc = await lookupZip(zip);
-          locNote.textContent = `Sunset calculated for ${loc.name}.`;
-        } catch (err) {
-          console.warn('ZIP lookup failed:', err);
-          locWarn = ` Couldn’t look up ZIP ${zip}, so sunset used ${location.name}.`;
-        }
-      }
-      if (mine !== run) return;
-    }
-    const { tokens, hebrewOk } = await computeTokens({
-      date: pickedDate(),
-      kabalas: parseTime(kSel.value),
-      chuppa: chuppaTime,
-      simcha: parseTime(sSel.value),
-      nightfallHour,
-      dateStyleTpl: style.tpl,
-      location: loc,
-    });
-    if (mine !== run) return; // a newer change superseded this one
-
-    overflowBox.replaceChildren();
-    const overflows = [];
-    const skipped = [];
-    let filled = 0;
-    for (const t of targets) {
-      const { value, missing } = renderTemplateDetailed(t.template, tokens);
-      if (value == null) { // not filled (yet): keep it editable
-        skipped.push({ t, missing });
-        hideField(t.id, false);
-        continue;
-      }
-      if (shrunk.has(t.id)) { // a previous shrink no longer applies to the new text
-        actions.unshrink?.(t.id);
-        shrunk.delete(t.id);
-      }
-      if (splits.has(t.id)) { // a previous split is now obsolete
-        const { extraId } = splits.get(t.id);
-        await actions.unsplit?.(t.id, extraId);
-        splits.delete(t.id);
-        hiddenIds.delete(extraId);
-        if (mine !== run) return;
-      }
-      setField(t.id, value);
-      hideField(t.id, true);
-      filled++;
-      const max = Number(t.maxLength);
-      if (Number.isFinite(max) && max > 0 && value.length > max) overflows.push({ t, value, max });
-    }
-    if (filled || skipped.length) onApplied?.();
-
-    // Why were some lines skipped? Usually: a time hasn't been picked yet.
-    const waits = new Set();
-    let unknown = false;
-    let noParsha = false;
-    for (const { t, missing } of skipped) {
-      for (const name of missing) {
-        const w = waitingFor(name);
-        if (w) waits.add(w);
-        else if (name.startsWith('parsha-')) { if (hebrewOk) noParsha = true; }
-        else if (!KNOWN_TOKENS.has(name)) {
-          unknown = true;
-          console.warn(`event-autofill: field "${t.id}" uses unknown token "{${name}}" in data-autofill="${t.template}"`);
-        }
-      }
-    }
-    let note = `Filled ${filled} line${filled === 1 ? '' : 's'}.`;
-    if (waits.size) note += ` Pick ${[...waits].join(' and ')} to fill the rest.`;
-    if (noParsha) note += ' There is no regular parsha that week (Yom Tov), so the parsha wording was left unchanged. Please update it yourself.';
-    if (!hebrewOk) note += ' The Hebrew calendar couldn’t load, so Hebrew date and parsha lines were skipped.';
-    note += locWarn;
-    if (unknown) note += ' Some lines have an unrecognised autofill tag (see the browser console).';
-    status.textContent = note;
-    overflows.forEach(showOverflow);
-  }
-
-  [dateIn, styleSel, kSel, cSel, sSel, zipIn].forEach((n) => n.addEventListener('change', apply));
-  loadHebcal().catch(() => {}); // warm up
-  refresh();
-
-  return {
-    refresh,
-    destroy: () => {
-      [...hiddenIds].forEach((id) => hideField(id, false));
-      el.remove();
-    },
-  };
-}
+    <!-- Script name, lower right -->
+    <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="476.5" y="338" font-family="Allison" font-size="80" font-weight="400" font-style="normal" fill="#1E1E1E" text-anchor="middle">Yisroel</text>
+  </g>
+</svg>
 
 =========================
-FILE: /faq.js
+FILE: /BarMitzva/7.svg
 =========================
-(() => {
-  "use strict";
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Comforter" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Comforter&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+    <font-declaration data-font-family="Montserrat" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Comforter&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&display=swap");
+]]></style>
+    <linearGradient id="swashFade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="396" y2="0">
+      <stop offset="0" stop-color="#A3BAB9" />
+      <stop offset="0.24" stop-color="#457573" />
+      <stop offset="0.76" stop-color="#457573" />
+      <stop offset="1" stop-color="#A3BAB9" />
+    </linearGradient>
+  </defs>
 
-  const questions = Array.from(document.querySelectorAll(".faq-question"));
+  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
 
-  // Accessible accordion: keep one answer open at a time.
-  questions.forEach((button) => {
-    button.addEventListener("click", () => {
-      const wasExpanded = button.getAttribute("aria-expanded") === "true";
+  <!-- Hebrew opening block -->
+  <text id="heb_opening_blessing" data-field="heb_opening_blessing" data-label="Opening Blessing" data-editor-hidden="true" x="198" y="43.2" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed">בעזהשי״ת</text>
+  <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="68.3" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשם יתברך</text>
+  <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="198" y="93.4" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמינכם להשתתף</text>
+  <text x="198" y="118.5" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true">בשמחת הבר מצוה </tspan><tspan id="heb_bar_mitzvah_title" data-field="heb_bar_mitzvah_title" data-label="Bar Mitzvah Title" data-editor-hidden="true">של בננו היקר </tspan><tspan id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name">דניאל</tspan><tspan id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true"> נ״י</tspan></text>
 
-      questions.forEach((otherButton) => {
-        otherButton.setAttribute("aria-expanded", "false");
-        const answer = otherButton.closest(".faq-item")?.querySelector(".faq-answer");
-        if (answer) answer.hidden = true;
-      });
+  <!-- Swash (drawn artwork, joins approximate) -->
+  <path d="M 0 228 C 30 226, 55 218, 75 204 C 88 195, 97 189, 105.8 185.1" fill="none" stroke="url(#swashFade)" stroke-width="1.4" stroke-linecap="round" />
+  <path d="M 280.4 244.4 C 292 246, 300 244.5, 310 241 C 330 234, 360 220, 396 213.5" fill="none" stroke="url(#swashFade)" stroke-width="1.4" stroke-linecap="round" />
 
-      if (!wasExpanded) {
-        button.setAttribute("aria-expanded", "true");
-        const answer = button.closest(".faq-item")?.querySelector(".faq-answer");
-        if (answer) answer.hidden = false;
-      }
-    });
-  });
+  <!-- Script name -->
+  <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="197" y="231.5" font-family="Comforter" font-size="100" font-weight="400" font-style="normal" fill="#457573" text-anchor="middle">Daniel</text>
 
-  // Mobile navigation.
-  const menuButton = document.querySelector(".faq-menu-toggle");
-  const mobileNav = document.querySelector("#faq-mobile-nav");
+  <!-- Aliyah block -->
+  <text id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true" x="198" y="309.3" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed">העליה לתורה תתקיים בעזהשי״ת</text>
+  <text x="198" y="330.5" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday">בש״ק</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">בשלח</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Date" data-autofill="hdate-he">י׳ שבט תשפ״ה</tspan></text>
+  <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled-nodow:upper" x="198" y="351.7" font-family="Montserrat" font-size="10" font-weight="500" font-style="normal" fill="#5E8385" text-anchor="middle" letter-spacing="0.3">THE EIGHTH OF FEBRUARY, 2025</text>
+  <text x="198" y="372.9" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">שחרית בשעה </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">8:30</tspan></text>
 
-  if (menuButton && mobileNav) {
-    menuButton.addEventListener("click", () => {
-      const isOpen = menuButton.getAttribute("aria-expanded") === "true";
-      menuButton.setAttribute("aria-expanded", String(!isOpen));
-      menuButton.setAttribute("aria-label", isOpen ? "Open navigation" : "Close navigation");
-      mobileNav.hidden = isOpen;
-    });
+  <!-- Venue (4A override): Hebrew two lines, English three lines -->
+  <text id="heb_venue_hebrew" data-field="heb_venue_hebrew" data-label="Venue (Hebrew)" x="198" y="394.1" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed">עטרת עלקא</text>
+  <text id="heb_city_state_hebrew" data-field="heb_city_state_hebrew" data-label="City, State (Hebrew)" x="198" y="415.3" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed">אוויגס מילז, מרילנד</text>
+  <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="198" y="436.5" font-family="Montserrat" font-size="10" font-weight="500" font-style="normal" fill="#5E8385" text-anchor="middle" letter-spacing="0.3">ATERES ELKA</text>
+  <text id="heb_address" data-field="heb_address" data-label="Address" x="198" y="457.7" font-family="Montserrat" font-size="10" font-weight="500" font-style="normal" fill="#5E8385" text-anchor="middle" letter-spacing="0.3">2905 WALNUT AVENUE</text>
+  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="478.9" font-family="Montserrat" font-size="10" font-weight="500" font-style="normal" fill="#5E8385" text-anchor="middle" letter-spacing="0.3">OWINGS MILLS, MARYLAND</text>
 
-    mobileNav.querySelectorAll("a").forEach((link) => {
-      link.addEventListener("click", () => {
-        mobileNav.hidden = true;
-        menuButton.setAttribute("aria-expanded", "false");
-        menuButton.setAttribute("aria-label", "Open navigation");
-      });
-    });
-  }
+  <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="198" y="500.1" font-family="Arimo" font-size="12" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed">קידוש לגברים אחר התפילה</text>
 
-  // Highlight the topic link for the section currently being viewed.
-  const topicLinks = Array.from(document.querySelectorAll(".faq-topic-link"));
-  const groups = topicLinks
-    .map((link) => document.querySelector(link.getAttribute("href")))
-    .filter(Boolean);
+  <!-- Parents -->
+  <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="198" y="526.8" font-family="Montserrat" font-size="10" font-weight="500" font-style="normal" fill="#5E8385" text-anchor="middle" letter-spacing="0.3">ARYEH AND DEENA COHEN</text>
 
-  if ("IntersectionObserver" in window && groups.length) {
-    const observer = new IntersectionObserver((entries) => {
-      const visible = entries
-        .filter((entry) => entry.isIntersecting)
-        .sort((a, b) => b.intersectionRatio - a.intersectionRatio)[0];
-
-      if (!visible) return;
-      topicLinks.forEach((link) => {
-        link.classList.toggle("is-active", link.getAttribute("href") === `#${visible.target.id}`);
-      });
-    }, { rootMargin: "-15% 0px -70% 0px", threshold: [0, 0.15, 0.35] });
-
-    groups.forEach((group) => observer.observe(group));
-  }
-
-  const year = document.querySelector("#faq-year");
-  if (year) year.textContent = new Date().getFullYear();
-})();
+  <!-- Grandparents (4B addition) -->
+  <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="198" y="548" font-family="Arimo" font-size="10" font-weight="400" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+  <text id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents" data-multiline="true" x="281" y="565" font-family="Arimo" font-size="10" font-weight="500" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="281" dy="0">הרב חיים מנחם וחוה בערגער</tspan><tspan x="281" dy="17">מרת יהודית רייך</tspan></text>
+  <text id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents" data-multiline="true" x="115" y="565" font-family="Arimo" font-size="10" font-weight="500" font-style="normal" fill="#5E8385" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="115" dy="0">הרב משה ולאה בראון</tspan><tspan x="115" dy="17">הרב יצחק מאיר ושרה פרידמאן</tspan></text>
+</svg>
 
 =========================
-FILE: /field-advanced.js
+FILE: /BarMitzva/8.svg
 =========================
-
-import { ensureGoogleFont } from "./template-renderer.js";
-
-// Kept for compatibility if used elsewhere.
-export const ADVANCED_FONTS = [
-    "Frank Ruhl Libre", "David Libre", "Miriam Libre", "Heebo", "Assistant",
-    "Rubik", "Alef", "Secular One", "Suez One", "Noto Serif Hebrew",
-    "Cormorant Garamond", "DM Sans"
-];
-
-function toHex(color) {
-    if (/^#[0-9a-f]{6}$/i.test(color)) return color;
-    if (/^#[0-9a-f]{3}$/i.test(color))
-        return "#" + [...color.slice(1)].map(c => c + c).join("");
-    return "#000000";
-}
-
-export function createAdvancedControls(field, styles, onChange, designOption = "") {
-    const showColor = String(designOption).trim().toLowerCase() !== "black";
-    const defaults = field.styleDefaults || {};
-
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "field-advanced-link";
-    toggle.textContent = "Advanced ▾";
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.setAttribute("aria-label", `Advanced styling for ${field.label}`);
-
-    const panel = document.createElement("div");
-    panel.className = "field-advanced";
-    panel.hidden = true;
-
- function row(text, control) {
-    const wrap = document.createElement("label");
-    wrap.className = "field-advanced-row";
-    const span = document.createElement("span");
-    span.textContent = text;
-    wrap.append(span, control);
-    panel.appendChild(wrap);
-    return wrap;
-}
-
-    function update(patch) {
-        const next = { ...(styles[field.id] || {}), ...patch };
-
-        Object.keys(next).forEach(k => {
-            if (next[k] === "" || next[k] == null) delete next[k];
-        });
-
-        if (Object.keys(next).length) styles[field.id] = next;
-        else delete styles[field.id];
-
-        toggle.classList.toggle("has-overrides", field.id in styles);
-        onChange();
-    }
-
-// Color
-const color = document.createElement("input");
-color.type = "color";
-color.value = toHex(defaults.color);
-color.addEventListener("input", () => update({ color: color.value }));
-
-const colorRow = row("Color", color);
-colorRow.style.display = showColor ? "" : "none";
-    
-    // Font controls
-    const fontControls = document.createElement("div");
-    fontControls.className = "field-advanced-font-controls";
-
-    const fontInputWrap = document.createElement("div");
-    fontInputWrap.className = "field-advanced-font-input-wrap";
-
-    const fontInput = document.createElement("input");
-    fontInput.type = "text";
-    fontInput.placeholder = "Enter Google Font name";
-    fontInput.autocomplete = "off";
-    fontInput.spellcheck = false;
-    fontInput.value = styles[field.id]?.fontFamily || "";
-
-    fontInputWrap.appendChild(fontInput);
-
-    // Google Fonts search button
-    const searchButton = document.createElement("button");
-    searchButton.type = "button";
-    searchButton.className = "field-advanced-font-search";
-    searchButton.title = "Browse Google Fonts";
-    searchButton.setAttribute("aria-label", "Browse Google Fonts");
-
-    searchButton.innerHTML = `
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-            <circle cx="10.5" cy="10.5" r="6.5"></circle>
-            <path d="m16 16 5 5"></path>
-        </svg>
-    `;
-
-    fontInputWrap.appendChild(searchButton);
-
-    // Open actual Google Fonts in a separate popup
-    searchButton.addEventListener("click", () => {
-        const width = 1100;
-        const height = 800;
-
-        const left = Math.max(
-            0,
-            (window.screen.width - width) / 2
-        );
-
-        const top = Math.max(
-            0,
-            (window.screen.height - height) / 2
-        );
-
-        const popup = window.open(
-            "https://fonts.google.com/",
-            "GoogleFontsPicker",
-            `width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
-        );
-
-        if (popup) {
-            popup.focus();
-        } else {
-            window.open("https://fonts.google.com/", "_blank");
-        }
-
-        fontInput.focus();
-    });
-
-    const applyFontButton = document.createElement("button");
-    applyFontButton.type = "button";
-    applyFontButton.textContent = "Apply";
-    applyFontButton.className = "field-advanced-font-apply";
-
-    const fontStatus = document.createElement("span");
-    fontStatus.className = "field-advanced-font-status";
-
-    const fontLink = document.createElement("a");
-    fontLink.href = "https://fonts.google.com/";
-    fontLink.target = "_blank";
-    fontLink.rel = "noopener noreferrer";
-    fontLink.textContent = "Open Google Fonts";
-    fontLink.className = "field-advanced-font-link";
-
-    async function applyFont() {
-        const family = fontInput.value.trim();
-
-        if (!family) {
-            fontStatus.textContent = "Enter a font name first.";
-            return;
-        }
-//createAdvancedControls
-        applyFontButton.disabled = true;
-        fontStatus.textContent = "Loading font...";
-
-        try {
-            await ensureGoogleFont(family);
-
-            update({ fontFamily: family });
-
-            fontStatus.textContent = "Font applied!";
-        } catch (error) {
-            console.warn("Could not load Google Font:", family, error);
-            fontStatus.textContent = "Could not load this font. This font may not be supported. Check its name.";
-        } finally {
-            applyFontButton.disabled = false;
-        }
-    }
-
-    applyFontButton.addEventListener("click", applyFont);
-
-    fontInput.addEventListener("keydown", event => {
-        if (event.key === "Enter") {
-            event.preventDefault();
-            applyFont();
-        }
-    });
-
-    fontControls.append(
-        fontInputWrap,
-        applyFontButton,
-        fontLink,
-        fontStatus
-    );
-
-    row("Font", fontControls);
-
-    // Size
-    const size = document.createElement("input");
-    size.type = "number";
-    size.min = "6";
-    size.max = "200";
-    size.step = "1";
-    size.placeholder = defaults.fontSize
-        ? `Default (${defaults.fontSize})`
-        : "Default";
-
-    size.addEventListener("input", () =>
-        update({ fontSize: size.value ? Number(size.value) : "" })
-    );
-
-    row("Size", size);
-
-    // Restore saved styles
-    const saved = styles[field.id] || {};
-
-    if (saved.color) color.value = toHex(saved.color);
-    if (saved.fontFamily) fontInput.value = saved.fontFamily;
-    if (saved.fontSize) size.value = saved.fontSize;
-
-    toggle.classList.toggle("has-overrides", field.id in styles);
-
-    // Reset
-    const reset = document.createElement("button");
-    reset.type = "button";
-    reset.className = "field-advanced-reset";
-    reset.textContent = "Reset to template";
-
-    reset.addEventListener("click", () => {
-        color.value = toHex(defaults.color);
-        fontInput.value = "";
-        fontStatus.textContent = "";
-        size.value = "";
-
-        delete styles[field.id];
-
-        toggle.classList.remove("has-overrides");
-        onChange();
-    });
-
-    panel.appendChild(reset);
-
-    toggle.addEventListener("click", () => {
-        panel.hidden = !panel.hidden;
-        toggle.setAttribute("aria-expanded", String(!panel.hidden));
-        toggle.textContent = panel.hidden ? "Advanced ▾" : "Advanced ▴";
-    });
-
-    return { toggle, panel };
-}
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+    <font-declaration data-font-family="Rubik" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500&amp;display=swap" data-font-weight="300" data-font-style="normal" />
+    <font-declaration data-font-family="Montserrat" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&amp;display=swap" data-font-weight="600" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Rubik:wght@300;400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@300;500;600;700&display=swap");
+]]></style>
+  </defs>
+
+  <!-- Landscape design (612 x 396) turned 90 degrees clockwise onto the portrait page (G1) -->
+  <g transform="translate(396,0) rotate(90)">
+
+    <rect x="0" y="0" width="612" height="396" fill="#FFFFFF" />
+
+    <!-- Name between rules -->
+    <line x1="92.2" y1="81.6" x2="218.2" y2="81.6" stroke="#1C1C1C" stroke-width="1.1" />
+    <line x1="392.6" y1="81.6" x2="518.6" y2="81.6" stroke="#1C1C1C" stroke-width="1.1" />
+    <text id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name" x="306" y="93.4" font-family="Rubik" font-size="45" font-weight="300" font-style="normal" fill="#1C1C1C" text-anchor="middle" direction="rtl" unicode-bidi="embed" letter-spacing="2">אפרים</text>
+
+    <!-- Body -->
+    <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="306" y="134" font-family="Arimo" font-size="12.3" font-weight="500" font-style="normal" fill="#1C1C1C" text-anchor="middle" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשם יתברך</text>
+    <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="306" y="151.5" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#1C1C1C" text-anchor="middle" letter-spacing="0.55">WE TAKE PLEASURE IN INVITING YOU TO JOIN US</text>
+    <text x="306" y="169" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#1C1C1C" text-anchor="middle" letter-spacing="0.55" direction="ltr" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true">AT THE SEUDAS BAR MITZVAH OF OUR DEAR SON </tspan><tspan id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name">EFRAIM </tspan><tspan id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true" font-family="Arimo" font-size="11" font-weight="500" letter-spacing="0">נ״י</tspan></text>
+    <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled:upper" x="306" y="186.5" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#1C1C1C" text-anchor="middle" letter-spacing="0.55">MONDAY, THE SIXTH OF JANUARY, 2025</text>
+    <text x="306" y="204" font-family="Arimo" font-size="12.3" font-weight="500" font-style="normal" fill="#1C1C1C" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="day-he">יום שני</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> לפרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">ויחי</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Date" data-autofill="hdate-or-he">אור לז׳ טבת תשפ״ה</tspan></text>
+    <text x="306" y="221.5" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#1C1C1C" text-anchor="middle" letter-spacing="0.55" xml:space="preserve"><tspan id="heb_seudah" data-field="heb_seudah" data-label="Seudah Time" data-autofill="seudah-en:upper">SEVEN-THIRTY</tspan><tspan id="heb_seudah_suffix" data-field="heb_seudah_suffix" data-label="Seudah Suffix" data-editor-hidden="true"> PM</tspan></text>
+
+    <!-- Venue (4A override) -->
+    <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="306" y="239" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#1C1C1C" text-anchor="middle" letter-spacing="0.55">ATERES ELKA</text>
+    <text id="heb_address" data-field="heb_address" data-label="Address" x="306" y="256.5" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#1C1C1C" text-anchor="middle" letter-spacing="0.55">2905 WALNUT AVENUE</text>
+    <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="306" y="274" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#1C1C1C" text-anchor="middle" letter-spacing="0.55">OWINGS MILLS, MARYLAND</text>
+
+    <!-- Parents -->
+    <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="306" y="302" font-family="Montserrat" font-size="9" font-weight="600" font-style="normal" fill="#1C1C1C" text-anchor="middle" letter-spacing="0.55">YEHUDA AND ROCHEL WAXMAN</text>
+
+    <!-- Grandparents (4B addition, inside the rules) -->
+    <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="306" y="322" font-family="Arimo" font-size="8" font-weight="400" font-style="normal" fill="#1C1C1C" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+    <text id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents" data-multiline="true" x="396" y="338" font-family="Arimo" font-size="8" font-weight="500" font-style="normal" fill="#1C1C1C" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="396" dy="0">הרב חיים מנחם וחוה בערגער</tspan><tspan x="396" dy="16">מרת יהודית רייך</tspan></text>
+    <text id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents" data-multiline="true" x="216" y="338" font-family="Arimo" font-size="8" font-weight="500" font-style="normal" fill="#1C1C1C" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="216" dy="0">הרב משה ולאה בראון</tspan><tspan x="216" dy="16">הרב יצחק מאיר ושרה פרידמאן</tspan></text>
+
+    <!-- Bottom rule -->
+    <line x1="92.2" y1="372" x2="518.6" y2="372" stroke="#1C1C1C" stroke-width="1.1" />
+  </g>
+</svg>
 
 =========================
-FILE: /field-control.js
+FILE: /BarMitzva/9.svg
 =========================
-import { createAdvancedControls } from "./field-advanced.js";
-import { getLineHost } from "./line-manager.js";
-import { createHebrewKeyboard } from "./hebrew-keyboard.js";
-import { lineButton } from "./dom.js";
-import { getHiddenFieldGroups } from "./field-discovery.js";
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration data-font-family="Pinyon Script" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Pinyon+Script&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Arimo" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&amp;display=swap" data-font-weight="400" data-font-style="normal" />
+    <font-declaration data-font-family="Jost" data-font-provider="google" data-font-source="https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&amp;display=swap" data-font-weight="500" data-font-style="normal" />
+  </metadata>
+  <defs>
+    <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Pinyon+Script&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Arimo:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Jost:wght@400;500;600&display=swap");
+]]></style>
+  </defs>
+
+  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
+
+  <!-- Hebrew opening block -->
+  <text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="77.85" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשם יתברך</text>
+  <text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording Line 1" data-editor-hidden="true" x="198" y="95.35" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את כבודכם</text>
+  <text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording Line 2" data-editor-hidden="true" x="198" y="112.75" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">להשתתף בשמחת הבר מצוה</text>
+  <text id="heb_bar_mitzvah_title" data-field="heb_bar_mitzvah_title" data-label="Bar Mitzvah Title" data-editor-hidden="true" x="198" y="130.25" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">של בננו היקר</text>
+
+  <!-- Name block -->
+  <text id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name" x="198" y="184.85" font-family="Arimo" font-size="27" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">בנימין אריה</text>
+  <text id="heb_bar_mitzvah_honorific" data-field="heb_bar_mitzvah_honorific" data-label="Bar Mitzvah Honorific" data-editor-hidden="true" x="127.5" y="179.45" font-family="Arimo" font-size="9" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="start" direction="rtl" unicode-bidi="embed">נ״י</text>
+  <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="198.5" y="204.25" font-family="Pinyon Script" font-size="26" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle">Binyomin</text>
+
+  <!-- Dessert reception block -->
+  <text x="198" y="244.75" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="ב{day-he}">ביום ראשון</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Date" data-autofill="hdate-or-he">אור לי״ג טבת תשפ״ה</tspan></text>
+  <text id="heb_english_date" data-field="heb_english_date" data-label="English Date" data-autofill="date-styled:upper" x="198" y="262.25" font-family="Jost" font-size="8.5" font-weight="500" font-style="normal" fill="#B3956E" text-anchor="middle" letter-spacing="0.7">SUNDAY, THE TWELFTH OF JANUARY, 2025</text>
+  <text x="198" y="279.75" font-family="Jost" font-size="8.5" font-weight="500" font-style="normal" fill="#B3956E" text-anchor="middle" letter-spacing="0.7" xml:space="preserve"><tspan id="heb_seudah_prefix" data-field="heb_seudah_prefix" data-label="Seudah Prefix" data-editor-hidden="true">DESSERT RECEPTION AT </tspan><tspan id="heb_seudah" data-field="heb_seudah" data-label="Seudah Time" data-autofill="seudah-en:upper">NINE-THIRTY</tspan></text>
+
+  <!-- Venue (4A override) -->
+  <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="198" y="297.25" font-family="Jost" font-size="8.5" font-weight="500" font-style="normal" fill="#B3956E" text-anchor="middle" letter-spacing="0.7">ATERES ELKA</text>
+  <text id="heb_address" data-field="heb_address" data-label="Address" x="198" y="314.75" font-family="Jost" font-size="8.5" font-weight="500" font-style="normal" fill="#B3956E" text-anchor="middle" letter-spacing="0.7">2905 WALNUT AVENUE</text>
+  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="332.25" font-family="Jost" font-size="8.5" font-weight="500" font-style="normal" fill="#B3956E" text-anchor="middle" letter-spacing="0.7">OWINGS MILLS, MARYLAND</text>
+
+  <!-- Short rule -->
+  <line x1="178.9" y1="355.15" x2="216" y2="355.15" stroke="#B3956E" stroke-width="1.3" />
+
+  <!-- Aliyah block (second location, reproduced as-is) -->
+  <text id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true" x="198" y="382.25" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">העליה לתורה תתקיים בעזהשי״ת</text>
+  <text x="198" y="399.75" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday2" data-field="heb_weekday2" data-label="Aliyah Weekday">שבת קודש</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha">ויחי</tspan><tspan id="heb_date_separator2" data-field="heb_date_separator2" data-label="Aliyah Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date2" data-field="heb_date2" data-label="Aliyah Date">י״א טבת תשפ״ה</tspan></text>
+  <text id="heb_aliyah_venue" data-field="heb_aliyah_venue" data-label="Aliyah Venue" x="198" y="417.25" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">בית מדרש ד׳פראספעקט פארק</text>
+  <text id="heb_aliyah_address" data-field="heb_aliyah_address" data-label="Aliyah Address" x="198" y="434.75" font-family="Jost" font-size="8.5" font-weight="500" font-style="normal" fill="#B3956E" text-anchor="middle" letter-spacing="0.7">20 CAPITAL LANE, LAKEWOOD, NJ</text>
+  <text x="198" y="452.25" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">שחרית בשעה </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">8:15</tspan></text>
+  <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="198" y="469.75" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">קידוש אחר התפילה</text>
+
+  <!-- Parents -->
+  <text id="heb_parents" data-field="heb_parents" data-label="Parents' Names" x="198" y="501.75" font-family="Arimo" font-size="11.3" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">שמואל וחני ברגר</text>
+
+  <!-- Grandparents (existing section, reproduced as-is) -->
+  <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="198" y="528.25" font-family="Arimo" font-size="9" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+  <text x="198" y="541.75" font-family="Arimo" font-size="9.2" font-weight="400" font-style="normal" fill="#B3956E" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_paternal_grandparents" data-field="heb_paternal_grandparents" data-label="Paternal Grandparents">ר׳ משה ברוך ברגר ורעיתו</tspan><tspan id="heb_grandparents_separator" data-field="heb_grandparents_separator" data-label="Grandparents Separator" data-editor-hidden="true"> • </tspan><tspan id="heb_maternal_grandparents" data-field="heb_maternal_grandparents" data-label="Maternal Grandparents">ר׳ פייוועל פרידמאן ורעיתו</tspan></text>
+</svg>
+
+=========================
+FILE: /invite-Envolope/envolope.svg
+=========================
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+  <metadata>
+    <font-declaration family="Playfair Display" url="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400&amp;display=swap"/>
+  </metadata>
+  <defs>
+    <style>@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400&amp;display=swap');</style>
+  </defs>
 
-// One wording field: input, Hebrew keyboard, Advanced panel, line tools.
-export function createFieldControl(f, {
-    value, onInput, onFocus,
-    styles = null, onStyleChange = () => {}, designOption = "",
-    lines = null   // { isExtra, add(position), remove(), removeTemplate() }
-}) {
-    const wrap = document.createElement("div");
-    wrap.className = "field-control-wrap";
+  <rect x="0" y="0" width="396" height="612" fill="#FFFFFF"/>
 
-    const label = document.createElement("label");
-    label.className = "field-control";
-    label.textContent = f.label + (f.required ? " *" : "");
+  <!-- Footer block: original landscape coordinates, rotated 90° clockwise onto the left (long) edge -->
+  <g id="footer_rotation" transform="translate(396 0) rotate(90)">
 
-    const input = document.createElement(f.multiline ? "textarea" : "input");
-    input.dataset.field = f.id;
-    input.placeholder = f.placeholder;
-    input.maxLength = f.maxLength;
-    if (f.required) input.required = true;
-    input.value = value;
+    <!-- Footer line 1: Chosson's parents -->
+    <text x="306" y="354.5" text-anchor="middle" xml:space="preserve" font-family="Playfair Display" font-size="9" fill="#222222"><tspan id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents">Rabbi and Mrs. Moshe Berger</tspan><tspan id="eng_chosson_footer_sep1" data-field="eng_chosson_footer_sep1" data-label="Chosson's Footer Separator 1" data-editor-hidden="true"> | </tspan><tspan id="eng_chosson_parents_address" data-field="eng_chosson_parents_address" data-label="Chosson's Parents' Street Address">123 Main Street</tspan><tspan id="eng_chosson_footer_sep2" data-field="eng_chosson_footer_sep2" data-label="Chosson's Footer Separator 2" data-editor-hidden="true"> | </tspan><tspan id="eng_chosson_parents_city_state" data-field="eng_chosson_parents_city_state" data-label="Chosson's Parents' City, State, Zip">Lakewood, NJ 08701</tspan></text>
 
-    const update = () => onInput(input.value);
-    if (onFocus) input.addEventListener("focus", onFocus);
-    input.addEventListener("input", update);
-    input.addEventListener("blur", update);
-    label.appendChild(input);
+    <!-- Footer line 2: Kallah's parents -->
+    <text x="306" y="367.5" text-anchor="middle" xml:space="preserve" font-family="Playfair Display" font-size="9" fill="#222222"><tspan id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents">Rabbi and Mrs. Yaakov Braun</tspan><tspan id="eng_kallah_footer_sep1" data-field="eng_kallah_footer_sep1" data-label="Kallah's Footer Separator 1" data-editor-hidden="true"> | </tspan><tspan id="eng_kallah_parents_address" data-field="eng_kallah_parents_address" data-label="Kallah's Parents' Street Address">456 Oak Avenue</tspan><tspan id="eng_kallah_footer_sep2" data-field="eng_kallah_footer_sep2" data-label="Kallah's Footer Separator 2" data-editor-hidden="true"> | </tspan><tspan id="eng_kallah_parents_city_state" data-field="eng_kallah_parents_city_state" data-label="Kallah's Parents' City, State, Zip">Brooklyn, NY 11219</tspan></text>
 
-    const toggle = document.createElement("button");
-    toggle.type = "button";
-    toggle.className = "hebrew-keyboard-toggle";
-    toggle.textContent = "⌨";
-    toggle.setAttribute("data-tooltip", "Open Hebrew keyboard");
-    toggle.setAttribute("aria-label", "Open Hebrew keyboard");
-
-    const keyboard = createHebrewKeyboard(input, update);
-    toggle.addEventListener("click", () => {
-        const open = keyboard.hidden;
-        const root = wrap.closest("#fieldControls") || document;
-        root.querySelectorAll(".hebrew-keyboard").forEach((k) => { k.hidden = true; });
-        root.querySelectorAll(".hebrew-keyboard-toggle").forEach((b) => b.classList.remove("active"));
-        keyboard.hidden = !open;
-        if (open) { toggle.classList.add("active"); input.focus(); }
-    });
-
-    const inputRow = document.createElement("div");
-    inputRow.className = "field-input-row";
-    inputRow.append(input, toggle);
-
-    const labelRow = document.createElement("div");
-    labelRow.className = "field-label-row";
-    labelRow.appendChild(label);
-
-    let panel = null;
-    if (f.advanced && styles) {
-        const adv = createAdvancedControls(f, styles, onStyleChange, designOption);
-        labelRow.append(adv.toggle);
-        panel = adv.panel;
-    }
-
-    const tools = document.createElement("span");
-    tools.className = "field-line-tools";
-    if (lines) {
-        if (getLineHost(f.occurrences[0]?.node)) {
-            tools.append(
-                lineButton("↑ Add line", "Add a line above", () => lines.add("above")),
-                lineButton("↓ Add line", "Add a line below", () => lines.add("below"))
-            );
-        }
-        if (lines.isExtra) {
-            tools.append(lineButton("✕ Remove", "Remove this line", () => lines.remove(), "danger"));
-        } else if (!f.required) {
-            tools.append(lineButton("✕ Remove", "Remove this line from the invitation", () => lines.removeTemplate(), "danger"));
-        }
-    }
-    if (tools.children.length) (panel || labelRow).append(tools);
-
-    wrap.append(labelRow, inputRow, keyboard);
-    if (panel) wrap.append(panel);
-    return wrap;
-}
-
-// One section (heading) per page.
-export function createPageSections(container, labels) {
-    return labels.map((text) => {
-        const section = document.createElement("div");
-        section.className = "field-page-section";
-        const heading = document.createElement("h3");
-        heading.textContent = text;
-        section.appendChild(heading);
-        container.appendChild(section);
-        return section;
-    });
-}
-
-// Builds every field, collapsing runs of hidden fields behind "+ Show N hidden fields".
-export function renderFieldsWithHiddenGroups({ fields, sectionFor, revealed, buildField, rebuild }) {
-    const groups = getHiddenFieldGroups(fields);
-    const groupOf = new Map();
-    groups.forEach((g) => g.forEach((f) => groupOf.set(f, g)));
-    const wrappers = new Map();
-
-    fields.forEach((f) => {
-        const section = sectionFor(f);
-
-        if (f.hiddenFromEditor && !revealed.has(f.id)) {
-            const group = groupOf.get(f);
-            if (group[0] === f) {
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "show-more-fields";
-                btn.textContent = `+ Show ${group.length} hidden field${group.length === 1 ? "" : "s"}`;
-                btn.addEventListener("click", () => {
-                    group.forEach((x) => revealed.add(x.id));
-                    rebuild();
-                });
-                section.appendChild(btn);
-            }
-            return;
-        }
-
-        const wrap = buildField(f);
-        if (f.hiddenFromEditor) wrap.classList.add("field-revealed");
-        section.appendChild(wrap);
-        wrappers.set(f.id, wrap);
-    });
-
-    groups.forEach((group) => {
-        const shown = group.filter((f) => revealed.has(f.id));
-        if (!shown.length) return;
-        const last = wrappers.get(shown[shown.length - 1].id);
-        if (!last) return;
-
-        const hide = document.createElement("button");
-        hide.type = "button";
-        hide.className = "hide-revealed-fields";
-        hide.textContent = "Hide optional fields";
-        hide.addEventListener("click", () => {
-            group.forEach((f) => revealed.delete(f.id));
-            rebuild();
-        });
-        last.after(hide);
-    });
-}
-
-// "Removed lines (N)" box with a Restore button per line.
-export function renderRemovedLines({ sections, fields, removed, onRestore }) {
-    sections.forEach((section, pageIndex) => {
-        const gone = fields.filter(
-            (f) => removed.includes(f.id) && (f.occurrences[0]?.pageIndex ?? 0) === pageIndex
-        );
-        if (!gone.length) return;
-
-        const box = document.createElement("div");
-        box.className = "removed-lines";
-        const title = document.createElement("strong");
-        title.textContent = `Removed lines (${gone.length})`;
-        box.appendChild(title);
-
-        gone.forEach((f) => {
-            const row = document.createElement("div");
-            row.className = "removed-line-row";
-            const name = document.createElement("span");
-            name.textContent = f.label;
-            row.append(name, lineButton("↺ Restore", `Restore ${f.label}`, () => onRestore(f.id)));
-            box.appendChild(row);
-        });
-
-        section.appendChild(box);
-    });
-}
+  </g>
+</svg>
+
+=========================
+FILE: /style-10/english.svg
+=========================
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="5.5in"
+     height="8.5in"
+     viewBox="0 0 396 612">
+<metadata>
+  <font-declaration
+    data-font-family="Cinzel"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Cinzel"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500&display=swap");
+  ]]></style>
+</defs>
+<rect id="page-background" x="0" y="0" width="396" height="612" fill="#fff"/>
+<!-- PASTE ORIGINAL <g id="wreath-top" fill="none"> ... </g> UNCHANGED -->
+<!-- PASTE ORIGINAL <g id="wreath-bottom" fill="none"> ... </g> UNCHANGED -->
+<rect id="frame-outer" x="72.5" y="230.9" width="251" height="91.5" fill="#fff" stroke="#000" stroke-width="1.1"/>
+<path id="frame-inner" d="M118.5 237.3H78.2V316.1H118.5M276.9 237.3H317.1V316.1H276.9" fill="none" stroke="#000" stroke-width="0.9"/>
+<text id="eng_gratitude_line" data-field="eng_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="77.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">WITH GRATITUDE TO HASHEM</text>
+<text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="99.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">RABBI AND DR. YISRO CUSHI </text>
+<text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="121.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">RABBI AND MRS. AMRAM AND YOCHEVED LEVI</text>
+<text id="eng_invitation_line1" data-field="eng_invitation_line1" data-label="Invitation Wording, Line 1" data-editor-hidden="true" x="198" y="143.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">REQUEST THE HONOR OF YOUR PRESENCE</text>
+<text id="eng_invitation_line2" data-field="eng_invitation_line2" data-label="Invitation Wording, Line 2" data-editor-hidden="true" x="198" y="165.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
+<text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="264.5" font-size="21" font-weight="400" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">TZIPI</text>
+<text id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="278" font-size="7.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle" letter-spacing="1.5">AND</text>
+<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="302.5" font-size="21" font-weight="400" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">MOSHE</text>
+<text id="eng_date" data-field="eng_date" data-label="Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="394.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">TUESDAY, THE TWENTY-EIGHTH OF JUNE</text>
+<text id="eng_year" data-field="eng_year" data-label="Year" data-autofill="year-words:upper" x="198" y="417.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">TWO THOUSAND TWENTY-FOUR</text>
+<text x="198" y="439.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle" xml:space="preserve"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">KABOLAS PONIM AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-en:upper">SIX O’CLOCK</tspan></text>
+<text x="198" y="461.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle" xml:space="preserve"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN O’CLOCK</tspan></text>
+<text id="eng_venue" data-field="eng_venue" data-label="Venue" x="198" y="494.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">ATERES ELKA</text>
+<text id="eng_address" data-field="eng_address" data-label="Address" x="198" y="517.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">2905 WALNUT AVENUE</text>
+<text id="eng_city_state" data-field="eng_city_state" data-label="City, State" x="198" y="539.5" font-size="9.5" font-weight="500" font-family="'Cinzel', serif" font-style="normal" fill="#000" text-anchor="middle">OWINGS MILLS, MARYLAND</text>
+</svg>
+
+=========================
+FILE: /style-10/hebrew.svg
+=========================
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="5.5in"
+     height="8.5in"
+     viewBox="0 0 396 612">
+<metadata>
+  <font-declaration
+    data-font-family="Heebo"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Heebo"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Heebo:wght@400;500&display=swap");
+  ]]></style>
+</defs>
+<rect id="page-background" x="0" y="0" width="396" height="612" fill="#fff"/>
+<!-- PASTE ORIGINAL <g id="wreath-top" fill="none"> ... </g> UNCHANGED -->
+<!-- PASTE ORIGINAL <g id="wreath-bottom" fill="none"> ... </g> UNCHANGED -->
+<rect id="frame-outer" x="72.5" y="218.3" width="251" height="91.5" fill="#fff" stroke="#000" stroke-width="1.1"/>
+<path id="frame-inner" d="M118.5 224.7H78.2V303.5H118.5M276.9 224.7H317.1V303.5H276.9" fill="none" stroke="#000" stroke-width="0.9"/>
+<text id="heb_opening_blessing" data-field="heb_opening_blessing" data-label="Opening Blessing" data-editor-hidden="true" x="198" y="75" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">בעזהשי״ת</text>
+<text id="heb_opening_verse" data-field="heb_opening_verse" data-label="Opening Verse" data-editor-hidden="true" x="198" y="94" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">נעלה את ירושלים על ראש שמחתנו</text>
+<text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="121" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">בלב מלא שמחה והודאה להשי״ת</text>
+<text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Wording, Line 1" data-editor-hidden="true" x="198" y="139" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את כבודכם</text>
+<text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Wording, Line 2" data-editor-hidden="true" x="198" y="157" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">להשתתף בשמחת כלולת בנינו היקרים</text>
+<text x="196" y="253" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-size="24" font-weight="500" xml:space="preserve"><tspan id="heb_chosson_title" data-field="heb_chosson_title" data-label="Chosson Title" data-editor-hidden="true" font-size="9" font-weight="400">החתן </tspan><tspan id="heb_chosson" data-field="heb_chosson" data-label="Chosson's Name" data-center="true" font-size="24" font-weight="500">משה</tspan><tspan id="heb_chosson_honorific" data-field="heb_chosson_honorific" data-label="Chosson's Honorific" data-editor-hidden="true" font-size="9" font-weight="400"> נ״י</tspan></text>
+<text id="heb_names_connector" data-field="heb_names_connector" data-label="Names Connector" data-editor-hidden="true" x="192" y="269" font-size="11" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">עב״ג</text>
+<text x="197" y="292" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-size="24" font-weight="500" xml:space="preserve"><tspan id="heb_kallah_title" data-field="heb_kallah_title" data-label="Kallah Title" data-editor-hidden="true" font-size="9" font-weight="400">הכלה </tspan><tspan id="heb_kallah" data-field="heb_kallah" data-label="Kallah's Name" data-center="true" font-size="24" font-weight="500">צפורה</tspan><tspan id="heb_kallah_honorific" data-field="heb_kallah_honorific" data-label="Kallah's Honorific" data-editor-hidden="true" font-size="9" font-weight="400"> תחי׳</tspan></text>
+<text x="198" y="379" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday_prefix" data-field="heb_weekday_prefix" data-label="Weekday Prefix" data-editor-hidden="true">ביום </tspan><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="dayname-he">שלישי</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> לפרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">קרח</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Hebrew Date" data-autofill="hdate-he">כ״ט סיון תשפ״ד</tspan></text>
+<text x="198" y="397" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_kabulas_punim_prefix" data-field="heb_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">קבלת פנים בשעה </tspan><tspan id="heb_kabulas_punim" data-field="heb_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-he">שש</tspan><tspan id="heb_chuppah_prefix" data-field="heb_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">    החופה בשעה </tspan><tspan id="heb_chuppah" data-field="heb_chuppah" data-label="Chuppah Time" data-autofill="chuppa-he">שבע</tspan></text>
+<text id="heb_venue" data-field="heb_venue" data-label="Venue" x="198" y="425" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">עטרת עלקא</text>
+<text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="443" font-size="12.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">אוויגס מילז, מרילנד</text>
+<text x="198" y="472" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-size="12.5" font-weight="400" xml:space="preserve"><tspan id="heb_chosson_parents_caption" data-field="heb_chosson_parents_caption" data-label="Chosson's Parents Caption" data-editor-hidden="true" font-size="9.5" font-weight="400">הורי החתן</tspan><tspan id="heb_chosson_parents_separator" data-field="heb_chosson_parents_separator" data-label="Chosson's Parents Separator" data-editor-hidden="true" font-size="12.5" font-weight="400"> · </tspan><tspan id="heb_chosson_parents" data-field="heb_chosson_parents" data-label="Chosson's Parents" font-size="12.5" font-weight="400">עמרם ויוכבד לוי</tspan></text>
+<text x="198" y="489" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed" font-size="12.5" font-weight="400" xml:space="preserve"><tspan id="heb_kallah_parents_caption" data-field="heb_kallah_parents_caption" data-label="Kallah's Parents Caption" data-editor-hidden="true" font-size="9.5" font-weight="400">הורי הכלה</tspan><tspan id="heb_kallah_parents_separator" data-field="heb_kallah_parents_separator" data-label="Kallah's Parents Separator" data-editor-hidden="true" font-size="12.5" font-weight="400"> · </tspan><tspan id="heb_kallah_parents" data-field="heb_kallah_parents" data-label="Kallah's Parents" font-size="12.5" font-weight="400">יתרו ואסתר כושי</tspan></text>
+<text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="198" y="516" font-size="10.5" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+<text id="heb_chosson_grandparents" data-field="heb_chosson_grandparents" data-label="Chosson's Grandparents" x="198" y="531" font-size="10" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">הרב קהת ומלכה  · הרב לוי ועדינה </text>
+<text id="heb_kallah_grandparents" data-field="heb_kallah_grandparents" data-label="Kallah's Grandparents" x="198" y="544" font-size="10" font-weight="400" font-family="'Heebo', sans-serif" font-style="normal" fill="#000" text-anchor="middle" direction="rtl" unicode-bidi="embed">הרב רעואל ולאה · הרב יצחק מאיר ושרה </text>
+</svg>
+
+=========================
+FILE: /style-12/english.svg
+=========================
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+<metadata>
+  <font-declaration
+    data-font-family="Libre Bodoni"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Libre+Bodoni:wght@400&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Imperial Script"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Imperial+Script&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Libre+Bodoni:wght@400&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Imperial+Script&display=swap");
+  ]]></style>
+</defs>
+
+<rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
+
+<!-- Decorative rules -->
+<line x1="113" y1="290" x2="173" y2="290" stroke="#1a1a1a" stroke-width="0.6"/>
+<line x1="223" y1="290" x2="283" y2="290" stroke="#1a1a1a" stroke-width="0.6"/>
+<line x1="169" y1="471" x2="227" y2="471" stroke="#1a1a1a" stroke-width="0.6"/>
+
+<!-- Opening lines -->
+<text id="eng_gratitude_line" data-field="eng_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="98" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">WITH GRATITUDE TO HASHEM</text>
+<text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="120" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">RABBI AND DR. YISRO CUSHI </text>
+<text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="142" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">RABBI AND MRS. AMRAM AND YOCHEVED LEVI</text>
+<text id="eng_invitation_line1" data-field="eng_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="164" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">REQUEST THE HONOR OF YOUR PRESENCE</text>
+<text id="eng_invitation_line2" data-field="eng_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="187" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
+
+<!-- Names -->
+<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="259" font-family="Libre Bodoni" font-size="25" font-weight="400" font-style="normal" letter-spacing="1.5" fill="#1a1a1a" text-anchor="middle">MOSHE</text>
+<text id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="298" font-family="Imperial Script" font-size="30" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle">and</text>
+<text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="328" font-family="Libre Bodoni" font-size="25" font-weight="400" font-style="normal" letter-spacing="1.5" fill="#1a1a1a" text-anchor="middle">TZIPI</text>
+
+<!-- Date and time -->
+<text id="eng_date" data-field="eng_date" data-label="Wedding Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="380" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">MONDAY, THE NINETEENTH OF AUGUST</text>
+<text id="eng_year" data-field="eng_year" data-label="Wedding Year" data-autofill="year-words:upper" x="198" y="401" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">TWO THOUSAND TWENTY-FOUR</text>
+<text x="198" y="424" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle" xml:space="preserve"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Reception Prefix" data-editor-hidden="true">RECEPTION AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Reception Time (Kabulas Punim)" data-autofill="kabalas-en:upper">SIX O'CLOCK</tspan><tspan id="eng_kabulas_punim_suffix" data-field="eng_kabulas_punim_suffix" data-label="Reception Suffix" data-editor-hidden="true"> IN THE EVENING</tspan></text>
+<text x="198" y="446" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle" xml:space="preserve"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN O'CLOCK</tspan></text>
+
+<!-- Venue -->
+<text id="eng_venue" data-field="eng_venue" data-label="Venue" x="198" y="491" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">ATERES ELKA</text>
+<text id="eng_address" data-field="eng_address" data-label="Address" x="198" y="513" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">2905 WALNUT AVENUE</text>
+<text id="eng_city_state" data-field="eng_city_state" data-label="City and State" x="198" y="535" font-family="Libre Bodoni" font-size="8.4" font-weight="400" font-style="normal" letter-spacing="0.45" fill="#1a1a1a" text-anchor="middle">OWINGS MILLS, MARYLAND</text>
+</svg>
+
+=========================
+FILE: /style-12/hebrew.svg
+=========================
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+<metadata>
+  <font-declaration
+    data-font-family="David Libre"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=David+Libre:wght@400;500&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="David Libre"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=David+Libre:wght@400;500&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Gveret Levin"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Gveret+Levin&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=David+Libre:wght@400;500&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Gveret+Levin&display=swap");
+  ]]></style>
+</defs>
+
+<rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
+
+<!-- Decorative rules -->
+<line x1="113" y1="273" x2="171" y2="273" stroke="#1a1a1a" stroke-width="0.6"/>
+<line x1="225" y1="273" x2="284" y2="273" stroke="#1a1a1a" stroke-width="0.6"/>
+<line x1="169" y1="430" x2="227" y2="430" stroke="#1a1a1a" stroke-width="0.6"/>
+
+<!-- Heading and blessing -->
+<text id="heb_opening_blessing" data-field="heb_opening_blessing" data-label="Opening Blessing" data-editor-hidden="true" x="198" y="94" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">בעזהשי"ת</text>
+<text id="heb_opening_verse" data-field="heb_opening_verse" data-label="Opening Verse" data-editor-hidden="true" x="198" y="119" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">נעלה את ירושלים על ראש שמחתנו</text>
+<text id="heb_kol_sasson" data-field="heb_kol_sasson" data-label="Kol Sasson Verse" data-editor-hidden="true" x="198" y="136" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve">קול ששון וקול שמחה    קול חתן וקול כלה</text>
+
+<!-- Invitation paragraph -->
+<text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="161" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">בשבח והודאה להשי"ת ובלב מלא שמחה</text>
+<text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="178" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את קרובינו וידידינו</text>
+<text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="195" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">להשתתף בשמחת כלולת בנינו היקרים</text>
+
+<!-- Names -->
+<text id="heb_chosson" data-field="heb_chosson" data-label="Chosson's Name" x="200" y="252" font-family="David Libre" font-size="25" font-weight="500" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">משה</text>
+<text id="heb_chosson_honorific" data-field="heb_chosson_honorific" data-label="Chosson's Honorific" data-editor-hidden="true" x="142" y="247" font-family="David Libre" font-size="6.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">ני"ו</text>
+<text id="heb_names_connector" data-field="heb_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="281" font-family="Gveret Levin" font-size="28" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">עב"ג</text>
+<text id="heb_kallah" data-field="heb_kallah" data-label="Kallah's Name" x="184" y="316" font-family="David Libre" font-size="25" font-weight="500" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">צפורה</text>
+<text id="heb_kallah_honorific" data-field="heb_kallah_honorific" data-label="Kallah's Honorific" data-editor-hidden="true" x="127" y="311" font-family="David Libre" font-size="6.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">תחי'</text>
+
+<!-- Date and time -->
+<text id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true" x="198" y="355" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">שתתקיים אי"ה בשעה טובה ומוצלחת</text>
+<text x="198" y="372" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_weekday_prefix" data-field="heb_weekday_prefix" data-label="Weekday Prefix" data-editor-hidden="true">ב</tspan><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="day-he">יום שני</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> לפרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">עקב</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Hebrew Date" data-autofill="hdate-he">י"ח אב תשפ"ד</tspan></text>
+<text x="198" y="388" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_kabulas_punim_prefix" data-field="heb_kabulas_punim_prefix" data-label="Reception Prefix" data-editor-hidden="true">קבלת פנים בשעה </tspan><tspan id="heb_kabulas_punim" data-field="heb_kabulas_punim" data-label="Reception Time (Kabulas Punim)" data-autofill="kabalas-he">שש</tspan></text>
+<text x="198" y="405" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_chuppah_prefix" data-field="heb_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">החופה בשעה </tspan><tspan id="heb_chuppah" data-field="heb_chuppah" data-label="Chuppah Time" data-autofill="chuppa-he">שבע</tspan><tspan id="heb_chuppah_suffix" data-field="heb_chuppah_suffix" data-label="Chuppah Suffix" data-editor-hidden="true"> בדיוק</tspan></text>
+
+<!-- Venue -->
+<text id="heb_venue" data-field="heb_venue" data-label="Venue" x="198" y="452" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">עטרת עלקא</text>
+<text id="heb_city_state" data-field="heb_city_state" data-label="City and State" x="198" y="471" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">אוויגס מילז, מרילנד</text>
+
+<!-- Parents -->
+<text x="198" y="499" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_chosson_parents_caption" data-field="heb_chosson_parents_caption" data-label="Chosson's Parents Caption" data-editor-hidden="true">הורי החתן</tspan><tspan id="heb_chosson_parents_separator" data-field="heb_chosson_parents_separator" data-label="Chosson's Parents Separator" data-editor-hidden="true"> • </tspan><tspan id="heb_chosson_parents" data-field="heb_chosson_parents" data-label="Chosson's Parents">עמרם ויוכבד לוי</tspan></text>
+<text x="198" y="517" font-family="David Libre" font-size="10.5" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed" xml:space="preserve"><tspan id="heb_kallah_parents_caption" data-field="heb_kallah_parents_caption" data-label="Kallah's Parents Caption" data-editor-hidden="true">הורי הכלה</tspan><tspan id="heb_kallah_parents_separator" data-field="heb_kallah_parents_separator" data-label="Kallah's Parents Separator" data-editor-hidden="true"> • </tspan><tspan id="heb_kallah_parents" data-field="heb_kallah_parents" data-label="Kallah's Parents">יתרו ואסתר כושי</tspan></text>
+
+<!-- Grandparents -->
+<text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="198" y="540" font-family="David Libre" font-size="10" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+<text id="heb_kallah_grandparents" data-field="heb_kallah_grandparents" data-label="Kallah's Grandparents" data-multiline="true" x="285" y="560" font-family="David Libre" font-size="10" font-weight="500" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="285" dy="0">הרב רעואל ולאה</tspan><tspan x="285" dy="17">הרב יצחק מאיר ושרה </tspan></text>
+<text id="heb_chosson_grandparents" data-field="heb_chosson_grandparents" data-label="Chosson's Grandparents" data-multiline="true" x="118" y="560" font-family="David Libre" font-size="10" font-weight="500" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="118" dy="0">הרב קהת ומלכה </tspan><tspan x="118" dy="17">הרב לוי ועדינה </tspan></text>
+</svg>
+
+=========================
+FILE: /style-2/english.svg
+=========================
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+<metadata>
+  <font-declaration
+    data-font-family="Playfair Display SC"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Playfair+Display+SC:wght@400;700&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Playfair Display SC"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Playfair+Display+SC:wght@400;700&amp;display=swap"
+    data-font-weight="700"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Playfair+Display+SC:wght@400;700&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
+<!-- Parents and request -->
+<text id="eng_kallah_parents" data-field="eng_kallah_parents" data-label="Kallah's Parents" x="198" y="95" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">RABBI AND DR. YISRO CUSHI </text>
+<text id="eng_chosson_parents" data-field="eng_chosson_parents" data-label="Chosson's Parents" x="198" y="119" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">RABBI AND MRS. AMRAM AND YOCHEVED LEVI</text>
+<text id="eng_invitation_line1" data-field="eng_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="142" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">REQUEST THE HONOUR OF YOUR PRESENCE</text>
+<text id="eng_invitation_line2" data-field="eng_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="166" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
+<!-- Names -->
+<text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="235" font-family="'Playfair Display SC', serif" font-size="22" font-weight="400" font-style="normal" letter-spacing="0.5" fill="#231f20" text-anchor="middle">TZIPI</text>
+<text id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="259" font-family="'Playfair Display SC', serif" font-size="7" font-weight="700" font-style="normal" letter-spacing="1.2" fill="#231f20" text-anchor="middle">AND</text>
+<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="295" font-family="'Playfair Display SC', serif" font-size="22" font-weight="400" font-style="normal" letter-spacing="0.5" fill="#231f20" text-anchor="middle">MOSHE</text>
+<!-- Date and times -->
+<text id="eng_date" data-field="eng_date" data-label="Wedding Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="346" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">SUNDAY, THE THIRD OF MARCH</text>
+<text id="eng_year" data-field="eng_year" data-label="Wedding Year" data-autofill="year-words:upper" x="198" y="369" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">TWO THOUSAND TWENTY-FOUR</text>
+<text xml:space="preserve" x="198" y="393" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle"><tspan id="eng_kabulas_punim_prefix" data-field="eng_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">RECEPTION AT </tspan><tspan id="eng_kabulas_punim" data-field="eng_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-en:upper">SIX O’CLOCK</tspan><tspan id="eng_kabulas_punim_suffix" data-field="eng_kabulas_punim_suffix" data-label="Kabulas Punim Suffix" data-editor-hidden="true"> IN THE EVENING</tspan></text>
+<text xml:space="preserve" x="198" y="416" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle"><tspan id="eng_chuppah_prefix" data-field="eng_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">CHUPAH AT </tspan><tspan id="eng_chuppah" data-field="eng_chuppah" data-label="Chuppah Time" data-autofill="chuppa-en:upper">SEVEN O’CLOCK</tspan></text>
+<text xml:space="preserve" x="198" y="439" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle"><tspan id="eng_simchas_chosson_vikallah_prefix" data-field="eng_simchas_chosson_vikallah_prefix" data-label="Simchas Chosson V'Kallah Prefix" data-editor-hidden="true">SIMCHAS CHOSSON V’KALLAH AT </tspan><tspan id="eng_simchas_chosson_vikallah" data-field="eng_simchas_chosson_vikallah" data-label="Simchas Chosson V'Kallah Time" data-autofill="simcha-en:upper">TEN O’CLOCK</tspan></text>
+<!-- Venue -->
+<text id="eng_venue" data-field="eng_venue" data-label="Venue" x="198" y="479" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">ATERES ELKA</text>
+<text id="eng_address" data-field="eng_address" data-label="Address" x="198" y="502" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">2905 WALNUT AVENUE</text>
+<text id="eng_city_state" data-field="eng_city_state" data-label="City, State" x="198" y="526" font-family="'Playfair Display SC', serif" font-size="9.5" font-weight="400" font-style="normal" letter-spacing="1" fill="#231f20" text-anchor="middle">OWINGS MILLS, MARYLAND</text>
+</svg>
+
+=========================
+FILE: /style-2/hebrew.svg
+=========================
+<svg xmlns="http://www.w3.org/2000/svg" width="5.5in" height="8.5in" viewBox="0 0 396 612">
+<metadata>
+  <font-declaration
+    data-font-family="Miriam Libre"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Miriam+Libre:wght@400;500;700&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Miriam Libre"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Miriam+Libre:wght@400;500;700&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Miriam Libre"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Miriam+Libre:wght@400;500;700&amp;display=swap"
+    data-font-weight="700"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Miriam+Libre:wght@400;500;700&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
+<!-- Opening -->
+<text id="heb_opening_blessing" data-field="heb_opening_blessing" data-label="Opening Blessing" data-editor-hidden="true" x="198" y="77" font-family="'Miriam Libre', sans-serif" font-size="9" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">בעזהשי"ת</text>
+<text id="heb_opening_verse" data-field="heb_opening_verse" data-label="Opening Verse" data-editor-hidden="true" x="198" y="107" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">נעלה את ירושלים על ראש שמחתנו</text>
+<text id="heb_kol_sasson" data-field="heb_kol_sasson" data-label="Kol Sasson Verse" data-editor-hidden="true" x="198" y="126" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">קול ששון&#160;&#160;▪&#160;&#160;וקול שמחה&#160;&#160;▪&#160;&#160;קול חתן&#160;&#160;▪&#160;&#160;וקול כלה</text>
+<!-- Invitation wording -->
+<text id="heb_gratitude_line" data-field="heb_gratitude_line" data-label="Gratitude Line" data-editor-hidden="true" x="198" y="157" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">ברוב שבח והודאה להשי"ת</text>
+<text id="heb_invitation_line1" data-field="heb_invitation_line1" data-label="Invitation Line 1" data-editor-hidden="true" x="198" y="177" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">מתכבדים אנו להזמין את כבודכם</text>
+<text id="heb_invitation_line2" data-field="heb_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="197" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">להשתתף בשמחת כלולות בנינו היקרים</text>
+<!-- Groom -->
+<text xml:space="preserve" x="198" y="257" font-family="'Miriam Libre', sans-serif" font-size="26" font-weight="500" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_chosson_title" data-field="heb_chosson_title" data-label="Chosson Title" data-editor-hidden="true" font-size="7" font-weight="700" dy="-5">החתן</tspan><tspan id="heb_chosson" data-field="heb_chosson" data-label="Chosson's Name" data-center="true" dy="5">&#160;משה&#160;</tspan><tspan id="heb_chosson_honorific" data-field="heb_chosson_honorific" data-label="Chosson's Honorific" data-editor-hidden="true" font-size="7" font-weight="700" dy="-5">נ"י</tspan></text>
+<text id="heb_names_connector" data-field="heb_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="282" font-family="'Miriam Libre', sans-serif" font-size="8" font-weight="700" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">עב"ג</text>
+<!-- Bride -->
+<text xml:space="preserve" x="198" y="306" font-family="'Miriam Libre', sans-serif" font-size="26" font-weight="500" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_kallah_title" data-field="heb_kallah_title" data-label="Kallah Title" data-editor-hidden="true" font-size="7" font-weight="700" dy="-5">הכלה</tspan><tspan id="heb_kallah" data-field="heb_kallah" data-label="Kallah's Name" data-center="true" dy="5">&#160;צפורה&#160;</tspan><tspan id="heb_kallah_honorific" data-field="heb_kallah_honorific" data-label="Kallah's Honorific" data-editor-hidden="true" font-size="7" font-weight="700" dy="-5">תחי'</tspan></text>
+<!-- Date and times -->
+<text id="heb_event_intro" data-field="heb_event_intro" data-label="Event Introduction" data-editor-hidden="true" x="198" y="350" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">שתתקיים אי"ה בשעה טובה ומוצלחת</text>
+<text xml:space="preserve" x="198" y="371" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_weekday" data-field="heb_weekday" data-label="Weekday" data-autofill="ב{day-he}">ביום ראשון</tspan><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true"> לפרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">תצוה</tspan><tspan id="heb_date_separator" data-field="heb_date_separator" data-label="Date Separator" data-editor-hidden="true">, </tspan><tspan id="heb_date" data-field="heb_date" data-label="Hebrew Date" data-autofill="hdate-or-he">אור לו' אדר תשפ"ד</tspan></text>
+<text xml:space="preserve" x="198" y="392" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_kabulas_punim_prefix" data-field="heb_kabulas_punim_prefix" data-label="Kabulas Punim Prefix" data-editor-hidden="true">קבלת פנים בשעה </tspan><tspan id="heb_kabulas_punim" data-field="heb_kabulas_punim" data-label="Kabulas Punim Time" data-autofill="kabalas-he">שש</tspan><tspan id="heb_kabulas_punim_suffix" data-field="heb_kabulas_punim_suffix" data-label="Kabulas Punim Suffix" data-editor-hidden="true"> בערב</tspan><tspan id="heb_times_separator" data-field="heb_times_separator" data-label="Times Spacing" data-editor-hidden="true">&#160;&#160;&#160;&#160;&#160;</tspan><tspan id="heb_chuppah_prefix" data-field="heb_chuppah_prefix" data-label="Chuppah Prefix" data-editor-hidden="true">החופה בשעה </tspan><tspan id="heb_chuppah" data-field="heb_chuppah" data-label="Chuppah Time" data-autofill="chuppa-he">שבע</tspan></text>
+<text xml:space="preserve" x="198" y="412" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_simchas_chosson_vikallah_prefix" data-field="heb_simchas_chosson_vikallah_prefix" data-label="Simchas Chosson V'Kallah Prefix" data-editor-hidden="true">שמחת חתן וכלה בשעה </tspan><tspan id="heb_simchas_chosson_vikallah" data-field="heb_simchas_chosson_vikallah" data-label="Simchas Chosson V'Kallah Time" data-autofill="simcha-he">עשר</tspan></text>
+<!-- Venue -->
+<text id="heb_venue" data-field="heb_venue" data-label="Venue" x="198" y="441" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">עטרת עלקא</text>
+<text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="462" font-family="'Miriam Libre', sans-serif" font-size="11" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">אוויגס מילז, מרילנד</text>
+<!-- Parents -->
+<text xml:space="preserve" x="198" y="496" font-family="'Miriam Libre', sans-serif" font-size="9" font-weight="500" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_chosson_parents_caption" data-field="heb_chosson_parents_caption" data-label="Chosson's Parents Caption" data-editor-hidden="true">הורי החתן </tspan><tspan id="heb_chosson_parents" data-field="heb_chosson_parents" data-label="Chosson's Parents">עמרם ויוכבד לוי</tspan></text>
+<text xml:space="preserve" x="198" y="516" font-family="'Miriam Libre', sans-serif" font-size="9" font-weight="500" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_kallah_parents_caption" data-field="heb_kallah_parents_caption" data-label="Kallah's Parents Caption" data-editor-hidden="true">הורי הכלה </tspan><tspan id="heb_kallah_parents" data-field="heb_kallah_parents" data-label="Kallah's Parents">יתרו ואסתר כושי</tspan></text>
+<!-- Grandparents -->
+<text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="198" y="540" font-family="'Miriam Libre', sans-serif" font-size="9" font-weight="400" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed">תפארת בנים אבותם</text>
+<text id="heb_chosson_grandparents" data-field="heb_chosson_grandparents" data-label="Chosson's Grandparents" data-multiline="true" x="285" y="560" font-family="'Miriam Libre', sans-serif" font-size="9" font-weight="500" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="285" dy="0">הרב קהת ומלכה </tspan><tspan x="285" dy="17">הרב לוי ועדינה </tspan></text>
+<text id="heb_kallah_grandparents" data-field="heb_kallah_grandparents" data-label="Kallah's Grandparents" data-multiline="true" x="118" y="560" font-family="'Miriam Libre', sans-serif" font-size="9" font-weight="500" font-style="normal" fill="#231f20" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan x="118" dy="0">הרב רעואל ולאה</tspan><tspan x="118" dy="17">הרב יצחק מאיר ושרה </tspan></text>
+</svg>

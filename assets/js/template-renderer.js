@@ -816,7 +816,52 @@ export async function preloadInvitationTemplates(invitations) {
         `Preloaded ${uniquePages.length} invitation pages and their fonts.`
     );
 }
+// Moves each <line data-follow="field_id"> so it starts right after that field's text.
+// LTR text: the line runs to the right of it. RTL text: to the left.
+// Optional: data-follow-gap (default 0). Length and height come from the template's own line.
+function updateFollowLines(root) {
+    root.querySelectorAll("line[data-follow]").forEach(line => {
+        const svg = line.ownerSVGElement;
+        const target = svg?.querySelector(`[data-field="${CSS.escape(line.dataset.follow)}"]`);
+        const text = target?.closest("text");
+        if (!text) return;
 
+        // Remember the template's original length and height above the baseline, once.
+        const x1 = parseFloat(line.getAttribute("x1")), x2 = parseFloat(line.getAttribute("x2"));
+        const y1 = parseFloat(line.getAttribute("y1"));
+        if (!line.hasAttribute("data-follow-length")) line.dataset.followLength = Math.abs(x2 - x1);
+        if (!line.hasAttribute("data-follow-dy")) line.dataset.followDy = y1 - parseFloat(text.getAttribute("y"));
+
+        // Hide the line when its text is empty or the line was removed.
+        if (target.closest("[data-line-removed]") || !target.textContent.trim()) {
+            line.setAttribute("display", "none");
+            return;
+        }
+        line.removeAttribute("display");
+
+        let box;
+        try { box = target.getBBox(); } catch { return; }
+        if (!box.width) return; // not rendered yet
+
+        const gap = parseFloat(line.dataset.followGap || "0");
+        const length = parseFloat(line.dataset.followLength);
+        const y = parseFloat(text.getAttribute("y")) + parseFloat(line.dataset.followDy);
+        const rtl = getComputedStyle(text).direction === "rtl";
+        const start = rtl ? box.x - gap : box.x + box.width + gap;
+        const end = rtl ? start - length : start + length;
+
+        // Follows any reflow move or scale applied to the text.
+        const a = line.getCTM(), b = target.getCTM();
+        const m = a && b ? a.inverse().multiply(b) : new DOMMatrix();
+        const p1 = new DOMPoint(start, y).matrixTransform(m);
+        const p2 = new DOMPoint(end, y).matrixTransform(m);
+
+        line.setAttribute("x1", p1.x);
+        line.setAttribute("y1", p1.y);
+        line.setAttribute("x2", p2.x);
+        line.setAttribute("y2", p2.y);
+    });
+}
 // Shift each <text> so the tspan marked data-center sits on the text's original x.
 // Call only on elements that are attached to the document and visible.
 export function centerAnchoredText(root) {
@@ -862,5 +907,6 @@ export function centerAnchoredText(root) {
             console.warn("Could not center text:", e);
         }
     });
+    updateFollowLines(root);
 }
 

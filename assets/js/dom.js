@@ -45,9 +45,11 @@ export function highlightField(root, fieldId) {
                 rect.setAttribute("height", b.height + 16);
                 rect.setAttribute("rx", "5");
                 rect.setAttribute("class", "field-highlight-box");
-                const t = node.closest("text")?.getAttribute("transform");
+                // Put the box next to its <text>, so it gets the same <g> rotation.
+                const text = node.closest("text") || node;
+                const t = text.getAttribute("transform");
                 if (t) rect.setAttribute("transform", t);
-                svg.appendChild(rect);
+                (text.parentNode || svg).appendChild(rect);
             } catch (e) {
                 console.warn("Could not highlight SVG field:", e);
             }

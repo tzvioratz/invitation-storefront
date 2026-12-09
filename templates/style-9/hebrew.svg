@@ -30,7 +30,7 @@
 
 <!-- Monogram and rule -->
 <text id="heb_monogram" data-field="heb_monogram" data-label="Monogram" x="353" y="77" direction="rtl" unicode-bidi="embed" font-family="Frank Ruhl Libre" font-size="44" font-weight="400" font-style="normal" fill="#111111" text-anchor="start">מ</text>
-<line x1="265" y1="68" x2="319" y2="68" stroke="#111111" stroke-width="0.75" />
+<line data-follow="heb_monogram" x1="265" y1="68" x2="319" y2="68" stroke="#111111" stroke-width="0.75" />
 
 <!-- Opening -->
 <text id="heb_opening_blessing" data-field="heb_opening_blessing" data-label="Opening Blessing" data-editor-hidden="true" x="353" y="115" direction="rtl" unicode-bidi="embed" font-family="David Libre" font-size="11" font-weight="400" font-style="normal" fill="#111111" text-anchor="start">בעזהשי״ת</text>
