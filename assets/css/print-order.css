@@ -353,3 +353,6 @@
 .current-price .current-price-total { font-weight: 700; color: var(--navy); padding-top: 4px; border-top: 1px solid var(--line); }
 .current-price .current-price-changed { color: #9a4a1c; font-weight: 600; }
 .current-price-note { font-size: 11px; color: var(--muted); margin: 8px 0 0; }
+
+.invoice-actions { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
+#invoiceSection textarea { width: 100%; }

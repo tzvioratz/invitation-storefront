@@ -3,7 +3,7 @@ import { loadAddOnData } from "./addons-data.js";
 import { renderInvitation, updateRenderedWording, ensureGoogleFont, centerAnchoredText, loadSvgFonts } from "./template-renderer.js";
 import { sanitizeFieldStyles, setFieldStyle, getHiddenFieldGroups } from "./field-discovery.js";
 import { sanitizeExtraLines, sanitizeRemovedFields,  addLineTo, removeLineFrom, hideTemplateLine, restoreTemplateLine } from "./line-manager.js";
-import { $, el, debounce, svgOf, lineButton, highlightField } from "./dom.js";
+import { $, el, esc, debounce, svgOf, lineButton, highlightField } from "./dom.js";
 import { createAdvancedControls } from "./field-advanced.js";
 import { getLineHost, createExtraLine, removeExtraLine } from "./line-manager.js";
 import { CONFIG } from "./config.js";
@@ -13,6 +13,14 @@ import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, r
 import { applyFontMap , createFontPanel, ensureFontLoaded } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money } from "./pricing.js";
+
+// Shown at the top of every invoice. Fill these in.
+const BUSINESS = {
+    name: "Simchatations",
+    email: "help@simchatations.com",       // e.g. "orders@yourdomain.com"
+    phone: "224-212-0860",       // e.g. "(555) 555-5555"
+    address: ""      // e.g. "123 Main Street\nLakewood, NJ 08701"
+};
 
 // Template pages are always drawn 400 x 600 CSS px (see editor.css).
 const ART_W = 400, ART_H = 600, PX_PER_IN = 96, MAX_SHEETS = 120;
@@ -299,6 +307,7 @@ async function loadOrder(o) {
 
     $("#orderBody").hidden = false;
     buildSummary();
+    setupInvoice();
     buildOptionControls();
     buildFieldControls();
     applyCardSizeFromFormat();
@@ -341,6 +350,38 @@ function buildSummary() {
     updateCurrentPrice();
 }
 
+// One place that prices the order as it is right now.
+function computeCurrentPricing() {
+    const items = [];
+    const qty = sources[0].quantity;
+    const invTotal = calculateEstimate(invitation, selection, qty);
+    const designFee = qty > 0 ? Number(invitation.designBaseFees?.[selection.design] || 0) : 0;
+    const cards = invTotal - designFee;
+    const options = [selection.format, selection.paper, selection.design].filter(Boolean).join(" · ");
+
+    items.push({ title: invitation.title, detail: options, qty, unit: qty ? cards / qty : 0, amount: cards });
+    if (designFee > 0) {
+        items.push({ title: "Design fee", detail: selection.design, qty: 1, unit: designFee, amount: designFee });
+    }
+
+    let total = invTotal;
+    sources.slice(1).forEach(src => {
+        const definition = addOnCatalog?.addOns.find(a => a.id === src.original.addOnId);
+        if (!definition) {
+            items.push({ title: src.title, detail: "not in catalog", qty: src.quantity, unit: null, amount: null, missing: true });
+            return;
+        }
+        const t = calculateAddOnTotal(definition, src.design, src.quantity);
+        total += t;
+        items.push({
+            title: src.title, detail: src.design?.title || "",
+            qty: src.quantity, unit: src.quantity ? t / src.quantity : 0, amount: t
+        });
+    });
+
+    return { items, total, missing: items.some(i => i.missing) };
+}
+
 // Recalculates the order with the current options and quantities.
 function updateCurrentPrice() {
     if (!invitation || !sources.length) return;
@@ -354,48 +395,222 @@ function updateCurrentPrice() {
     box.replaceChildren();
     box.append(el("h3", "current-price-title", "Current price"));
 
+    const { items, total } = computeCurrentPricing();
     const dl = el("dl", "order-summary");
     const row = (label, amount) => dl.append(el("dt", "", label), el("dd", "", amount == null ? "—" : money(amount)));
 
-    // Invitation
-    const inv = sources[0];
-    const qty = inv.quantity;
-    const invTotal = calculateEstimate(invitation, selection, qty);
-    const designFee = qty > 0 ? Number(invitation.designBaseFees?.[selection.design] || 0) : 0;
-    row(`${invitation.title} × ${qty}`, invTotal - designFee);
-    if (designFee > 0) row(`Design fee (${selection.design})`, designFee);
-
-    // Add-ons
-    let total = invTotal;
-    sources.slice(1).forEach(src => {
-        const definition = addOnCatalog?.addOns.find(a => a.id === src.original.addOnId);
-        const label = `${src.title} × ${src.quantity}` + (src.design ? ` · ${src.design.title}` : "");
-        if (!definition) { row(label + " (not in catalog)", null); return; }
-        const t = calculateAddOnTotal(definition, src.design, src.quantity);
-        total += t;
-        row(label, t);
-    });
+    items.forEach(i => row(
+        i.title === "Design fee" ? `Design fee (${i.detail})`
+            : `${i.title} × ${i.qty}` + (i.detail && i !== items[0] ? ` · ${i.detail}` : "") + (i.missing ? " (not in catalog)" : ""),
+        i.amount
+    ));
 
     row("Total", total);
     dl.lastElementChild.classList.add("current-price-total");
     dl.lastElementChild.previousElementSibling.classList.add("current-price-total");
 
-    // Compare with the price saved on the order.
-    const saved = Number(String(order?.raw?.["Estimated Order Total"] ?? "").replace(/[^\d.-]/g, ""));
-    if (order?.raw?.["Estimated Order Total"] && Number.isFinite(saved)) {
+    const savedRaw = order?.raw?.["Estimated Order Total"];
+    const saved = Number(String(savedRaw ?? "").replace(/[^\d.-]/g, ""));
+    if (savedRaw && Number.isFinite(saved)) {
         const diff = total - saved;
-        const text = Math.abs(diff) < 0.005
-            ? "Same as the saved estimate"
-            : `${diff > 0 ? "+" : "−"}${money(Math.abs(diff))} vs. saved estimate (${money(saved)})`;
-        dl.append(el("dt", "", "Change"), el("dd", Math.abs(diff) < 0.005 ? "" : "current-price-changed", text));
+        const same = Math.abs(diff) < 0.005;
+        dl.append(el("dt", "", "Change"), el("dd", same ? "" : "current-price-changed",
+            same ? "Same as the saved estimate"
+                 : `${diff > 0 ? "+" : "−"}${money(Math.abs(diff))} vs. saved estimate (${money(saved)})`));
     }
 
     box.append(dl);
 
+    const qty = sources[0].quantity;
     if (qty > 0 && !getQuantityOptions(invitation).includes(qty)) {
         box.append(el("p", "current-price-note",
             `${qty} is not one of the catalog quantities, so the price uses the regular per-card rate.`));
     }
+}
+
+// ------------------------------------------------------------
+// Invoice (PDF via the browser's "Save as PDF")
+// ------------------------------------------------------------
+
+let invoiceBound = false;
+
+function todayISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function invoiceNumber() {
+    return $("#invNumber").value.trim() || order?.reference || "Invoice";
+}
+
+function invoiceTotals() {
+    const pricing = computeCurrentPricing();
+    const shipping = Math.max(0, Number($("#invShipping").value) || 0);
+    const discount = Math.max(0, Number($("#invDiscount").value) || 0);
+    return { ...pricing, shipping, discount, due: Math.max(0, pricing.total + shipping - discount) };
+}
+
+// Call after an order loads: fills in defaults and wires up the buttons once.
+function setupInvoice() {
+    $("#invNumber").value = order.reference || "";
+    $("#invDate").value = todayISO();
+    $("#invShipping").value = "0";
+    $("#invDiscount").value = "0";
+    $("#invNote").value = "Thank you for your order!";
+    $("#invStatus").textContent = "";
+
+    if (invoiceBound) return;
+    invoiceBound = true;
+    $("#invPdf").addEventListener("click", downloadInvoicePdf);
+    $("#invEmail").addEventListener("click", emailCustomer);
+}
+
+function buildInvoiceHtml() {
+    const r = order.raw;
+    const t = invoiceTotals();
+    const number = invoiceNumber();
+    const dateValue = $("#invDate").value || todayISO();
+    const date = new Date(dateValue + "T00:00").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+    const note = $("#invNote").value.trim();
+    const lines = (s) => esc(s).replace(/\n/g, "<br>");
+
+    const rows = t.items.map(i => `
+        <tr>
+          <td><strong>${esc(i.title)}</strong>${i.detail ? `<div class="detail">${esc(i.detail)}</div>` : ""}</td>
+          <td class="num">${esc(i.qty)}</td>
+          <td class="num">${i.unit == null ? "—" : money(i.unit)}</td>
+          <td class="num">${i.amount == null ? "—" : money(i.amount)}</td>
+        </tr>`).join("");
+
+    const extra = [
+        t.shipping ? `<tr><td>Shipping / delivery</td><td class="num">${money(t.shipping)}</td></tr>` : "",
+        t.discount ? `<tr><td>Discount</td><td class="num">−${money(t.discount)}</td></tr>` : ""
+    ].join("");
+
+    return `<!doctype html>
+<html><head><meta charset="utf-8">
+<title>Invoice ${esc(number)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=DM+Sans:wght@400;600;700&display=swap">
+<style>
+  @page { size: letter; margin: 0.6in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #243142; font: 11pt/1.5 "DM Sans", Arial, sans-serif; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #b49a68; padding-bottom: 16px; margin-bottom: 24px; }
+  .brand { font: 500 26pt/1.1 "Cormorant Garamond", Georgia, serif; color: #182638; }
+  .contact { font-size: 9pt; color: #66707a; margin-top: 6px; }
+  .title { text-align: right; }
+  .title h1 { margin: 0; font: 700 11pt "DM Sans", sans-serif; letter-spacing: .2em; color: #b49a68; }
+  .title div { font-size: 10pt; margin-top: 4px; }
+  .billto { margin-bottom: 24px; }
+  .label { font-size: 8pt; font-weight: 700; letter-spacing: .15em; color: #8a795f; text-transform: uppercase; margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 8pt; letter-spacing: .12em; text-transform: uppercase; color: #8a795f; border-bottom: 1px solid #e5dfd4; padding: 8px 6px; }
+  td { padding: 10px 6px; border-bottom: 1px solid #efeae0; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  .detail { font-size: 9pt; color: #66707a; }
+  .totals { width: 280px; margin: 18px 0 0 auto; }
+  .totals td { border: 0; padding: 4px 6px; }
+  .totals .due td { border-top: 2px solid #182638; font-weight: 700; font-size: 13pt; color: #182638; padding-top: 10px; }
+  .note { margin-top: 32px; padding: 14px 16px; background: #f7f4ee; border-radius: 6px; font-size: 10pt; }
+  .foot { margin-top: 28px; font-size: 8.5pt; color: #8a8f94; text-align: center; }
+</style></head>
+<body>
+  <div class="head">
+    <div>
+      <div class="brand">${esc(BUSINESS.name)}</div>
+      <div class="contact">${[BUSINESS.address && lines(BUSINESS.address), esc(BUSINESS.phone), esc(BUSINESS.email)].filter(Boolean).join("<br>")}</div>
+    </div>
+    <div class="title">
+      <h1>INVOICE</h1>
+      <div><strong>No.</strong> ${esc(number)}</div>
+      <div><strong>Date</strong> ${esc(date)}</div>
+    </div>
+  </div>
+
+  <div class="billto">
+    <div class="label">Bill to</div>
+    <div><strong>${esc(r["Customer"] || "")}</strong></div>
+    ${r["Email"] ? `<div>${esc(r["Email"])}</div>` : ""}
+    ${r["Phone"] ? `<div>${esc(r["Phone"])}</div>` : ""}
+  </div>
+
+  <table>
+    <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+
+  <table class="totals">
+    <tr><td>Subtotal</td><td class="num">${money(t.total)}</td></tr>
+    ${extra}
+    <tr class="due"><td>Total due</td><td class="num">${money(t.due)}</td></tr>
+  </table>
+
+  ${note ? `<div class="note">${lines(note)}</div>` : ""}
+  <div class="foot">${esc(BUSINESS.name)}${order.reference ? " · Order " + esc(order.reference) : ""}</div>
+</body></html>`;
+}
+
+function downloadInvoicePdf() {
+    if (!order || !invitation) return;
+    const t = invoiceTotals();
+
+    if (!sources[0].quantity) {
+        alert("Set the invitation quantity before making an invoice.");
+        return;
+    }
+    if (t.missing && !confirm("Some add-ons were not found in the catalog and have no price. Make the invoice anyway?")) {
+        return;
+    }
+
+    // Render the invoice in a hidden frame and open the print dialog on it.
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    frame.srcdoc = buildInvoiceHtml();
+
+    // Chrome names the PDF after the page title.
+    const oldTitle = document.title;
+    const cleanup = () => { document.title = oldTitle; frame.remove(); };
+
+    frame.onload = () => {
+        const win = frame.contentWindow;
+        win.document.fonts.ready.then(() => {
+            document.title = "Invoice " + invoiceNumber();
+            win.onafterprint = () => setTimeout(cleanup, 500);
+            win.focus();
+            win.print();
+            setTimeout(cleanup, 120000); // fallback if afterprint never fires
+        });
+    };
+    document.body.append(frame);
+
+    $("#invStatus").textContent = 'In the print window, choose "Save as PDF" as the destination.';
+}
+
+function emailCustomer() {
+    if (!order) return;
+    const r = order.raw;
+    const email = (r["Email"] || "").trim();
+    if (!email) {
+        alert("This order has no customer email.");
+        return;
+    }
+
+    const t = invoiceTotals();
+    const firstName = (r["Customer"] || "").trim().split(/\s+/)[0] || "";
+    const subject = `Invoice ${invoiceNumber()} — ${invitation.title}`;
+    const body =
+`Hi ${firstName},
+
+Attached is the invoice for your ${invitation.title} order (${invoiceNumber()}).
+Total due: ${money(t.due)}
+
+Please let us know if you have any questions.
+
+Thank you,
+${BUSINESS.name}`;
+
+    location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    $("#invStatus").textContent = "Remember to attach the invoice PDF you saved.";
 }
 
 function buildOptionControls() {

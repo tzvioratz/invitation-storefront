@@ -45,6 +45,22 @@
           <h2>Order</h2>
           <dl id="orderSummary" class="order-summary"></dl>
         </div>
+        
+        <div class="control-section" id="invoiceSection">
+  <h2>Invoice</h2>
+  <div class="settings-grid">
+    <label>Invoice number <input id="invNumber" type="text"></label>
+    <label>Invoice date <input id="invDate" type="date"></label>
+    <label>Shipping / delivery ($) <input id="invShipping" type="number" min="0" step="0.01" value="0"></label>
+    <label>Discount ($) <input id="invDiscount" type="number" min="0" step="0.01" value="0"></label>
+  </div>
+  <label>Note on invoice <textarea id="invNote" rows="3"></textarea></label>
+  <div class="invoice-actions">
+    <button type="button" id="invPdf" class="button">Download invoice PDF</button>
+    <button type="button" id="invEmail" class="text-button">Email customer</button>
+  </div>
+  <p id="invStatus" class="field-help"></p>
+</div>
 
         <div class="control-section">
           <h2>Options</h2>
@@ -118,10 +134,10 @@
               </select>
             </label>
             <label>Sheet margin (in)
-              <input id="sheetMargin" type="number" min="0" step="0.01" value="0.25">
+              <input id="sheetMargin" type="number" min="0" step="0.01" value="0.0">
             </label>
             <label>Gap between cards (in)
-              <input id="cardGap" type="number" min="0" step="0.01" value="0.25">
+              <input id="cardGap" type="number" min="0" step="0.01" value="0.0">
             </label>
             <label>Mode
               <select id="printMode">

@@ -862,9 +862,32 @@ function updateFollowLines(root) {
         line.setAttribute("y2", p2.y);
     });
 }
+// Apple WebKit (every browser on iPad/iPhone, plus Safari on Mac) draws
+// right-to-left SVG text backwards when it has letter-spacing.
+// On those browsers only, drop the spacing from RTL text so it reads correctly.
+const WEBKIT_RTL_SPACING_BUG = (() => {
+    const ua = navigator.userAgent;
+    const isIOS = /iPad|iPhone|iPod/.test(ua) ||
+        (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1); // iPadOS reports as a Mac
+    const isMacSafari = /Safari/.test(ua) && !/Chrome|Chromium|CriOS|Edg|OPR|Firefox|FxiOS/.test(ua);
+    return isIOS || isMacSafari;
+})();
+
+function dropRtlLetterSpacing(root) {
+    if (!WEBKIT_RTL_SPACING_BUG) return;
+    root.querySelectorAll("text, tspan, textPath").forEach(el => {
+        const cs = getComputedStyle(el);
+        if (cs.direction !== "rtl") return;
+        if (!parseFloat(cs.letterSpacing)) return; // "normal" or 0
+        el.style.letterSpacing = "0px";
+    });
+}
+
 // Shift each <text> so the tspan marked data-center sits on the text's original x.
 // Call only on elements that are attached to the document and visible.
 export function centerAnchoredText(root) {
+    dropRtlLetterSpacing(root);
+
     root.querySelectorAll("text").forEach(text => {
         if (text.closest("[data-line-removed]")) return;   
         const anchor = text.querySelector("[data-center]");

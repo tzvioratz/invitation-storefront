@@ -25,9 +25,11 @@ import { drawPages, syncMonogramThumbs, initPreviewControls, setupRotateButton  
 import { updatePrice } from "./invoice.js";
 import { getDraftState, applyDraftState, addResetButton } from "./editor-draft.js";
 import { createFontPanel } from "./font-picker.js";
+import { showIpadNotice } from "./ipad-notice.js";
 
 
 initTour({ steps });
+showIpadNotice();
 const params = new URLSearchParams(location.search),
     id = params.get("id");
 
