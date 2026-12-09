@@ -1,8 +1,7 @@
 import { getStoreData, getActiveInvitations } from "./data.js";
 import { renderInvitation } from "./template-renderer.js";
 import { getPriceRange, money } from "./pricing.js";
-import { viewRotationFor, rotateView } from "./rotation.js";
-import { svgOf } from "./dom.js";
+import { viewRotationFor, rotateView, rotatePagesToFit  } from "./rotation.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -25,97 +24,13 @@ try {
     $("#catalogMessage").textContent = e.message;
 }
 
-// Refit rotated thumbnails when their card changes size.
-const rotatedFitObserver = new ResizeObserver((entries) => {
-    for (const entry of entries) requestAnimationFrame(() => entry.target._fitRotated?.());
-});
 
-const FIT_PROPS = ["width", "height", "max-width", "max-height", "aspect-ratio", "translate"];
-
-// Turn each thumbnail page the same way the editor does, reshaping the
-// page box to the turned shape so the paper matches the artwork.
 function rotatePreviewPages(container, pages) {
     const stack = container.querySelector(".catalog-page-stack");
     const pageEls = stack ? [...stack.children] : pages.map((p) => p.element).filter(Boolean);
-    const fits = [];
-
-    pageEls.forEach((pageEl) => {
-        const r = viewRotationFor(pageEl);
-        if (!r) return;
-
-        const svg = svgOf(pageEl);
-        if (!svg || svg === pageEl) return;
-
-        const vb = svg.viewBox?.baseVal;
-
-        // Upside-down (180°) keeps the same shape, so just turn the artwork.
-        if (r % 180 === 0 || !vb?.width || !vb?.height) {
-            rotateView(svg, r);
-            return;
-        }
-
-        const origSvgStyle = svg.getAttribute("style") || "";
-        const turned = vb.height / vb.width; // width ÷ height once turned
-
-        const fit = () => {
-            // Let the CSS lay the page out normally to read its slot size.
-            FIT_PROPS.forEach((p) => pageEl.style.removeProperty(p));
-            svg.setAttribute("style", origSvgStyle);
-
-            const slotW = pageEl.offsetWidth;  // layout size, unaffected by the stack transform
-            const slotH = pageEl.offsetHeight;
-            if (!slotW || !slotH) return;
-
-            // Same height as the other pages, wider to match the turned shape,
-            // but never wider than the space to the right of the page's left edge.
-            const area = pageEl.offsetParent || container;
-            const maxW = Math.max(0, area.clientWidth - pageEl.offsetLeft);
-
-            let h = slotH;
-            let w = h * turned;
-            if (maxW && w > maxW) {
-                w = maxW;
-                h = w / turned;
-            }
-            
-            if (h > slotH) {
-                h = slotH;
-                w = h * turned;
-            }
-
-            if (getComputedStyle(pageEl).position === "static") pageEl.style.position = "relative";
-
-            pageEl.style.setProperty("width", `${w}px`, "important");
-            pageEl.style.setProperty("height", `${h}px`, "important");
-            pageEl.style.setProperty("max-width", "none", "important");
-            pageEl.style.setProperty("max-height", "none", "important");
-            pageEl.style.setProperty("aspect-ratio", "auto", "important");
-            pageEl.style.setProperty("translate", `0 ${(slotH - h) / 2}px`, "important");
-            // Keep it centered in its old slot; `translate` stacks with the
-            // stack's own `transform` instead of replacing it.
-
-            Object.assign(svg.style, {
-                position: "absolute",
-                left: "50%",
-                top: "50%",
-                width: `${h}px`,
-                height: `${w}px`,
-                maxWidth: "none",
-                maxHeight: "none",
-                transformOrigin: "50% 50%",
-                transform: `translate(-50%, -50%) rotate(${r}deg)`
-            });
-        };
-
-        fits.push(fit);
-    });
-
-    if (!fits.length) return;
-
-    container._fitRotated = () => fits.forEach((f) => f());
-    container._fitRotated();
-    rotatedFitObserver.observe(container);
+    rotatePagesToFit(pageEls, { observe: container });
 }
+
 
 function populateFilters() {
     const occ = [...new Set(items.flatMap((i) => i.occasions))].sort();

@@ -241,3 +241,24 @@
     background: #806b49;
     transform: scale(1.3);
 }
+
+#detailPages.detail-pages {
+    display: flex !important;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+}
+
+#detailPages.detail-pages > * {
+    flex: none;
+    width: min(100%, 520px);
+    height: auto;
+    max-height: none;
+}
+
+.detail-layout > div:has(> #detailPages) {
+    overflow: visible !important;
+}

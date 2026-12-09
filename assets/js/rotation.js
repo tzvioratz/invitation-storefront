@@ -53,3 +53,98 @@ export function rotateView(el, r) {
     el.style.transformOrigin = "50% 50%";
     el.style.transform = `rotate(${r}deg) scale(${s})`;
 }
+
+const FIT_PROPS = [
+    "width", "height", "max-width", "max-height", "aspect-ratio", "translate",
+    "min-width", "min-height", "transition"
+];
+
+// Refit rotated pages when their container changes size.
+const fitObserver = new ResizeObserver((entries) => {
+    for (const entry of entries) requestAnimationFrame(() => entry.target._fitRotated?.());
+});
+
+// Turn each page the way the editor does. Sideways pages keep their normal
+// height and get wider, shrinking only if they'd overflow `area`.
+//   area:    the box pages must fit in (default: each page's offsetParent)
+//   observe: the element to watch for resizes (default: area or the first page's parent)
+export function rotatePagesToFit(pageEls, { area, observe, centered = false } = {}) {
+    const fits = [];
+
+    pageEls.forEach((pageEl) => {
+        const r = viewRotationFor(pageEl);
+        if (!r) return;
+
+        const svg = svgOf(pageEl);
+        if (!svg || svg === pageEl) return;
+
+        const vb = svg.viewBox?.baseVal;
+
+        // Upside-down (180°) keeps the same shape, so just turn the artwork.
+        if (r % 180 === 0 || !vb?.width || !vb?.height) {
+            rotateView(svg, r);
+            return;
+        }
+
+        const origSvgStyle = svg.getAttribute("style") || "";
+        const turned = vb.height / vb.width; // width ÷ height once turned
+
+        const fit = () => {
+            // Let the CSS lay the page out normally to read its slot size.
+            FIT_PROPS.forEach((p) => pageEl.style.removeProperty(p));
+            svg.setAttribute("style", origSvgStyle);
+            pageEl.style.setProperty("transition", "none", "important");
+
+            const slotH = pageEl.offsetHeight;
+            if (!slotH) return;
+
+            const box = area || pageEl.offsetParent;
+                       const left = centered
+                ? 0
+                : !area
+                    ? pageEl.offsetLeft
+                    : pageEl.getBoundingClientRect().left - box.getBoundingClientRect().left - box.clientLeft;    const maxW = box ? Math.max(0, box.clientWidth - left) : 0;
+
+            let h = slotH;
+            let w = h * turned;
+            if (maxW && w > maxW) {
+                w = maxW;
+                h = w / turned;
+            }
+
+            if (getComputedStyle(pageEl).position === "static") pageEl.style.position = "relative";
+
+            pageEl.style.setProperty("width", `${w}px`, "important");
+            pageEl.style.setProperty("height", `${h}px`, "important");
+            pageEl.style.setProperty("max-width", "none", "important");
+            pageEl.style.setProperty("max-height", "none", "important");
+            pageEl.style.setProperty("aspect-ratio", "auto", "important");
+            pageEl.style.setProperty("translate", `0 ${(slotH - h) / 2}px`, "important");
+                        pageEl.style.setProperty("min-width", `${w}px`, "important");
+            pageEl.style.setProperty("min-height", `${h}px`, "important");
+
+            Object.assign(svg.style, {
+                position: "absolute",
+                left: "50%",
+                top: "50%",
+                width: `${h}px`,
+                height: `${w}px`,
+                maxWidth: "none",
+                maxHeight: "none",
+                transformOrigin: "50% 50%",
+                transform: `translate(-50%, -50%) rotate(${r}deg)`
+            });
+        };
+
+        fits.push(fit);
+    });
+
+    if (!fits.length) return;
+
+    const host = observe || area || pageEls[0]?.parentElement;
+    if (!host) return;
+
+    host._fitRotated = () => fits.forEach((f) => f());
+    host._fitRotated();
+    fitObserver.observe(host);
+}
