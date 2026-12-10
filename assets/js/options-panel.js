@@ -1,7 +1,7 @@
 import { editor, hooks } from "./editor-state.js";
 import { $ } from "./dom.js";
 import { calculateEstimate, getQuantityOptions, money } from "./pricing.js";
-import { syncPalette, buildPaletteControls } from "./color-palette.js";
+import { syncPalette, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
 import { updateRenderedWording } from "./template-renderer.js";
 
 function getOptionAdjustment(key, value) {
@@ -158,14 +158,14 @@ export function buildOptions() {
             container.appendChild(wrapper);
         });
     
-        const palette = syncPalette(editor);
-    if (palette?.length) {
-        container.append(buildPaletteControls(editor, (final) => {
-            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
-            hooks.redraw();
-            if (final) hooks.rebuildFields();   // refresh the swatches in each Advanced panel
-        }));
-    }
+    const palette = syncPalette(editor);
+    const onColorChange = (final) => {
+        updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+        hooks.redraw();
+        if (final) hooks.rebuildFields();
+    };
+    if (palette?.length) container.append(buildPaletteControls(editor, onColorChange));
+    else if (palette === null) container.append(buildFreeColorControls(editor, onColorChange));
     // The font picker lives in this section too; put it back after the rebuild.
     if (editor.fontSlot) container.append(editor.fontSlot);
 }

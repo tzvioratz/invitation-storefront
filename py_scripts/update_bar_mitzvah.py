@@ -6,9 +6,7 @@ address, date, times) and the colours in every SVG template at once.
 HOW TO USE
   1. Fill in DETAILS and COLORS below (or put the same structure in a JSON
      file and pass --values my_details.json).
-  2. See which colours your templates use (to fill in COLORS):
-        python update_bar_mitzvah.py path/to/templates --list-colors
-  3. Run:
+  2. Run:
         python update_bar_mitzvah.py path/to/templates
      The updated copies are written to a new folder next to it
      ("templates_updated"). Your originals are not touched.
@@ -18,7 +16,6 @@ HOW TO USE
      --in-place       overwrite the original files instead of copying
      --dry-run        only print what would change; write nothing
      --values FILE    read the settings from a JSON file
-     --list-colors    list every colour used in the templates, then stop
 
 WHAT IT CHANGES
   Text: any element whose data-field ends in one of the DETAILS keys
@@ -26,12 +23,19 @@ WHAT IT CHANGES
   Titles, honorifics, wording lines, prefixes ("SHACHARIS AT") and
   separators are never touched unless you add their name to DETAILS.
 
-  Colours: every fill / stroke / stop-color (in attributes, style="..." and
-  <style> blocks) that matches a key in COLORS is swapped for its value.
-  FIELD_COLORS can additionally give one field its own colour.
+  Colours: you set four colours and every template is repainted with them,
+  whatever colours it used before:
+     name        the boy's name fields (see NAME_FIELDS)
+     text        all other text
+     artwork     every line, shape, border, ornament and gradient
+     background  a shape that covers the whole card (or is called
+                 "background"/"bg")
+  White parts inside the artwork are left white, so cut-outs keep working.
+  Masks and clip paths are never touched. Embedded photos/PNGs can't be
+  recoloured; the report warns when a template has one.
 
 WHAT IT PRESERVES
-  - Every attribute, coordinate and style (only text and colours change).
+  - Every attribute, coordinate and font (only text and colours change).
   - Spaces or &#160; padding around a value.
   - ALL-CAPS: if a template shows a value in capitals, the new value is
     capitalised automatically. Otherwise it is used exactly as typed.
@@ -47,7 +51,7 @@ import json
 import re
 import shutil
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 # ---------------------------------------------------------------------------
@@ -88,20 +92,29 @@ BY_PREFIX = {
 }
 
 # ---------------------------------------------------------------------------
-# 2. COLOURS. Old colour -> new colour. Run with --list-colors to see which
-#    colours your templates use. Leave empty ({}) to keep all colours.
+# 2. COLOURS. Set any of them to None to leave that part as it is.
 # ---------------------------------------------------------------------------
 COLORS = {
-    "#B79B76": "#7A8FA6",   # gold rules      -> slate blue
-    "#B39570": "#6F86A0",   # gold name text  -> slate blue
-    "#4E4948": "#2F3A45",   # body text       -> dark navy
-    # "#FFFFFF": "#FBF8F2", # background
+    "name": "#000000",        # the boy's name
+    "text": "#000000",        # all other wording
+    "artwork": "#000000",     # lines, borders, ornaments, graphics
+    "background": "#FFFFFF",  # the card itself
 }
 
-# Optional: give one field its own colour, whatever it was before.
-FIELD_COLORS = {
-    # "bar_mitzvah_name_english": "#1F4E79",
-}
+# Match look-alike colours. For any part above set to None (keeps its own
+# colours), colours that look almost the same in a template are all set to
+# the one that template uses most, e.g. two slightly different golds become
+# one gold. The number is how different they may be:
+#   5 = barely different, 10 = very similar (default), 20 = same family.
+# Set to None to turn this off. White is never merged into the artwork.
+SIMILAR_COLORS = 10
+
+# Which fields count as "name" (same matching as DETAILS keys).
+NAME_FIELDS = [
+    "bar_mitzvah_name_english",
+    "bar_mitzvah_name",
+    "bar_mitzvah_honorific",   # the נ״י next to the name
+]
 
 # ---------------------------------------------------------------------------
 # 3. PER-TEMPLATE OVERRIDES (optional).
@@ -118,13 +131,9 @@ START_RE = re.compile(
     r'<(text|tspan|textPath)\b([^>]*?\bdata-field="([^"]+)"[^>]*)>', re.S
 )
 CHILD_RE = re.compile(r"<tspan\b([^>]*)>(.*?)</tspan>", re.S)
-PAD = r"(?:\s|&#160;|&#xA0;|&#xa0;|&nbsp;|\u00a0)*"
+PAD = r"(?:\s|&#160;|&#xA0;|&#xa0;|&nbsp;| )*"
 PAD_RE = re.compile(r"^(%s)(.*?)(%s)$" % (PAD, PAD), re.S)
 SEP_RE = re.compile(r"\s*[·•|]\s*")
-COLOR_RE = re.compile(
-    r"(\b(?:fill|stroke|stop-color|flood-color|lighting-color|color)\s*(?:=\s*[\"']|:\s*))"
-    r"(#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3}))(?![0-9a-fA-F])"
-)
 
 
 # ----------------------------- matching -------------------------------------
@@ -148,33 +157,279 @@ def override_for(rel_path, overrides):
 
 # ----------------------------- colours --------------------------------------
 
-def norm_color(c):
-    c = c.lstrip("#")
-    if len(c) == 3:
-        c = "".join(ch * 2 for ch in c)
-    return "#" + c.upper()
+TOKEN_RE = re.compile(
+    r"<!--.*?-->|<!\[CDATA\[.*?\]\]>|<\?.*?\?>|<![A-Za-z][^>]*>"
+    r"|<(/?)([A-Za-z_][\w:.-]*)((?:[^>\"']|\"[^\"]*\"|'[^']*')*?)(/?)>",
+    re.S,
+)
+PROPS = r"fill|stroke|stop-color|flood-color|lighting-color|color"
+ATTR_PAINT_RE = re.compile(r"(?<![\w:-])(%s)(\s*=\s*)([\"'])(.*?)\3" % PROPS, re.S)
+CSS_PAINT_RE = re.compile(r"(?<![\w-])(%s)(\s*:\s*)([^;}\"]+)" % PROPS)
+STYLE_ATTR_RE = re.compile(r"(?<![\w:-])(style\s*=\s*)([\"'])(.*?)\2", re.S)
+CSS_RULE_RE = re.compile(r"([^{}]*)\{([^{}]*)\}")
+
+TEXT_TAGS = {"text", "tspan", "textPath"}
+SKIP_TAGS = {"mask", "clipPath"}           # never recolour these
+SHAPE_TAGS = {"rect", "path", "polygon", "circle", "ellipse", "g", "use"}
+NO_PAINT = {"", "none", "transparent", "inherit", "currentcolor",
+            "context-fill", "context-stroke"}
+WHITES = {"#fff", "#ffffff", "#ffff", "#ffffffff", "white",
+          "rgb(255,255,255)", "rgba(255,255,255,1)"}
 
 
-def recolor(svg_text, colors):
-    """Swap mapped colours. Returns (text, Counter of changes, set of unmapped)."""
-    mapping = {norm_color(k): v for k, v in colors.items() if v}
-    hits, unmapped = Counter(), set()
-
-    def swap(m):
-        old = norm_color(m.group(2))
-        if old in mapping:
-            hits[(old, mapping[old])] += 1
-            return m.group(1) + mapping[old]
-        unmapped.add(old)
-        return m.group(0)
-
-    return COLOR_RE.sub(swap, svg_text), hits, unmapped
+def attr(tag, name):
+    m = re.search(r"(?<![\w:-])%s\s*=\s*([\"'])(.*?)\1" % re.escape(name), tag, re.S)
+    return m.group(2) if m else None
 
 
-def set_fill(start_tag, color):
-    if re.search(r'\bfill="[^"]*"', start_tag):
-        return re.sub(r'\bfill="[^"]*"', 'fill="%s"' % color, start_tag, count=1)
-    return start_tag[:-1] + ' fill="%s">' % color
+def paintable(value, keep_white, solid):
+    v = value.strip().lower().replace(" ", "")
+    v = v.replace("!important", "")
+    if v in NO_PAINT:
+        return False
+    if v.startswith("url("):
+        return solid
+    return not (keep_white and v in WHITES)
+
+
+def resolve(color, value):
+    """The new colour for an old value, or None to leave it.
+    color is either a fixed colour or a function old -> new."""
+    new = color(value) if callable(color) else color
+    if not new or new.lower() == value.strip().lower():
+        return None
+    return new
+
+
+def paint_css(css, color, keep_white, solid, props, counter):
+    def sub(m):
+        prop, colon, value = m.groups()
+        if prop not in props or not paintable(value, keep_white, solid):
+            return m.group(0)
+        trail = re.search(r"\s*(!important)?\s*$", value).group(0)
+        new = resolve(color, value.strip().replace("!important", "").strip())
+        if not new:
+            return m.group(0)
+        counter[0] += 1
+        return prop + colon + new + trail
+    return CSS_PAINT_RE.sub(sub, css)
+
+
+def paint_tag(tag, color, keep_white=False, solid=False, force_fill=False,
+              props=("fill", "stroke", "stop-color", "flood-color",
+                     "lighting-color", "color")):
+    """Recolour one start tag. Returns (new tag, number of changes)."""
+    counter = [0]
+
+    def attr_sub(m):
+        prop, eq, q, value = m.groups()
+        if prop not in props or not paintable(value, keep_white, solid):
+            return m.group(0)
+        new = resolve(color, value)
+        if not new:
+            return m.group(0)
+        counter[0] += 1
+        return "%s%s%s%s%s" % (prop, eq, q, new, q)
+
+    # style="..." first, then plain attributes outside it
+    style_m = STYLE_ATTR_RE.search(tag)
+    if style_m:
+        new_style = paint_css(style_m.group(3), color, keep_white, solid, props, counter)
+        before = ATTR_PAINT_RE.sub(attr_sub, tag[: style_m.start()])
+        after = ATTR_PAINT_RE.sub(attr_sub, tag[style_m.end():])
+        tag = before + style_m.group(1) + style_m.group(2) + new_style + style_m.group(2) + after
+    else:
+        tag = ATTR_PAINT_RE.sub(attr_sub, tag)
+
+    if force_fill and isinstance(color, str):
+        has_fill_attr = attr(tag, "fill") is not None
+        style = attr(tag, "style") or ""
+        has_fill_style = re.search(r"(?<![\w-])fill\s*:", style) is not None
+        end = len(tag) - (2 if tag.endswith("/>") else 1)
+        if not has_fill_attr and not has_fill_style:
+            tag = tag[:end].rstrip() + ' fill="%s"' % color + tag[end:]
+            counter[0] += 1
+            end = len(tag) - (2 if tag.endswith("/>") else 1)
+        # A class can override the fill attribute, so pin it inline too.
+        if attr(tag, "class") and not has_fill_style:
+            if style_m or attr(tag, "style") is not None:
+                tag = STYLE_ATTR_RE.sub(
+                    lambda m: m.group(1) + m.group(2) + m.group(3).rstrip("; ")
+                    + ("; " if m.group(3).strip() else "") + "fill:" + color
+                    + m.group(2), tag, count=1)
+            else:
+                tag = tag[:end].rstrip() + ' style="fill:%s"' % color + tag[end:]
+    return tag, counter[0]
+
+
+def canvas_box(svg_text):
+    m = re.search(r"<svg\b[^>]*>", svg_text)
+    if not m:
+        return None
+    root = m.group(0)
+    vb = attr(root, "viewBox")
+    try:
+        if vb:
+            x, y, w, h = (float(n) for n in re.split(r"[\s,]+", vb.strip()))
+            return x, y, w, h
+        w = float(re.match(r"[\d.]+", attr(root, "width")).group(0))
+        h = float(re.match(r"[\d.]+", attr(root, "height")).group(0))
+        return 0.0, 0.0, w, h
+    except (TypeError, ValueError, AttributeError):
+        return None
+
+
+def num(value, default=0.0):
+    if value is None:
+        return default
+    m = re.match(r"\s*(-?[\d.]+)", value)
+    return float(m.group(1)) if m else None
+
+
+def is_background(local, tag, box):
+    label = " ".join(attr(tag, k) or "" for k in ("id", "class", "data-role", "data-label", "data-field"))
+    if local in SHAPE_TAGS and re.search(r"(^|[\s_-])(background|bg)($|[\s_\d-])", label.lower()):
+        return True
+    if local != "rect":
+        return False
+    w, h = attr(tag, "width"), attr(tag, "height")
+    if w == "100%" and h == "100%":
+        return True
+    if not box:
+        return False
+    bx, by, bw, bh = box
+    x, y, w, h = num(attr(tag, "x")), num(attr(tag, "y")), num(w, None), num(h, None)
+    if None in (x, y, w, h):
+        return False
+    tol = 0.02 * max(bw, bh)
+    return x <= bx + tol and y <= by + tol and x + w >= bx + bw - tol and y + h >= by + bh - tol
+
+
+def css_category(selector, class_cats, id_cats):
+    selector = selector.split(";")[-1].split("}")[-1].replace("<![CDATA[", "")
+    cats = set()
+    for part in selector.split(","):
+        part = part.strip()
+        if not part or part.startswith("@"):
+            continue
+        for c in re.findall(r"\.([\w-]+)", part):
+            cats |= class_cats.get(c, set())
+        for i in re.findall(r"#([\w-]+)", part):
+            cats |= id_cats.get(i, set())
+        last = re.split(r"[\s>+~]+", part)[-1]
+        tag = re.match(r"[A-Za-z][\w-]*", last)
+        if tag and not re.search(r"[.#]", last.split(tag.group(0), 1)[0]):
+            cats.add("text" if tag.group(0) in TEXT_TAGS else "artwork")
+    if cats <= {"skip"} and cats:
+        return None
+    cats.discard("skip")
+    if not cats or "artwork" in cats:
+        return "artwork"
+    if "background" in cats:
+        return "background"
+    return "name" if cats == {"name"} else "text"
+
+
+def recolor(svg_text, colors, name_fields):
+    """Repaint every element by its role. Returns (text, Counter, warnings)."""
+    box = canvas_box(svg_text)
+    edits, stack, style_regions = [], [], []
+    counts, warnings = Counter(), []
+    class_cats, id_cats = defaultdict(set), defaultdict(set)
+    open_style, images, found_bg = None, 0, False
+
+    for m in TOKEN_RE.finditer(svg_text):
+        if m.group(2) is None:
+            continue
+        closing, tagname, selfclose = m.group(1), m.group(2), m.group(4)
+        local = tagname.split(":")[-1]
+        if closing:
+            if local == "style" and open_style is not None:
+                style_regions.append((open_style, m.start()))
+                open_style = None
+            while stack:
+                if stack.pop()[0] == local:
+                    break
+            continue
+
+        tag = m.group(0)
+        parent = stack[-1] if stack else (None, None, False)
+        in_skip = parent[2] or local in SKIP_TAGS
+        force = False
+
+        if in_skip:
+            cat = "skip"
+        elif local == "style":
+            cat = None
+            if not selfclose:
+                open_style = m.end()
+        elif local in TEXT_TAGS:
+            field = attr(tag, "data-field")
+            parent_cat = parent[1] if parent[0] in TEXT_TAGS else None
+            if field and match_key(field, name_fields):
+                cat = "name"
+            elif local == "text" or field:
+                cat = "text"
+            else:
+                cat = parent_cat or "text"
+            force = local == "text" or cat != parent_cat
+        elif is_background(local, tag, box):
+            cat = "background"
+            found_bg = True
+        else:
+            cat = "artwork"
+            if local == "image":
+                images += 1
+
+        if cat:
+            for c in (attr(tag, "class") or "").split():
+                class_cats[c].add(cat)
+            if attr(tag, "id"):
+                id_cats[attr(tag, "id")].add(cat)
+
+        color = colors.get(cat) if cat else None
+        if color:
+            if cat in ("name", "text"):
+                new, n = paint_tag(tag, color, solid=True, force_fill=force)
+            elif cat == "background":
+                new, n = paint_tag(tag, color, solid=True, force_fill=True, props=("fill",))
+            else:
+                new, n = paint_tag(tag, color, keep_white=True)
+            if new != tag:
+                edits.append((m.start(), m.end(), new))
+            counts[cat] += n
+
+        if not selfclose:
+            stack.append((local, cat, in_skip))
+
+    # <style> blocks: each rule gets the colour of the elements that use it
+    for start, end in style_regions:
+        css = svg_text[start:end]
+
+        def rule_sub(r):
+            cat = css_category(r.group(1), class_cats, id_cats)
+            color = colors.get(cat) if cat else None
+            if not color:
+                return r.group(0)
+            counter = [0]
+            props = ("fill",) if cat == "background" else (
+                "fill", "stroke", "stop-color", "flood-color", "lighting-color", "color")
+            body = paint_css(r.group(2), color, cat == "artwork", cat != "artwork", props, counter)
+            counts[cat] += counter[0]
+            return r.group(1) + "{" + body + "}"
+
+        new_css = CSS_RULE_RE.sub(rule_sub, css)
+        if new_css != css:
+            edits.append((start, end, new_css))
+
+    for start, end, new in sorted(edits, reverse=True):
+        svg_text = svg_text[:start] + new + svg_text[end:]
+
+    if images:
+        warnings.append("%d embedded image(s) can't be recoloured; check them by eye" % images)
+    if isinstance(colors.get("background"), str) and not found_bg:
+        warnings.append("no background shape found; the card is transparent (prints as white paper)")
+    return svg_text, counts, warnings
 
 
 # ----------------------------- text -----------------------------------------
@@ -285,28 +540,14 @@ def new_inner(raw, value, attrs, field, warnings):
 
 # ----------------------------- per file -------------------------------------
 
-def process(svg_text, rel_path, cfg):
-    changes, warnings = [], []
-    svg_text, color_hits, unmapped = recolor(svg_text, cfg["colors"])
-
+def update_text(svg_text, rel_path, cfg):
+    changes, warnings, edits = [], [], []
     details, by_prefix = cfg["details"], cfg["by_prefix"]
     roles = set(details) | {k for p in by_prefix.values() for k in p}
-    field_colors = cfg["field_colors"]
     file_overrides = override_for(rel_path, cfg["overrides"])
 
-    edits = []
     for m in START_RE.finditer(svg_text):
         tag, attrs, field = m.group(1), m.group(2), m.group(3)
-
-        # Field colour
-        fc_key = field if field in field_colors else match_key(field, field_colors)
-        if fc_key and field_colors[fc_key]:
-            new_tag = set_fill(m.group(0), field_colors[fc_key])
-            if new_tag != m.group(0):
-                edits.append((m.start(), m.end(), new_tag))
-                changes.append((field, "(colour)", field_colors[fc_key]))
-
-        # Text value
         if field in file_overrides:
             value = file_overrides[field]
         else:
@@ -336,7 +577,89 @@ def process(svg_text, rel_path, cfg):
 
     for start, end, new in sorted(edits, reverse=True):
         svg_text = svg_text[:start] + new + svg_text[end:]
-    return svg_text, changes, warnings, color_hits, unmapped
+    return svg_text, changes, warnings
+
+
+def to_rgb(value):
+    v = value.strip().lower().replace(" ", "")
+    m = re.fullmatch(r"#([0-9a-f]{3}|[0-9a-f]{6})", v)
+    if m:
+        h = m.group(1)
+        if len(h) == 3:
+            h = "".join(c * 2 for c in h)
+        return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+    m = re.fullmatch(r"rgba?\((\d+),(\d+),(\d+)(?:,[\d.]+)?\)", v)
+    if m:
+        return tuple(min(255, int(n)) for n in m.groups())
+    return None
+
+
+def to_lab(rgb):
+    def lin(c):
+        c /= 255.0
+        return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(c) for c in rgb)
+    x = (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047
+    y = 0.2126 * r + 0.7152 * g + 0.0722 * b
+    z = (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883
+
+    def f(t):
+        return t ** (1 / 3) if t > 0.008856 else 7.787 * t + 16 / 116
+    fx, fy, fz = f(x), f(y), f(z)
+    return 116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)
+
+
+def color_distance(a, b):
+    """How different two colours look (about 2 = barely visible, 10 = clearly)."""
+    la, lb = to_lab(a), to_lab(b)
+    return sum((p - q) ** 2 for p, q in zip(la, lb)) ** 0.5
+
+
+def similar_color_map(svg_text, cfg):
+    """Group look-alike colours used by name/text/artwork parts that keep their
+    colours, and map each one to the most-used colour of its group."""
+    keep = {c for c in ("name", "text", "artwork") if not cfg["colors"].get(c)}
+    if not keep:
+        return {}
+    used = Counter()
+
+    def collect(value):
+        if to_rgb(value):
+            used[value.strip()] += 1
+        return None
+
+    recolor(svg_text, {c: collect for c in keep}, cfg["name_fields"])
+
+    leaders, mapping = [], {}
+    for value, _ in used.most_common():
+        rgb = to_rgb(value)
+        for leader in leaders:
+            if color_distance(rgb, to_rgb(leader)) <= cfg["similar_colors"]:
+                if to_rgb(leader) != rgb:
+                    mapping[value.lower()] = leader
+                break
+        else:
+            leaders.append(value)
+    return mapping
+
+
+def process(svg_text, rel_path, cfg):
+    svg_text, changes, warnings = update_text(svg_text, rel_path, cfg)
+    counts, merged = Counter(), {}
+    colors = dict(cfg["colors"])
+
+    if cfg.get("similar_colors"):
+        merged = similar_color_map(svg_text, cfg)
+        if merged:
+            snap = lambda value: merged.get(value.strip().lower())
+            for cat in ("name", "text", "artwork"):
+                if not colors.get(cat):
+                    colors[cat] = snap
+
+    if any(colors.values()):
+        svg_text, counts, color_warnings = recolor(svg_text, colors, cfg["name_fields"])
+        warnings += color_warnings
+    return svg_text, changes, warnings, counts, merged
 
 
 # ----------------------------- main -----------------------------------------
@@ -346,27 +669,16 @@ def load_config(values_path):
         "details": DETAILS,
         "by_prefix": BY_PREFIX,
         "colors": COLORS,
-        "field_colors": FIELD_COLORS,
+        "name_fields": NAME_FIELDS,
+        "similar_colors": SIMILAR_COLORS,
         "overrides": OVERRIDES,
     }
     if values_path:
         data = json.loads(Path(values_path).read_text(encoding="utf-8"))
         for key in cfg:
-            cfg[key] = data.get(key, {})
+            if key in data:
+                cfg[key] = data[key]
     return cfg
-
-
-def list_colors(svgs, root):
-    counts, where = Counter(), {}
-    for path in svgs:
-        text = path.read_text(encoding="utf-8")
-        for m in COLOR_RE.finditer(text):
-            c = norm_color(m.group(2))
-            counts[c] += 1
-            where.setdefault(c, set()).add(path.relative_to(root).as_posix())
-    print("Colours used (count, number of files):")
-    for c, n in counts.most_common():
-        print("  %s  %5d uses in %d file(s)" % (c, n, len(where[c])))
 
 
 def main():
@@ -375,8 +687,7 @@ def main():
     ap.add_argument("--out", help="output folder (default: <templates>_updated)")
     ap.add_argument("--in-place", action="store_true", help="overwrite the original files")
     ap.add_argument("--dry-run", action="store_true", help="print changes only")
-    ap.add_argument("--values", help="JSON file with details / by_prefix / colors / field_colors / overrides")
-    ap.add_argument("--list-colors", action="store_true", help="list colours used, then stop")
+    ap.add_argument("--values", help="JSON file with details / by_prefix / colors / name_fields / overrides")
     args = ap.parse_args()
 
     root = Path(args.templates).resolve()
@@ -385,10 +696,6 @@ def main():
     svgs = sorted(root.rglob("*.svg"))
     if not svgs:
         sys.exit("No .svg files found under %s" % root)
-
-    if args.list_colors:
-        list_colors(svgs, root)
-        return
 
     cfg = load_config(args.values)
     out_root = root if args.in_place else Path(args.out or str(root) + "_updated").resolve()
@@ -403,25 +710,27 @@ def main():
         with open(path, encoding="utf-8", newline="") as f:
             text = f.read()
         try:
-            new_text, changes, warnings, color_hits, unmapped = process(text, rel, cfg)
+            new_text, changes, warnings, counts, merged = process(text, rel, cfg)
         except ValueError as e:
             print("\n%s\n  ERROR: %s (file skipped)" % (rel, e))
             continue
 
-        if changes or warnings or color_hits:
-            print("\n" + rel)
-            for field, old, new in changes:
-                print("  %-30s %s  ->  %s" % (field, old, new))
-            for (old, new), n in sorted(color_hits.items()):
-                print("  colour %s -> %s  (%d)" % (old, new, n))
-            if cfg["colors"] and unmapped:
-                print("  colours left as they were: " + ", ".join(sorted(unmapped)))
-            for w in warnings:
-                print("  WARNING: " + w)
+        print("\n" + rel)
+        for field, old, new in changes:
+            print("  %-30s %s  ->  %s" % (field, old, new))
+        set_parts = [cat for cat in ("name", "text", "artwork", "background")
+                     if counts[cat] and cfg["colors"].get(cat)]
+        if set_parts:
+            print("  colours: " + ", ".join(
+                "%s %s (%d)" % (cat, cfg["colors"][cat], counts[cat]) for cat in set_parts))
+        for old, new in sorted(merged.items()):
+            print("  matched look-alike colour %s -> %s" % (old.upper(), new.upper()))
+        for w in warnings:
+            print("  WARNING: " + w)
         total_fields += len(changes)
-        total_colors += sum(color_hits.values())
+        total_colors += sum(counts.values())
 
-        if (changes or color_hits) and not args.dry_run:
+        if new_text != text and not args.dry_run:
             with open(out_root / rel, "w", encoding="utf-8", newline="") as f:
                 f.write(new_text)
 

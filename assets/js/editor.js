@@ -106,8 +106,10 @@ try {
         onApplied: () => {
             updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
             drawPages();
+            
         },
-        actions: createEventActions()
+        actions: createEventActions(),
+        timeRanges: { shacharis: { start: "06:00", end: "11:45", step: 15}}
     });
 
     editor.fontSlot = document.createElement("div");

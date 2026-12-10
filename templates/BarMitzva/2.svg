@@ -44,7 +44,7 @@
   <text id="heb_address" data-field="heb_address" data-label="Address" x="149" y="419.1" font-family="Open Sans" font-size="10.5" font-weight="600" font-style="normal" fill="#4E4948" text-anchor="start">2905 WALNUT AVENUE</text>
   <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="149" y="440.9" font-family="Open Sans" font-size="10.5" font-weight="600" font-style="normal" fill="#4E4948" text-anchor="start">OWINGS MILLS, MARYLAND</text>
 
-  <text x="149" y="463.8" font-family="Open Sans" font-size="10.5" font-weight="600" font-style="normal" fill="#4E4948" text-anchor="start" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">EIGHT-THIRTY</tspan></text>
+  <text x="149" y="463.8" font-family="Open Sans" font-size="10.5" font-weight="600" font-style="normal" fill="#4E4948" text-anchor="start" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time" data-autofill="shacharis-en:upper">EIGHT-THIRTY</tspan></text>
   <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="149" y="486.7" font-family="Open Sans" font-size="10.5" font-weight="600" font-style="normal" fill="#4E4948" text-anchor="start">KIDDUSH FOLLOWING DAVENING</text>
 
   <!-- Parents -->
