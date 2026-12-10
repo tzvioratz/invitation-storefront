@@ -1,12 +1,13 @@
 // color-palette.js
 //
 // Limits how many colors a customer can use, based on the design option's name:
-//   "Black"            -> 0 colors (nothing can be recolored)
-//   "Black + 1 color"  -> 1 color picked in the options
-//   "Black + 2 colors" -> 2 colors
+//   "Black"            -> 0 colors: the template's own colors all print black
+//   "Black + 1 color"  -> 1 color, starting as the template's own (most used) color
+//   "Black + 2 colors" -> 2 colors, starting as the template's two main colors
 //   anything else      -> no limit (free color picker)
 //
-// The chosen colors live in editor.palette (array of "#rrggbb").
+// The customer's picks live in editor.palette and are remembered across design changes;
+// resolvedPalette() gives the colors in use right now.
 // All colors are stored as plain hex in fieldStyles, so orders and the print page
 // work unchanged. Artwork and fixed text use the reserved keys from artwork-color.js.
 //
@@ -15,10 +16,14 @@
 // Name lines are found by isNameField(): data-name="true|false" on the field, else its id/label.
 // "Original colors" puts everything back to the template's colors.
 
-import { ART_KEY, TEXT_KEY } from "./artwork-color.js";
+import { ART_KEY, TEXT_KEY, MONO_KEY, SLOT_PREFIX, templateColors } from "./artwork-color.js";
 
-// Starting colors when a design first needs them. Edit freely.
+// Used only when the template has fewer colors of its own than the design option allows.
 export const DEFAULT_PALETTE = ["#26384d", "#b08d57", "#788b78"];
+
+export const BLACK = "#000000";
+
+const isReserved = (key) => key === MONO_KEY || key.startsWith(SLOT_PREFIX);
 
 // Number of extra colors allowed for a design option, or null for no limit.
 export function colorLimit(design) {
@@ -28,41 +33,93 @@ export function colorLimit(design) {
     return m ? Number(m[1]) : null;
 }
 
-// The palette a line may choose from: null = free picker, [] = no color choice.
-export function activePalette(editor) {
-    return colorLimit(editor.selection?.design) == null ? null : (editor.palette || []);
-}
-
-// Makes editor.palette the right length for the current design and removes any
-// color (line, artwork or text) that isn't in it. Call after the design (or palette) changes.
-export function syncPalette(editor) {
+// The colors the customer is working with for the current design option.
+// editor.palette keeps what the customer picked (empty = "the template's own color"),
+// and is never shortened, so switching to "Black" and back brings their colors back.
+// Each slot starts as the template's own color, so a "Black + 1 color" design opens
+// looking exactly like the template.
+export function resolvedPalette(editor) {
     const n = colorLimit(editor.selection?.design);
     if (n == null) return null;
+    const own = templateColors(editor.rendered?.pages || []);
+    const picked = editor.palette || [];
+    return Array.from({ length: n }, (_, i) =>
+        picked[i] || own[i] || DEFAULT_PALETTE[i % DEFAULT_PALETTE.length]);
+}
 
-    const palette = (editor.palette || []).slice(0, n);
-    while (palette.length < n) {
-        palette.push(DEFAULT_PALETTE[palette.length % DEFAULT_PALETTE.length]);
+// The palette a line may choose from: null = free picker, [] = no color choice.
+export function activePalette(editor) {
+    return resolvedPalette(editor);
+}
+
+// Writes the slot colors the artwork is recolored with (see artwork-color.js).
+function writeSlots(editor, palette) {
+    for (const key of Object.keys(editor.fieldStyles)) {
+        if (isReserved(key)) delete editor.fieldStyles[key];
     }
-    editor.palette = palette;
+    if (palette == null) return;                        // no limit: the template keeps its colors
+    if (!palette.length) {                              // "Black": every template color turns black
+        editor.fieldStyles[MONO_KEY] = { color: "#000000" };
+        return;
+    }
+    if (!editor.rendered) return;                       // template colors not known yet: change nothing
+    palette.forEach((color, i) => { editor.fieldStyles[SLOT_PREFIX + i] = { color }; });
+}
 
-    const allowed = new Set(palette.map((c) => c.toLowerCase()));
-    for (const [id, style] of Object.entries(editor.fieldStyles)) {
-        if (style?.color && !allowed.has(String(style.color).toLowerCase())) {
+// Fits everything to the current design option. Call after the design (or palette) changes.
+//  - colors that aren't allowed any more are put aside (and come back if they're allowed again)
+//  - the template's own colors follow the palette (or turn black for "Black")
+export function syncPalette(editor) {
+    const palette = resolvedPalette(editor);
+    if (!Array.isArray(editor.palette)) editor.palette = [];
+    editor.setAsideColors ||= {};
+
+    if (palette) {
+        // Black is always allowed: "Black + 1 color" means black plus one color.
+        const allowed = new Set([BLACK, ...palette.map((c) => c.toLowerCase())]);
+
+        // Put aside colors the design no longer allows.
+        for (const [key, style] of Object.entries(editor.fieldStyles)) {
+            if (isReserved(key) || !style?.color) continue;
+            if (allowed.has(String(style.color).toLowerCase())) continue;
+            editor.setAsideColors[key] = style.color;
             delete style.color;
-            if (!Object.keys(style).length) delete editor.fieldStyles[id];
+            if (!Object.keys(style).length) delete editor.fieldStyles[key];
         }
+
+        // Bring back put-aside colors that are allowed again.
+        for (const [key, color] of Object.entries(editor.setAsideColors)) {
+            if (!allowed.has(color.toLowerCase())) continue;
+            if (!editor.fieldStyles[key]?.color) {
+                editor.fieldStyles[key] = { ...(editor.fieldStyles[key] || {}), color };
+            }
+            delete editor.setAsideColors[key];
+        }
+    } else {
+        // No limit: everything put aside is allowed again.
+        for (const [key, color] of Object.entries(editor.setAsideColors)) {
+            if (!editor.fieldStyles[key]?.color) {
+                editor.fieldStyles[key] = { ...(editor.fieldStyles[key] || {}), color };
+            }
+        }
+        editor.setAsideColors = {};
     }
+
+    writeSlots(editor, palette);
     return palette;
 }
 
-// Changes one palette color and moves everything that used it (lines, artwork, text) to the new color.
+// Changes one palette color. Everything that used it moves with it: the template's parts
+// in that color, and any line, artwork or text the customer gave that color.
 export function setPaletteColor(editor, index, hex) {
-    const old = String(editor.palette[index] || "").toLowerCase();
+    const old = String(resolvedPalette(editor)?.[index] || "").toLowerCase();
+    if (!Array.isArray(editor.palette)) editor.palette = [];
     editor.palette[index] = hex;
 
-    for (const style of Object.values(editor.fieldStyles)) {
-        if (style?.color && String(style.color).toLowerCase() === old) style.color = hex;
+    for (const [key, style] of Object.entries(editor.fieldStyles)) {
+        if (!isReserved(key) && style?.color && String(style.color).toLowerCase() === old) style.color = hex;
     }
+    writeSlots(editor, resolvedPalette(editor));
 }
 
 // Is this editable line a name? Templates can say so with data-name="true" / "false"
@@ -121,15 +178,21 @@ export function applyColor(editor, hex, scope) {
     if (scope !== "text") setReserved(editor, ART_KEY, hex);
 }
 
+// Back to the template exactly as designed: applied colors, the customer's palette
+// picks (so each color is the template's own again) and anything put aside.
 export function resetColors(editor) {
     colorAllLines(editor, "");
     setReserved(editor, TEXT_KEY, "");
     setReserved(editor, ART_KEY, "");
+    editor.palette = [];
+    editor.setAsideColors = {};
+    delete editor.pickedColor;
+    syncPalette(editor);
 }
 
 const SCOPES = [
     ["all", "Full design", "Artwork and all the text"],
-    ["art", "Artwork only", "Artwork only. The text keeps its colors"],
+    ["art", "Just the design", "Artwork only. The text keeps its colors"],
     ["text", "Just the text", "All the text. The artwork keeps its colors"],
     ["names", "Just the names", "Only the name lines. Everything else keeps its colors"]
 ];
@@ -209,32 +272,37 @@ function applyButton(getColor, label, editor, onChange) {
     return wrap;
 }
 
-function resetButton(editor, onChange) {
-    return linkButton("Original colors", "Put the artwork and text back to the design's original colors", () => {
+// rebuild: the function that made these controls, so the pickers show the reset colors.
+function resetButton(editor, onChange, rebuild) {
+    const button = linkButton("Original colors", "Put the colors back to the design's original colors", () => {
         resetColors(editor);
+        const group = button.closest(".palette-group");
+        if (group) group.replaceWith(rebuild(editor, onChange));
         onChange(true);
     });
+    return button;
 }
 
 // The "Colors" group shown under a limited design option ("Black + 1 color" etc.).
 // onChange(final): final=false while dragging in the color picker, true when done.
 export function buildPaletteControls(editor, onChange) {
+    const palette = resolvedPalette(editor) || [];
     const wrap = document.createElement("div");
     wrap.className = "option-price-group palette-group";
 
     const heading = document.createElement("div");
     heading.className = "palette-heading";
-    heading.textContent = editor.palette.length === 1 ? "Your color" : "Your colors";
+    heading.textContent = palette.length === 1 ? "Your color" : "Your colors";
 
     const note = document.createElement("p");
     note.className = "field-help";
     note.textContent =
-        "";
+        "Apply each color to the full design, just the design, just the text or just the names. Changing a color changes everything that uses it. Single lines can be set under \u201CAdvanced\u201D.";
 
     const row = document.createElement("div");
     row.className = "palette-colors";
 
-    editor.palette.forEach((color, i) => {
+    palette.forEach((color, i) => {
         const item = document.createElement("div");
         item.className = "palette-item";
 
@@ -253,11 +321,24 @@ export function buildPaletteControls(editor, onChange) {
         input.addEventListener("change", () => onChange(true));
 
         label.append(input, `Color ${i + 1}`);
-        item.append(label, applyButton(() => editor.palette[i], `color ${i + 1}`, editor, onChange));
+        item.append(label, applyButton(() => resolvedPalette(editor)[i], `color ${i + 1}`, editor, onChange));
         row.append(item);
     });
 
-    wrap.append(heading, row, resetButton(editor, onChange), note);
+    // Black is part of every limited design, so it gets its own "Apply to…" too:
+    // e.g. all the words black and only the names in the color.
+    const blackItem = document.createElement("div");
+    blackItem.className = "palette-item";
+    const blackLabel = document.createElement("span");
+    blackLabel.className = "palette-color";
+    const blackSwatch = document.createElement("span");
+    blackSwatch.className = "palette-swatch";
+    blackSwatch.style.background = BLACK;
+    blackLabel.append(blackSwatch, "Black");
+    blackItem.append(blackLabel, applyButton(() => BLACK, "black", editor, onChange));
+    row.append(blackItem);
+
+    wrap.append(heading, row, resetButton(editor, onChange, buildPaletteControls), note);
     return wrap;
 }
 
@@ -293,6 +374,6 @@ export function buildFreeColorControls(editor, onChange) {
     note.className = "field-help";
     note.textContent = "Apply it to the full design, just the design, just the text or just the names. You can still change a single line under \u201CAdvanced\u201D.";
 
-    wrap.append(heading, row, resetButton(editor, onChange), note);
+    wrap.append(heading, row, resetButton(editor, onChange, buildFreeColorControls), note);
     return wrap;
 }

@@ -63,6 +63,7 @@ try {
         wording: editor.wording,
         options: editor.selection
     });
+    buildOptions();
     buildFields();
     setupZoomPreview();
     addResetButton();

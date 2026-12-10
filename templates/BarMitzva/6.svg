@@ -35,7 +35,7 @@
     <text id="heb_address" data-field="heb_address" data-label="Address" x="35.9" y="232.4" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">2905 WALNUT AVENUE</text>
     <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="35.9" y="252.8" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">OWINGS MILLS, MARYLAND</text>
 
-    <text x="35.9" y="273.2" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-label="Shacharis Time">NINE O'CLOCK</tspan></text>
+    <text x="35.9" y="273.2" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start" xml:space="preserve"><tspan id="heb_shacharis_prefix" data-field="heb_shacharis_prefix" data-label="Shacharis Prefix" data-editor-hidden="true">SHACHARIS AT </tspan><tspan id="heb_shacharis" data-field="heb_shacharis" data-autofill="shacharis-en:upper" data-label="Shacharis Time">NINE O'CLOCK</tspan></text>
     <text id="heb_kiddush_line" data-field="heb_kiddush_line" data-label="Kiddush Details" x="35.9" y="293.6" font-family="Oswald" font-size="12" font-weight="500" font-style="normal" fill="#1E1E1E" text-anchor="start">KIDDUSH FOLLOWING DAVENING</text>
 
     <!-- Parents -->

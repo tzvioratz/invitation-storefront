@@ -6,7 +6,7 @@ import { applyExtraLines, applyRemovedFields, reflowPages } from "./line-manager
 
 import { findLocalFont } from "./font-picker.js";
 
-import { applyArtworkColors } from "./artwork-color.js";
+import { applyArtworkColors, recordTemplateColors } from "./artwork-color.js";
 
 
 
@@ -910,6 +910,9 @@ const pages = await Promise.all(
 
     const fields = discoverFields(pages);
 
+    // Note the template's own colors before any customer colors are applied.
+    if (size !== "thumb") recordTemplateColors(pages);
+
 
 
     console.log(
@@ -1752,7 +1755,27 @@ const WEBKIT_RTL_SPACING_BUG = (() => {
 
 })();
 
+// <text data-justify="194.8"> : widen the spaces so the line is exactly that wide.
+// Use with x at the centre of the column and text-anchor="middle".
+function justifyText(root) {
+    root.querySelectorAll("text[data-justify]").forEach(text => {
+        const target = parseFloat(text.dataset.justify);
+        if (!(target > 0)) return;
 
+        text.style.wordSpacing = "0px";
+
+        // Apple WebKit may mis-draw RTL text with extra spacing (same bug as letter-spacing):
+        // leave Hebrew lines centred there instead of risking reversed text.
+        if (WEBKIT_RTL_SPACING_BUG && getComputedStyle(text).direction === "rtl") return;
+
+        let width;
+        try { width = text.getComputedTextLength(); } catch { return; }
+        const spaces = (text.textContent.trim().match(/ /g) || []).length;
+        if (!width || !spaces || width >= target) return; // one word, or already full
+
+        text.style.wordSpacing = `${(target - width) / spaces}px`;
+    });
+}
 
 function dropRtlLetterSpacing(root) {
 
@@ -1781,7 +1804,7 @@ function dropRtlLetterSpacing(root) {
 export function centerAnchoredText(root) {
 
     dropRtlLetterSpacing(root);
-
+    justifyText(root);
 
 
     root.querySelectorAll("text").forEach(text => {

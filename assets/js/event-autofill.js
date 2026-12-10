@@ -199,6 +199,19 @@ export function renderDateStyle(tpl, tokens, { withDay = true } = {}) {
   return out && !withDay ? out.charAt(0).toUpperCase() + out.slice(1) : out;
 }
 
+/** "six thirty", "6:30", "6:30 PM", "שש וחצי" for every picked time. */
+export function timeTokens(times = {}) {
+  const out = {};
+  for (const [key, t] of Object.entries(times)) {
+    if (!t) continue;
+    out[`${key}-en`] = timeWordsEn(t);
+    out[`${key}-num`] = timeNum(t);
+    out[`${key}-num-ampm`] = timeNumAmPm(t);
+    out[`${key}-he`] = timeWordsHe(t);
+  }
+  return out;
+}
+
 /**
  * @param {{date: Date, times?: Object<string,{h,m}|null>, sunsetKey?: string|null,
  *          nightfallHour?: number|null, dateStyleTpl?: string|null, location?: object}} input
@@ -224,14 +237,8 @@ export async function computeTokens({
   tokens['date-styled'] = renderDateStyle(styleTpl, tokens) ?? '';
   tokens['date-styled-nodow'] = renderDateStyle(styleTpl, tokens, { withDay: false }) ?? '';
 
-  // Times (whatever names the templates use)
-  for (const [key, t] of Object.entries(times)) {
-    if (!t) continue;
-    tokens[`${key}-en`] = timeWordsEn(t);
-    tokens[`${key}-num`] = timeNum(t);
-    tokens[`${key}-num-ampm`] = timeNumAmPm(t);
-    tokens[`${key}-he`] = timeWordsHe(t);
-  }
+   // Times (whatever names the templates use)
+  Object.assign(tokens, timeTokens(times));
 
   // Hebrew calendar + parsha (needs Hebcal; English tokens above still work if it fails)
   let hebrewOk = true;
@@ -339,7 +346,7 @@ export function renderTemplate(tpl, tokens) {
 export function renderTemplateDetailed(tpl, tokens) {
   const src = tpl.includes('{') ? tpl : `{${tpl.trim()}}`;
   const missing = [];
-  const out = src.replace(/\{([\w-]+)(?::(upper|lower|title))?\}/g, (_, name, mod) => {
+  const out = src.replace(/\{([\w.-]+)(?::(upper|lower|title))?\}/g, (_, name, mod) => {
     const v = tokens[name];
     if (v == null || v === '') { missing.push(name); return ''; }
     return applyCase(v, mod);
@@ -363,6 +370,7 @@ const isHebrewDateToken = (name) => DATE_TOKENS.has(name) && /^n?h/.test(name);
 
 /** "chuppa-num-ampm" -> "chuppa", "simchas-torah-en" -> "simchas-torah", "day-en" -> null */
 export function timeKeyOf(name) {
+    if (name.includes('.')) return null; // "aliyah.hdate-he" is a date token for a second date
   if (DATE_TOKENS.has(name)) return null;
   const m = /^(.+?)-(num-ampm|num|en|he)$/.exec(name);
   return m ? m[1] : null;
@@ -372,7 +380,7 @@ export function timeKeyOf(name) {
 export function tokensOf(tpl) {
   const src = String(tpl || '');
   const s = src.includes('{') ? src : `{${src.trim()}}`;
-  return [...s.matchAll(/\{([\w-]+)(?::(?:upper|lower|title))?\}/g)].map((m) => m[1]);
+  return [...s.matchAll(/\{([\w.-]+)(?::(?:upper|lower|title))?\}/g)].map((m) => m[1]);
 }
 
 const humanize = (key) => key.replace(/[-_]+/g, ' ').replace(/\b[a-z]/g, (c) => c.toUpperCase());
@@ -484,6 +492,7 @@ export function mountEventPicker({
     <p class="ep-hint">Pick your date and times and we’ll fill in the matching lines for you.</p>
     <label>Date <input type="date" class="ep-date" name="ep-date"></label>
     <label class="ep-style-wrap" hidden>Date style <select class="ep-style" name="ep-style"></select></label>
+    <div class="ep-dates" hidden></div>
     <div class="ep-row" hidden></div>
     <details class="ep-loc" hidden>
       <summary>Event location (used for sunset)</summary>
@@ -549,6 +558,36 @@ export function mountEventPicker({
     });
     timeRow.hidden = keys.length === 0;
   }
+  
+    // ----- Extra dates, one per "name." prefix the templates use (e.g. {aliyah.hdate-he}) -----
+  const extraDates = new Map();   // date name -> <input type=date>
+  const datesRow = $('.ep-dates');
+  const dateLabelOf = (name) => labels[name] || `${humanize(name)} date`;
+  const parseISO = (v) => { const [y, m, d] = v.split('-').map(Number); return new Date(y, m - 1, d); };
+
+  function buildDates(names) {
+    const current = [...extraDates.keys()];
+    if (names.length === current.length && names.every((n, i) => n === current[i])) return;
+
+    const previous = new Map([...extraDates].map(([n, i]) => [n, i.value]));
+    extraDates.clear();
+    datesRow.replaceChildren();
+
+    names.forEach((name) => {
+      const label = document.createElement('label');
+      const input = document.createElement('input');
+      input.type = 'date';
+      input.className = 'ep-date-extra';
+      input.name = `ep-date-${name}`;   // stable name, so drafts restore it
+      input.min = dateIn.min;
+      if (previous.has(name)) input.value = previous.get(name);
+      input.addEventListener('change', apply);
+      label.append(`${dateLabelOf(name)} `, input);
+      datesRow.append(label);
+      extraDates.set(name, input);
+    });
+    datesRow.hidden = names.length === 0;
+  }
 
   const normalize = (t) => (Array.isArray(t) ? { id: t[0], template: t[1] } : t);
   let targets = [];
@@ -564,15 +603,22 @@ export function mountEventPicker({
       targets = [...seen].map(normalize);
     }
 
-    // Which times, and do any lines need the Hebrew date?
+    // Which times, which extra dates, and do any lines need the (main) Hebrew date?
     const keys = [];
+    const dateNames = [];
     let hebrewDate = false;
     targets.forEach((t) => tokensOf(t.template).forEach((name) => {
+      if (name.includes('.')) {
+        const p = name.split('.')[0];
+        if (!dateNames.includes(p)) dateNames.push(p);
+        return;
+      }
       const k = timeKeyOf(name);
       if (k && !keys.includes(k)) keys.push(k);
       if (isHebrewDateToken(name)) hebrewDate = true;
     }));
     buildSlots(keys);
+    buildDates(dateNames);
 
     anchorKey = hebrewDate ? (keys.includes(sunsetKey) ? sunsetKey : (keys[0] ?? null)) : null;
     locWrap.hidden = !anchorKey;   // ZIP only matters when a time decides the Hebrew date
@@ -582,9 +628,15 @@ export function mountEventPicker({
   }
 
   const waitingFor = (name) => {
+    if (name.includes('.')) {
+      const p = name.split('.')[0];
+      return extraDates.get(p)?.value ? null : `the ${dateLabelOf(p)}`;
+    }
+    if (!dateIn.value && DATE_TOKENS.has(name)) return 'the date';
     const k = timeKeyOf(name);
     if (k) return `a ${labelOf(k)} time`;
-if ((name === 'hdate-label-he' || name === 'hdate-or-he') && anchorKey) return `a ${labelOf(anchorKey)} time`;    return null;
+    if ((name === 'hdate-label-he' || name === 'hdate-or-he') && anchorKey) return `a ${labelOf(anchorKey)} time`;
+    return null;
   };
 
   // Which fields we've hidden, so we can show them again when the date is cleared.
@@ -653,21 +705,26 @@ if ((name === 'hdate-label-he' || name === 'hdate-or-he') && anchorKey) return `
   let run = 0;
   async function apply() {
     const mine = ++run;
-    refresh(); // pick up added/removed lines (and times) since the last change
+    refresh(); // pick up added/removed lines (and times, and extra dates) since the last change
     updateStyleLabels();
-    if (!dateIn.value) {
+
+    // Nothing to fill until at least one date (main or extra) is picked.
+    const hasDate = !!dateIn.value || [...extraDates.values()].some((i) => i.value);
+    if (!hasDate) {
       status.textContent = '';
       overflowBox.replaceChildren();
       [...hiddenIds].forEach((id) => hideField(id, false)); // nothing is autofilled any more
       return;
     }
+
     const style = dateStyles.find((st) => st.id === styleSel.value) || dateStyles[0];
     const times = Object.fromEntries([...slots].map(([k, sel]) => [k, parseTime(sel.value)]));
 
-    // Sunset location: the customer's ZIP, else the default ZIP. Only looked up once the deciding time is picked.
+    // Sunset location: the customer's ZIP, else the default ZIP.
+    // Only looked up when the main date and its deciding time are both picked.
     let loc = location;
     let locWarn = '';
-    const anchorTime = anchorKey ? times[anchorKey] : null;
+    const anchorTime = dateIn.value && anchorKey ? times[anchorKey] : null;
     if (anchorTime) {
       const zip = zipIn.value.trim() || defaultZip;
       if (!/^\d{5}$/.test(zip)) {
@@ -683,14 +740,34 @@ if ((name === 'hdate-label-he' || name === 'hdate-or-he') && anchorKey) return `
       }
       if (mine !== run) return;
     }
-    const { tokens, hebrewOk } = await computeTokens({
-      date: pickedDate(),
-      times,
-      sunsetKey: anchorKey,
-      nightfallHour,
-      dateStyleTpl: style.tpl,
-      location: loc,
-    });
+
+    // Main date (with times and sunset), then each extra date under its own prefix.
+    let tokens = timeTokens(times);
+    let hebrewOk = true;
+    if (dateIn.value) {
+      const r = await computeTokens({
+        date: pickedDate(),
+        times,
+        sunsetKey: anchorKey,
+        nightfallHour,
+        dateStyleTpl: style.tpl,
+        location: loc,
+      });
+      tokens = r.tokens;
+      hebrewOk = r.hebrewOk;
+    }
+    for (const [name, input] of extraDates) {
+      if (!input.value) continue;
+      const r = await computeTokens({
+        date: parseISO(input.value),
+        times: {},
+        sunsetKey: null,          // extra dates never add "אור ל"
+        dateStyleTpl: style.tpl,
+        location: loc,
+      });
+      for (const [k, v] of Object.entries(r.tokens)) tokens[`${name}.${k}`] = v;
+      if (!r.hebrewOk) hebrewOk = false;
+    }
     if (mine !== run) return; // a newer change superseded this one
 
     overflowBox.replaceChildren();
@@ -723,16 +800,17 @@ if ((name === 'hdate-label-he' || name === 'hdate-or-he') && anchorKey) return `
     }
     if (filled || skipped.length) onApplied?.();
 
-    // Why were some lines skipped? Usually: a time hasn't been picked yet.
+    // Why were some lines skipped? Usually: a date or time hasn't been picked yet.
     const waits = new Set();
     let unknown = false;
     let noParsha = false;
     for (const { t, missing } of skipped) {
       for (const name of missing) {
+        const base = name.split('.').pop(); // "aliyah.parsha-name-he" -> "parsha-name-he"
         const w = waitingFor(name);
         if (w) waits.add(w);
-        else if (name.startsWith('parsha-')) { if (hebrewOk) noParsha = true; }
-        else if (!DATE_TOKENS.has(name)) {
+        else if (base.startsWith('parsha-')) { if (hebrewOk) noParsha = true; }
+        else if (!DATE_TOKENS.has(base)) {
           unknown = true;
           console.warn(`event-autofill: field "${t.id}" uses unknown token "{${name}}" in data-autofill="${t.template}"`);
         }
@@ -747,7 +825,6 @@ if ((name === 'hdate-label-he' || name === 'hdate-or-he') && anchorKey) return `
     status.textContent = note;
     overflows.forEach(showOverflow);
   }
-
   [dateIn, styleSel, zipIn].forEach((n) => n.addEventListener('change', apply));
   loadHebcal().catch(() => {}); // warm up
   refresh();
