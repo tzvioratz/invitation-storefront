@@ -95,10 +95,10 @@ BY_PREFIX = {
 # 2. COLOURS. Set any of them to None to leave that part as it is.
 # ---------------------------------------------------------------------------
 COLORS = {
-    "name": "#000000",        # the boy's name
-    "text": "#000000",        # all other wording
-    "artwork": "#000000",     # lines, borders, ornaments, graphics
-    "background": "#FFFFFF",  # the card itself
+    "name": None,        # the boy's name
+    "text": None,        # all other wording
+    "artwork": None,     # lines, borders, ornaments, graphics
+    "background": None,  # the card itself
 }
 
 # Match look-alike colours. For any part above set to None (keeps its own
@@ -643,6 +643,71 @@ def similar_color_map(svg_text, cfg):
     return mapping
 
 
+def norm_hex(rgb):
+    return "#%02X%02X%02X" % rgb
+
+
+def count_inks(svg_text, name_fields):
+    """Colours that still show on the finished card (white not counted).
+    Returns (set of ink colours, background colour or None)."""
+    inks, background = set(), []
+
+    def collect(value):
+        rgb = to_rgb(value) or ({"black": (0, 0, 0)}.get(value.strip().lower()))
+        if rgb and rgb != (255, 255, 255):
+            inks.add(norm_hex(rgb))
+        return None
+
+    def collect_bg(value):
+        rgb = to_rgb(value)
+        if rgb and rgb != (255, 255, 255):
+            background.append(norm_hex(rgb))
+        return None
+
+    recolor(svg_text, {"name": collect, "text": collect, "artwork": collect,
+                       "background": collect_bg}, name_fields)
+
+    # Text with no colour set anywhere prints black.
+    stack = []
+    for m in TOKEN_RE.finditer(svg_text):
+        if m.group(2) is None:
+            continue
+        local = m.group(2).split(":")[-1]
+        if m.group(1):
+            while stack:
+                if stack.pop()[0] == local:
+                    break
+            continue
+        tag = m.group(0)
+        parent_fill, parent_skip = (stack[-1][1], stack[-1][2]) if stack else (None, False)
+        style = attr(tag, "style") or ""
+        sm = re.search(r"(?<![\w-])fill\s*:\s*([^;]+)", style)
+        own = sm.group(1).strip() if sm else attr(tag, "fill")
+        skip = parent_skip or local in SKIP_TAGS or local == "defs"
+        fill = own or parent_fill or (attr(tag, "class") and "class")
+        if local == "text" and not skip and not fill:
+            inks.add("#000000")
+        if not m.group(4):
+            stack.append((local, fill, skip))
+    return inks, (background[0] if background else None)
+
+
+def describe_inks(inks):
+    others = sorted(inks - {"#000000"})
+    black = "#000000" in inks
+    n = len(others)
+    word = "colour" if n == 1 else "colours"
+    if black and n:
+        label = "black + %d %s" % (n, word)
+    elif black:
+        label = "black only"
+    elif n:
+        label = "%d %s" % (n, word)
+    else:
+        label = "no colours (all white)"
+    return label, others
+
+
 def process(svg_text, rel_path, cfg):
     svg_text, changes, warnings = update_text(svg_text, rel_path, cfg)
     counts, merged = Counter(), {}
@@ -705,6 +770,7 @@ def main():
         shutil.copytree(root, out_root)
 
     total_fields = total_colors = 0
+    tally = Counter()
     for path in svgs:
         rel = path.relative_to(root).as_posix()
         with open(path, encoding="utf-8", newline="") as f:
@@ -727,12 +793,26 @@ def main():
             print("  matched look-alike colour %s -> %s" % (old.upper(), new.upper()))
         for w in warnings:
             print("  WARNING: " + w)
+
+        inks, bg = count_inks(new_text, cfg["name_fields"])
+        label, others = describe_inks(inks)
+        line = "  COLOURS LEFT: " + label
+        if others:
+            line += " (" + ", ".join(others) + ")"
+        if bg:
+            line += ", on a %s background" % bg
+        print(line)
+        tally[label] += 1
         total_fields += len(changes)
         total_colors += sum(counts.values())
 
         if new_text != text and not args.dry_run:
             with open(out_root / rel, "w", encoding="utf-8", newline="") as f:
                 f.write(new_text)
+
+    print("\nColours left per template:")
+    for label, n in sorted(tally.items(), key=lambda kv: (-kv[1], kv[0])):
+        print("  %3d template(s): %s" % (n, label))
 
     where = "nothing written (dry run)" if args.dry_run else str(out_root)
     print("\n%d field(s) and %d colour(s) updated in %d file(s) checked. Output: %s"

@@ -10,10 +10,11 @@
 // Numbers can be written as digits or words, "color" or "colour", "+" or "and"
 // ("Black + 1 color", "2 colours", "Black and one color" all work). See colorMode().
 //
-// Each palette color starts as the template's own color, so a design opens looking like the
-// template. Every template color is tied to a palette color: change the palette color and
-// everything in that template color follows. Template colors beyond the allowed number
-// follow the last palette color, so the card never uses more inks than the option allows.
+// Each palette color starts as one of the template's main colors (black last), so a design
+// opens looking like the template. Every template color is tied to a palette color: change
+// the palette color and everything in that template color follows. Template colors beyond
+// the allowed number (including black on "One/Two Colors") follow the palette color closest
+// to them, so the card never uses more inks than the option allows.
 //
 // The customer's picks live in editor.palette and are remembered across design changes;
 // resolvedPalette() gives the colors in use right now.
@@ -51,10 +52,32 @@ export function colorLimit(design) {
     return colorMode(design)?.colors ?? null;
 }
 
-// The template's colors the palette starts from: with black counted as a color when the
-// option has no black of its own ("One Color", "Two Colors").
+// The template's colors the palette starts from, most used first. Black only comes after
+// all the other colors, and only when the option has no black of its own ("One Color",
+// "Two Colors"): so "Two Colors" starts with the template's two main colors, and uses its
+// black only if the template has just one other color.
 function ownColors(editor, mode) {
-    return colorGroups(editor.rendered?.pages || [], !mode.black);
+    const groups = colorGroups(editor.rendered?.pages || [], true);
+    const colored = groups.filter((g) => !g.black);
+    return mode.black ? colored : [...colored, ...groups.filter((g) => g.black)];
+}
+
+function rgb(hex) {
+    const n = parseInt(String(hex).slice(1), 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+// Index of the color in `colors` closest to `hex` (by how they look, roughly).
+function nearest(hex, colors) {
+    const [r, g, b] = rgb(hex);
+    let best = 0, bestD = Infinity;
+    colors.forEach((c, i) => {
+        const [r2, g2, b2] = rgb(c);
+        const rm = (r + r2) / 2;   // "redmean" distance: close to how people see color differences
+        const d = (2 + rm / 256) * (r - r2) ** 2 + 4 * (g - g2) ** 2 + (2 + (255 - rm) / 256) * (b - b2) ** 2;
+        if (d < bestD) { bestD = d; best = i; }
+    });
+    return best;
 }
 
 // The colors the customer is working with for the current design option.
@@ -93,9 +116,15 @@ function writeMaps(editor) {
     }
     if (!editor.rendered) return;                        // template colors not known yet: change nothing
 
+    // The template's main colors each get a palette color. Any other template color
+    // (e.g. black text on a "Two Colors" card) follows the palette color whose starting
+    // color is closest to it, so black text goes with the darker color and stays readable.
+    // Chosen from the starting colors, so it doesn't jump around as the customer edits.
     const palette = resolvedPalette(editor);
-    ownColors(editor, mode).forEach((group, j) => {
-        const to = palette[Math.min(j, palette.length - 1)];
+    const own = ownColors(editor, mode);
+    const starts = palette.map((_, i) => own[i]?.hex || DEFAULT_PALETTE[i % DEFAULT_PALETTE.length]);
+    own.forEach((group, j) => {
+        const to = palette[j < palette.length ? j : nearest(group.hex, starts)];
         group.hexes.forEach((hex) => {
             if (to.toLowerCase() !== hex) editor.fieldStyles[MAP_PREFIX + hex.slice(1)] = { color: to };
         });
