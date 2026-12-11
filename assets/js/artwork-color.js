@@ -7,13 +7,14 @@
 // keys, so drafts, orders and the print page carry it with no other changes:
 //   __art   = { color }   "Just the design" / "Full design": every artwork shape
 //   __text  = { color }   "Just the text" / "Full design": fixed text
-//   __slot0 = { color }   palette slot 1: everything the template draws in its 1st color
-//   __slot1 = { color }   palette slot 2: ... its 2nd color (and so on)
-//   __mono  = { color }   "Black" design: every template color becomes this (black)
+//   __map_b08d57 = { color }   everything the template draws in #b08d57 becomes this color
+//                             (one key per template color; written by color-palette.js)
+//   __mono  = { color }   "Black" design: every template color except black becomes this
+//   (__slot0, __slot1... from an earlier version are still read, for older drafts/orders)
 // Editable lines with their own color (fieldStyles[fieldId].color) keep it.
 //
-// "The template's colors" are its non-black, non-white colors, most used first
-// (see templateColors()). Colors are read the way the browser paints them, so this works
+// "The template's colors" are its non-white colors, most used first, with all near-blacks
+// counted as one "black" (see colorGroups()). Colors are read the way the browser paints them, so this works
 // whether the template sets them as attributes, inline styles, or <style> classes.
 //
 // Left alone: white or near-white paint, "none"/transparent, gradient/pattern references
@@ -28,16 +29,18 @@ export const ART_KEY = "__art";
 export const TEXT_KEY = "__text";
 export const MONO_KEY = "__mono";
 export const SLOT_PREFIX = "__slot";
+export const MAP_PREFIX = "__map_";
 
-const SHAPES = "path, rect, circle, ellipse, line, polyline, polygon, stop";
+// <use> is included: a reused symbol often takes its color from the <use> element.
+const SHAPES = "path, rect, circle, ellipse, line, polyline, polygon, stop, use";
 const TEXTS = "text, tspan, textPath";
 const NEVER = "#monogram-layer, #monogram-ui, .field-highlight-box, clipPath, mask, pattern, [data-recolor='false']";
 const CSS_PROP = { fill: "fill", stroke: "stroke", "stop-color": "stopColor" };
 
 // element -> { kind, fieldId, inline: { prop: [value, priority] }, paint: { prop: "#rrggbb" | "none" | ... }, parentFill }
 const originals = new WeakMap();
-// pages array -> the template's colors, most used first
-const colorsByPages = new WeakMap();
+// pages array -> the template's color groups, most used first
+const groupsByPages = new WeakMap();
 
 // ---------------------------------------------------------------------------
 // Color helpers
@@ -110,7 +113,7 @@ function recordAll(svg, elements) {
     try {
         todo.forEach((el) => {
             const isText = el.localName === "text" || el.localName === "tspan" || el.localName === "textPath";
-            const props = el.localName === "stop" ? ["stop-color"] : isText ? ["fill"] : ["fill", "stroke"];
+            const props = el.localName === "stop" ? ["stop-color"] : ["fill", "stroke"];
             const cs = getComputedStyle(el);
             const fieldId = el.getAttribute("data-field") || "";
             const o = {
@@ -126,7 +129,16 @@ function recordAll(svg, elements) {
                 o.paint[p] = parse(raw)?.hex || raw;
             });
             if (el.localName !== "text" && isText) {
-                o.parentFill = parse(getComputedStyle(el.parentNode).fill)?.hex || "";
+                const ps = getComputedStyle(el.parentNode);
+                o.parentFill = parse(ps.fill)?.hex || ps.fill;
+                o.parentStroke = parse(ps.stroke)?.hex || ps.stroke;
+            }
+            // Shapes inside a <symbol> (or <defs>) are drawn wherever a <use> points at them.
+            // If they have no color of their own, the <use> supplies it: leave them alone.
+            const holder = el.localName !== "stop" && el.parentNode?.closest?.("symbol, defs");
+            if (holder) {
+                const hs = getComputedStyle(holder);
+                o.skip = props.every((p) => (parse(hs[CSS_PROP[p]])?.hex || hs[CSS_PROP[p]]) === o.paint[p]);
             }
             originals.set(el, o);
         });
@@ -141,9 +153,9 @@ function recordAll(svg, elements) {
 
 // Call once right after the template is loaded and its fields discovered, BEFORE
 // applyWording(), so the customer's line colors aren't mistaken for the template's.
-// Returns the template's colors (not black, not white), most used first.
+// Returns the template's color groups (see colorGroups()).
 export function recordTemplateColors(pages) {
-    const counts = new Map();
+    const counts = new Map();     // hex -> uses
 
     pages.forEach(({ element }) => {
         const svg = svgOfPage(element);
@@ -153,23 +165,45 @@ export function recordTemplateColors(pages) {
 
         [...shapes, ...texts].forEach((el) => {
             const o = originals.get(el);
+            if (o.skip) return;
             if (o.kind === "art" && isBackground(el, svg)) return;
             Object.values(o.paint).forEach((hex) => {
                 const c = parse(hex);
-                if (isClear(c) || isLight(c) || isBlack(c)) return;
+                if (isClear(c) || isLight(c)) return;
                 counts.set(c.hex, (counts.get(c.hex) || 0) + 1);
             });
         });
     });
 
-    const colors = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([hex]) => hex);
-    colorsByPages.set(pages, colors);
-    return colors;
+    // All near-blacks (#000, Illustrator's #231f20...) are one color: black.
+    // The group shows as the template's most used black.
+    const black = { black: true, hexes: [], count: 0, top: 0 };
+    const groups = [];
+    counts.forEach((count, hex) => {
+        if (isBlack(parse(hex))) {
+            black.hexes.push(hex);
+            black.count += count;
+            if (count > black.top) { black.top = count; black.hex = hex; }
+        } else {
+            groups.push({ black: false, hexes: [hex], count, hex });
+        }
+    });
+    if (black.hexes.length) { delete black.top; groups.push(black); }
+    groups.sort((a, b) => b.count - a.count);
+
+    groupsByPages.set(pages, groups);
+    return groups;
 }
 
-// The template's colors for pages rendered by renderInvitation (most used first).
+// The template's colors for pages rendered by renderInvitation, most used first:
+// [{ hex, hexes, black, count }]. includeBlack=false leaves the black group out.
+export function colorGroups(pages, includeBlack = true) {
+    return (groupsByPages.get(pages) || []).filter((g) => includeBlack || !g.black);
+}
+
+// The template's non-black colors (hex), most used first.
 export function templateColors(pages) {
-    return colorsByPages.get(pages) || [];
+    return colorGroups(pages, false).map((g) => g.hex);
 }
 
 // A rectangle covering (almost) the whole page is the paper, not artwork.
@@ -196,11 +230,20 @@ function setPaint(el, prop, color, o) {
     else el.style.removeProperty(prop);
 }
 
-// What the template's color `hex` turns into under the palette ("" = unchanged).
+// What the template's color `hex` turns into ("" = unchanged).
 function mapped(hex, colors, styles) {
+    const to = styles[MAP_PREFIX + hex.slice(1)]?.color;
+    if (to) return to.toLowerCase() === hex ? "" : to;
+
+    const mono = styles[MONO_KEY]?.color;
+    if (mono) {
+        const c = parse(hex);
+        return c && !isBlack(c) && !isLight(c) ? mono : "";
+    }
+
+    // Older drafts/orders: palette slots by position among the template's non-black colors.
     const i = colors.indexOf(hex);
     if (i < 0) return "";
-    if (styles[MONO_KEY]?.color) return styles[MONO_KEY].color;
     const slot = styles[SLOT_PREFIX + i]?.color || "";
     return slot.toLowerCase() === hex ? "" : slot;
 }
@@ -211,7 +254,8 @@ export function applyArtworkColors(pages, styles = {}) {
     styles ||= {};
     const art = styles[ART_KEY]?.color || "";
     const text = styles[TEXT_KEY]?.color || "";
-    const usesPalette = !!styles[MONO_KEY] || Object.keys(styles).some((k) => k.startsWith(SLOT_PREFIX));
+    const usesPalette = !!styles[MONO_KEY] ||
+        Object.keys(styles).some((k) => k.startsWith(SLOT_PREFIX) || k.startsWith(MAP_PREFIX));
     const colors = templateColors(pages);
 
     pages.forEach(({ element }) => {
@@ -227,6 +271,7 @@ export function applyArtworkColors(pages, styles = {}) {
 
         shapes.forEach((el) => {
             const o = originals.get(el);
+            if (o.skip) return;
             const forced = !!el.closest("[data-recolor='true']");
             if (!forced && isBackground(el, svg)) return;
 
@@ -239,19 +284,24 @@ export function applyArtworkColors(pages, styles = {}) {
 
         texts.forEach((el) => {
             const o = originals.get(el);
-            const c = parse(o.paint.fill);
-            if (isClear(c)) return;
+            const own = el.localName === "text";   // tspans: only paints the template set on them
+            const parentPaint = { fill: o.parentFill, stroke: o.parentStroke };
 
-            if (o.kind === "field") {
-                // A line the customer colored keeps its own color (set by applyWording).
-                if (styles[o.fieldId]?.color) return;
-                setPaint(el, "fill", mapped(c.hex, colors, styles), o);
-                return;
-            }
+            ["fill", "stroke"].forEach((p) => {
+                const c = parse(o.paint[p]);
+                if (isClear(c)) return;
+                if (!own && o.paint[p] === parentPaint[p]) return;
 
-            // A <tspan> only needs its own paint when the template gave it a color of its own.
-            if (el.localName !== "text" && o.paint.fill === o.parentFill) return;
-            setPaint(el, "fill", text || mapped(c.hex, colors, styles), o);
+                if (o.kind === "field") {
+                    // A line the customer colored keeps its color (fill set by applyWording);
+                    // an outline on it follows that color.
+                    const lineColor = styles[o.fieldId]?.color || "";
+                    if (lineColor && p === "fill") return;
+                    setPaint(el, p, lineColor || mapped(c.hex, colors, styles), o);
+                    return;
+                }
+                setPaint(el, p, text || mapped(c.hex, colors, styles), o);
+            });
         });
     });
 }
