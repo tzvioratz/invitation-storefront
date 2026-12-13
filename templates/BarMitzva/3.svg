@@ -16,7 +16,6 @@
   <rect x="0" y="0" width="396" height="612" fill="#FFFFFF" />
 
   <!-- Name block -->
-  <text id="heb_bar_mitzvah_name" data-field="heb_bar_mitzvah_name" data-label="Bar Mitzvah Boy's Name" x="198" y="118.5" font-family="Karantina" font-size="66" font-weight="400" font-style="normal" fill="#9E8981" text-anchor="middle" direction="rtl" unicode-bidi="embed" letter-spacing="2">יעקב דוד</text>
   <text id="heb_bar_mitzvah_name2" data-field="heb_bar_mitzvah_name2" data-label="Bar Mitzvah Boy's Name (2)" x="198" y="166.5" font-family="Karantina" font-size="66" font-weight="400" font-style="normal" fill="#9E8981" text-anchor="middle" direction="rtl" unicode-bidi="embed" letter-spacing="2">יעקב דוד</text>
   <line x1="136.7" y1="176.6" x2="260.4" y2="176.6" stroke="#9E8981" stroke-width="1.2" />
   <text id="heb_bar_mitzvah_name_english" data-field="heb_bar_mitzvah_name_english" data-label="Bar Mitzvah Boy's English Name" x="200.5" y="203.8" font-family="Jost" font-size="22" font-weight="500" font-style="normal" fill="#9E8981" text-anchor="middle" letter-spacing="5">YAAKOV</text>
