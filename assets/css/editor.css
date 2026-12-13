@@ -1488,3 +1488,9 @@ body.order-overlay-open { overflow: hidden; }
 .font-row-controls .size-stepper{height:30px;box-sizing:border-box}
 .font-row-controls .size-stepper-btn{width:26px}
 .font-row-controls .font-size-value{width:46px;padding:0}
+
+.font-row-meta{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.font-spacing-link{margin-left:auto;background:none;border:0;padding:0;font:inherit;font-size:.75rem;color:#1a5fb4;cursor:pointer;white-space:nowrap}
+.font-spacing-link.has-overrides{font-weight:600}
+.font-spacing-panel{margin:6px 0 4px;padding:6px 0 0 8px;border-left:2px solid #e5dfd4}
+.font-spacing-panel .spacing-row{grid-template-columns:95px 1fr 56px}

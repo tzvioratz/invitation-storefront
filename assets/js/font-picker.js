@@ -847,6 +847,8 @@ export function createFontPanel({
   // set(fieldIds, percent, pageFile) }
   // (see font-size-scale.js). Without it the rows have no size control.
   sizeControl = null,
+  // Optional: letter/word spacing per font and page (see fontSpacingControl in font-size-scale.js).
+  spacingControl = null,
 }) {
   loadLocalFonts();
   ensureSuggestionList();
@@ -1060,6 +1062,12 @@ export function createFontPanel({
     controls.append(dd);
     if (sizeControl) controls.append(makeSizeRow(orig, file, info.label));
     row.append(meta, controls, gInput, status);
+    if (spacingControl) {
+      // The link sits at the end of the font's name line, which has room to spare.
+      const { link, panel } = makeSpacing(orig, file);
+      meta.append(link);
+      row.append(panel);
+    }
     return row;
   }
 
@@ -1073,6 +1081,35 @@ export function createFontPanel({
       t.querySelectorAll("[data-field]").forEach((n) => ids.add(n.getAttribute("data-field")));
     }));
     return [...ids];
+  }
+
+  // "Spacing ▾" link: opens letter + word spacing sliders for this font on this page.
+  let spacingCount = 0;
+  function makeSpacing(orig, file) {
+    const link = el("button", "font-spacing-link", { type: "button" });
+    const panel = el("div", "font-spacing-panel");
+    const sliders = spacingControl.create({
+      getIds: () => fieldIdsFor(orig, file),
+      file,
+      idPrefix: `font-spacing-${++spacingCount}`,
+    });
+    panel.append(sliders.el);
+
+    const refresh = () => {
+      link.classList.toggle("has-overrides", spacingControl.isSet(fieldIdsFor(orig, file), file));
+      sliders.show();
+    };
+    const setOpen = (open) => {
+      panel.hidden = !open;
+      link.setAttribute("aria-expanded", String(open));
+      link.textContent = `Spacing ${open ? "\u25B4" : "\u25BE"}`;
+      if (open) refresh();
+    };
+    link.addEventListener("click", () => setOpen(panel.hidden));
+    setOpen(false);
+    sizeRows.push(refresh);       // refreshed with the sizes after every redraw
+    refresh();
+    return { link, panel };
   }
 
   // "Size  − 100% +": makes every line in this font bigger or smaller together (5% a click,

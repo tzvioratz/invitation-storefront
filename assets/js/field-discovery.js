@@ -162,7 +162,7 @@ export function setFieldStyle(node, style = {}) {
 
 // A line used on several pages can have a style for one page only, saved under
 // "<fieldId>__p<pageIndex>" (e.g. names__p1 = the names on page 2). It is laid over the
-// line's own style on that page. Set by the Fonts menu's per-page Size.
+// line's own style on that page. Set by the Fonts menu's per-page Size and Spacing.
 export const pageStyleKey = (fieldId, pageIndex) => `${fieldId}__p${pageIndex}`;
 
 export function styleFor(styles, fieldId, pageIndex) {
@@ -171,15 +171,17 @@ export function styleFor(styles, fieldId, pageIndex) {
     return page ? { ...(base || {}), ...page } : base;
 }
 
-// Removes the page-only sizes of a line (used when its size is set for every page).
-export function clearPageSizes(styles, fieldId) {
+// Removes page-only values of a line (used when they're set for every page in Advanced).
+export function clearPageProps(styles, fieldId, props) {
     const prefix = `${fieldId}__p`;
     Object.keys(styles).forEach((key) => {
         if (!key.startsWith(prefix) || !/^\d+$/.test(key.slice(prefix.length))) return;
-        delete styles[key].fontSize;
+        props.forEach((prop) => delete styles[key][prop]);
         if (!Object.keys(styles[key]).length) delete styles[key];
     });
 }
+
+export const clearPageSizes = (styles, fieldId) => clearPageProps(styles, fieldId, ["fontSize"]);
 
 export function applyWording(fields, values, styles = {}) {
     fields.forEach(f =>

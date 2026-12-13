@@ -6,8 +6,6 @@ import { calculateEstimate, getQuantityOptions, money, papersFor, paperAdjustmen
 
 import { syncPalette, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
 
-import { buildSpacingControls } from "./text-spacing.js";
-
 
 import { updateRenderedWording } from "./template-renderer.js";
 
@@ -87,18 +85,6 @@ function formatOptionPriceChange(perUnit, flat) {
 // offered by the chosen format, switch to that format's default (its first paper).
 function syncPaperToFormat() {
     editor.selection.paper = paperAfterFormatChange(editor.invitation, editor.selection.format, editor.selection.paper);
-}
-
-// The font picker is added to this section by editor.js, sometimes after the options are
-// built. Keep Spacing last (right below Fonts) whenever something is added after it.
-let spacingWatch = null;
-function keepSpacingLast(container) {
-    if (spacingWatch) return;
-    spacingWatch = new MutationObserver(() => {
-        const spacing = container.querySelector(":scope > .spacing-group");
-        if (spacing && container.lastElementChild !== spacing) container.append(spacing);
-    });
-    spacingWatch.observe(container, { childList: true });
 }
 
 export function buildOptions() {
@@ -368,13 +354,6 @@ export function buildOptions() {
 
     if (editor.fontSlot) container.append(editor.fontSlot);
 
-    // Spacing goes right below the fonts.
-    container.append(buildSpacingControls(editor, (final) => {
-        updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
-        hooks.redraw();
-        if (final) hooks.rebuildFields();   // refresh the "(card)" values in each Advanced panel
-    }));
-    keepSpacingLast(container);
 
 }
 

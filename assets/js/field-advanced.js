@@ -3,7 +3,7 @@ import {
     ensureFontLoaded, fontDisplayName, isLocalFont, ensureSuggestionList
 } from "./font-picker.js";
 import { buildLineSpacingControls } from "./text-spacing.js";
-import { clearPageSizes } from "./field-discovery.js";
+import { clearPageSizes, clearPageProps } from "./field-discovery.js";
  
 // Kept for compatibility if used elsewhere.
 export const ADVANCED_FONTS = [
@@ -419,7 +419,7 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         size.value = "";
  
         delete styles[field.id];
-        clearPageSizes(styles, field.id);
+        clearPageProps(styles, field.id, ["fontSize", "letterSpacing", "wordSpacing"]);
         spacing.show();
  
         toggle.classList.remove("has-overrides");

@@ -14,10 +14,12 @@
 //    the size in the line's Advanced panel afterwards applies to every page again.
 // Drafts, orders, the print page and the line reflow all read both.
 //
-// Use: createFontPanel({ ..., sizeControl: fontSizeControl(editor, onChange) })
+// Use: createFontPanel({ ..., sizeControl: fontSizeControl(editor, onChange),
+//                             spacingControl: fontSpacingControl(editor, onChange) })
 
 import { templateFontSize } from "./artwork-color.js";
-import { pageStyleKey, clearPageSizes } from "./field-discovery.js";
+import { pageStyleKey, clearPageSizes, styleFor } from "./field-discovery.js";
+import { spacingSliders } from "./text-spacing.js";
 
 const MIN = 6, MAX = 200;
 
@@ -84,6 +86,56 @@ export function fontSizeControl(editor, onChange = () => {}) {
                 else delete editor.fieldStyles[key];
             });
             onChange();
+        }
+    };
+}
+
+
+// "Spacing" for each font on each page in the Fonts menu: letter and word spacing for every
+// line written in that font on that page. Saved on each line the same way as the size above
+// (its own value, or a page-only value for a line shown on several pages), so the line's
+// Advanced spacing sliders show it and drafts, orders and the print page keep it.
+export function fontSpacingControl(editor, onChange = () => {}) {
+    const fieldOf = (id) => editor.rendered?.fields?.find((x) => x.id === id);
+    const pageOf = (file) => {
+        const i = (editor.rendered?.pages || []).findIndex((p) => p.page?.file === file);
+        return i < 0 ? null : i;
+    };
+    const onSeveralPages = (f) => new Set((f?.occurrences || []).map((o) => o.pageIndex)).size > 1;
+    const keyFor = (f, page) => (page != null && onSeveralPages(f) ? pageStyleKey(f.id, page) : f.id);
+
+    return {
+        // The sliders for one font on one page. getIds() -> the lines in that font there.
+        create({ getIds, file, idPrefix }) {
+            const page = pageOf(file);
+            const sliders = spacingSliders({
+                idPrefix,
+                // What the first line in the font has now.
+                get: (key) => {
+                    const f = getIds().map(fieldOf).find(Boolean);
+                    return f ? Number(styleFor(editor.fieldStyles, f.id, page)?.[key]) || 0 : 0;
+                },
+                put: (key, em) => {
+                    getIds().map(fieldOf).filter(Boolean).forEach((f) => {
+                        const k = keyFor(f, page);
+                        const style = { ...(editor.fieldStyles[k] || {}) };
+                        if (em) style[key] = em; else delete style[key];
+                        if (Object.keys(style).length) editor.fieldStyles[k] = style;
+                        else delete editor.fieldStyles[k];
+                    });
+                },
+                onChange
+            });
+            return sliders;
+        },
+
+        // Is any spacing set on these lines on this page?
+        isSet(ids, file) {
+            const page = pageOf(file);
+            return ids.some((id) => {
+                const s = styleFor(editor.fieldStyles, id, page);
+                return !!(Number(s?.letterSpacing) || Number(s?.wordSpacing));
+            });
         }
     };
 }

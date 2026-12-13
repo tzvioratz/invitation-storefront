@@ -10,6 +10,10 @@
 // template already has, so a template's tracked-out capitals keep their look.
 // A line's own value replaces the card value for that line. 0 or empty = as designed.
 
+import { styleFor, clearPageProps } from "./field-discovery.js";
+
+// Card-wide spacing from older drafts/orders (the separate Spacing menu was replaced by
+// per-font spacing in the Fonts menu). Still applied, so those cards look the same.
 export const SPACING_KEY = "__spacing";
 
 export const SPACING = {
@@ -71,9 +75,10 @@ function set(el, css, adjEm, o) {
     }
 }
 
-// The adjustment (em) for one setting of one line: its own value, else the card's.
-export function spacingFor(styles, fieldId, key) {
-    const own = fieldId ? styles?.[fieldId]?.[key] : undefined;
+// The adjustment (em) for one setting of one line on one page: its page-only value, else its
+// own value, else the card's.
+export function spacingFor(styles, fieldId, key, pageIndex) {
+    const own = fieldId ? styleFor(styles, fieldId, pageIndex)?.[key] : undefined;
     if (own != null && own !== "") return Number(own) || 0;
     return Number(styles?.[SPACING_KEY]?.[key]) || 0;
 }
@@ -85,7 +90,7 @@ export function applyTextSpacing(pages, styles = {}) {
     const used = !!styles[SPACING_KEY] || Object.values(styles).some((s) =>
         s && (s.letterSpacing != null || s.wordSpacing != null));
 
-    pages.forEach(({ element }) => {
+    pages.forEach(({ element }, pageIndex) => {
         if (!element) return;
         if (!used && !element.hasAttribute("data-spacing-set")) return; // nothing to do
         element.setAttribute("data-spacing-set", "");
@@ -108,7 +113,7 @@ export function applyTextSpacing(pages, styles = {}) {
         targets.forEach((el) => {
             const o = originals.get(el);
             const fieldId = el.closest("[data-field]")?.getAttribute("data-field") || "";
-            Object.entries(SPACING).forEach(([key, { css }]) => set(el, css, spacingFor(styles, fieldId, key), o));
+            Object.entries(SPACING).forEach(([key, { css }]) => set(el, css, spacingFor(styles, fieldId, key, pageIndex), o));
         });
     });
 }
@@ -263,6 +268,8 @@ export function buildLineSpacingControls(field, styles, onChange) {
         get: () => styles[field.id]?.[key],
         fallback: () => Number(styles[SPACING_KEY]?.[key]) || 0,
         put: (em) => {
+            // Set here = every page, so it replaces any page-only value from the Fonts menu.
+            clearPageProps(styles, field.id, [key]);
             const next = { ...(styles[field.id] || {}), [key]: em };
             styles[field.id] = next;
         },
@@ -274,4 +281,19 @@ export function buildLineSpacingControls(field, styles, onChange) {
         el: wrap,
         show: () => sliders.forEach((s) => s.show())
     };
+}
+
+// Letter + word spacing sliders for anything (used by the Fonts menu's per-font Spacing).
+// get(key) -> em, put(key, em), onChange(final). Returns { el, show }.
+export function spacingSliders({ idPrefix, get, put, onChange }) {
+    const wrap = document.createElement("div");
+    wrap.className = "spacing-line";
+    const sliders = Object.keys(SPACING).map((key) => slider(key, {
+        idPrefix,
+        get: () => get(key) || undefined,
+        put: (em) => put(key, em),
+        onChange
+    }));
+    wrap.append(...sliders.map((s) => s.el));
+    return { el: wrap, show: () => sliders.forEach((s) => s.show()) };
 }

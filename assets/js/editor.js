@@ -26,8 +26,7 @@ import { updatePrice } from "./invoice.js";
 import { getDraftState, applyDraftState, addResetButton } from "./editor-draft.js";
 import { createFontPanel } from "./font-picker.js";
 import { showIpadNotice } from "./ipad-notice.js";
-import { fontSizeControl } from "./font-size-scale.js";
-
+import { fontSizeControl, fontSpacingControl } from "./font-size-scale.js";
 
 initTour({ steps });
 showIpadNotice();
@@ -134,7 +133,23 @@ try {
             drawPages();
             buildFields();   // so each line's Advanced size box shows its new size
             document.dispatchEvent(new Event("draft:changed"));
+        }),
+                sizeControl: fontSizeControl(editor, () => {
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+            drawPages();
+            buildFields();
+            document.dispatchEvent(new Event("draft:changed"));
+        }),
+
+        spacingControl: fontSpacingControl(editor, (final) => {
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+            drawPages();
+            if (final) {           // when the slider is let go, not on every step of a drag
+                buildFields();
+                document.dispatchEvent(new Event("draft:changed"));
+            }
         })
+        
     });
     hooks.syncFonts = fontPanel.sync;
     
