@@ -320,15 +320,66 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     size.min = "6";
     size.max = "200";
     size.step = "1";
-    size.placeholder = defaults.fontSize
-        ? `Default (${defaults.fontSize})`
-        : "Default";
+    // The template's size, greyed out, until the customer changes it.
+    size.placeholder = defaults.fontSize ? String(defaults.fontSize) : "Default";
+    size.title = defaults.fontSize ? `Template size: ${defaults.fontSize}` : "Template size";
  
+    size.className = "size-stepper-input";
+    size.setAttribute("aria-label", "Font size");
+
     size.addEventListener("input", () =>
         update({ fontSize: size.value ? Number(size.value) : "" })
     );
- 
-    row("Size", size);
+
+    // − / + buttons around the box. Each click changes the size by 1 (holding the button
+    // keeps going). The first click starts from the template's size, so nothing jumps.
+    const SIZE_MIN = 6, SIZE_MAX = 200;
+    const currentSize = () =>
+        Number(size.value) || Number(defaults.fontSize) || 12;
+
+    function stepSize(dir) {
+        const now = currentSize();
+        // From a size like 14.5, the first step lands on a whole number (15 or 14).
+        const next = dir > 0 ? Math.floor(now) + 1 : Math.ceil(now) - 1;
+        const clamped = Math.min(SIZE_MAX, Math.max(SIZE_MIN, next));
+        if (clamped === Number(size.value)) return;
+        size.value = clamped;
+        update({ fontSize: clamped });
+    }
+
+    function stepButton(dir, label, text) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "size-stepper-btn";
+        b.textContent = text;
+        b.title = label;
+        b.setAttribute("aria-label", label);
+
+        let wait = null, repeat = null;
+        const stop = () => { clearTimeout(wait); clearInterval(repeat); wait = repeat = null; };
+
+        b.addEventListener("pointerdown", (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();               // keep focus where it is (no keyboard pop-up on phones)
+            stepSize(dir);
+            wait = setTimeout(() => { repeat = setInterval(() => stepSize(dir), 90); }, 450);
+        });
+        ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => b.addEventListener(ev, stop));
+
+        // Keyboard: Enter / Space press the button once.
+        b.addEventListener("click", (e) => { if (e.detail === 0) stepSize(dir); });
+        return b;
+    }
+
+    const sizeStepper = document.createElement("div");
+    sizeStepper.className = "size-stepper";
+    sizeStepper.append(
+        stepButton(-1, "Smaller", "\u2212"),
+        size,
+        stepButton(1, "Bigger", "+")
+    );
+
+    row("Size", sizeStepper, "div");
 
     // Spacing (letter + word). Untouched = follows the card's spacing.
     const spacing = buildLineSpacingControls(field, styles, () => {
