@@ -1063,10 +1063,8 @@ export function createFontPanel({
     if (sizeControl) controls.append(makeSizeRow(orig, file, info.label));
     row.append(meta, controls, gInput, status);
     if (spacingControl) {
-      // The link sits at the end of the font's name line, which has room to spare.
-      const { link, panel } = makeSpacing(orig, file);
-      meta.append(link);
-      row.append(panel);
+      const spacing = makeSpacing(orig, file);
+      row.append(spacing.row, spacing.panel);
     }
     return row;
   }
@@ -1083,10 +1081,27 @@ export function createFontPanel({
     return [...ids];
   }
 
-  // "Spacing ▾" link: opens letter + word spacing sliders for this font on this page.
+  // "Spacing [Normal ▾]": a labelled row under the font button, like Size. The button shows
+  // the current setting and opens letter + word spacing sliders for this font on this page.
   let spacingCount = 0;
   function makeSpacing(orig, file) {
-    const link = el("button", "font-spacing-link", { type: "button" });
+    const row = el("div", "font-spacing-row");
+    row.append(el("span", "font-size-label", { textContent: "Spacing" }));
+
+    const button = el("button", "font-spacing-btn", { type: "button" });
+    button.setAttribute("aria-label", "Letter and word spacing");
+    const text = el("span", "font-spacing-summary");
+    const arrow = el("span", "font-spacing-arrow");
+    button.append(text, arrow);
+
+    // Shown only when spacing is set: back to normal for this font on this page.
+    const reset = el("button", "font-size-reset", { type: "button", textContent: "Reset", title: "Back to normal spacing" });
+    reset.addEventListener("click", () => {
+      spacingControl.reset(fieldIdsFor(orig, file), file);
+      refresh();
+    });
+    row.append(button, reset);
+
     const panel = el("div", "font-spacing-panel");
     const sliders = spacingControl.create({
       getIds: () => fieldIdsFor(orig, file),
@@ -1095,21 +1110,31 @@ export function createFontPanel({
     });
     panel.append(sliders.el);
 
-    const refresh = () => {
-      link.classList.toggle("has-overrides", spacingControl.isSet(fieldIdsFor(orig, file), file));
-      sliders.show();
+    const describe = (n) => (n > 0 ? `+${n}` : String(n));
+    const summary = () => {
+      const v = spacingControl.values(fieldIdsFor(orig, file), file);
+      const l = Math.round((v.letterSpacing || 0) * 100), w = Math.round((v.wordSpacing || 0) * 100);
+      const parts = [];
+      if (l) parts.push(`Letters ${describe(l)}`);
+      if (w) parts.push(`Words ${describe(w)}`);
+      text.textContent = parts.join(" \u00B7 ") || "Normal";
+      button.classList.toggle("has-overrides", parts.length > 0);
+      row.classList.toggle("has-overrides", parts.length > 0);   // shows the Reset link
     };
+    panel.addEventListener("input", summary);   // update while dragging
+
+    const refresh = () => { summary(); sliders.show(); };
     const setOpen = (open) => {
       panel.hidden = !open;
-      link.setAttribute("aria-expanded", String(open));
-      link.textContent = `Spacing ${open ? "\u25B4" : "\u25BE"}`;
+      button.setAttribute("aria-expanded", String(open));
+      arrow.textContent = open ? "\u25B4" : "\u25BE";
       if (open) refresh();
     };
-    link.addEventListener("click", () => setOpen(panel.hidden));
+    button.addEventListener("click", () => setOpen(panel.hidden));
     setOpen(false);
     sizeRows.push(refresh);       // refreshed with the sizes after every redraw
     refresh();
-    return { link, panel };
+    return { row, panel };
   }
 
   // "Size  − 100% +": makes every line in this font bigger or smaller together (5% a click,
@@ -1155,7 +1180,7 @@ export function createFontPanel({
       return b;
     };
 
-    const reset = el("button", "font-size-reset", { type: "button", textContent: "100%", title: "Back to the design's sizes" });
+    const reset = el("button", "font-size-reset", { type: "button", textContent: "Reset", title: "Back to the design's sizes (100%)" });
     reset.addEventListener("click", () => {
       const ids = fieldIdsFor(orig, file);
       if (ids.length) sizeControl.set(ids, 100, file);

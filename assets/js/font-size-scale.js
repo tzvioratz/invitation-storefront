@@ -129,6 +129,27 @@ export function fontSpacingControl(editor, onChange = () => {}) {
             return sliders;
         },
 
+        // Back to normal spacing for these lines on this page.
+        reset(ids, file) {
+            const page = pageOf(file);
+            ids.map(fieldOf).filter(Boolean).forEach((f) => {
+                const k = keyFor(f, page);
+                const style = { ...(editor.fieldStyles[k] || {}) };
+                delete style.letterSpacing;
+                delete style.wordSpacing;
+                if (Object.keys(style).length) editor.fieldStyles[k] = style;
+                else delete editor.fieldStyles[k];
+            });
+            onChange(true);
+        },
+
+        // The spacing now (em) on the first of these lines on this page.
+        values(ids, file) {
+            const page = pageOf(file);
+            const s = ids.length ? styleFor(editor.fieldStyles, ids[0], page) : null;
+            return { letterSpacing: Number(s?.letterSpacing) || 0, wordSpacing: Number(s?.wordSpacing) || 0 };
+        },
+
         // Is any spacing set on these lines on this page?
         isSet(ids, file) {
             const page = pageOf(file);
