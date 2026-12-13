@@ -116,9 +116,11 @@ function recordAll(svg, elements) {
             const props = el.localName === "stop" ? ["stop-color"] : ["fill", "stroke"];
             const cs = getComputedStyle(el);
             const fieldId = el.getAttribute("data-field") || "";
+            const fontSize = isText ? parseFloat(cs.fontSize) || 0 : 0;
             const o = {
                 kind: !isText ? "art" : fieldId ? "field" : "text",
                 fieldId,
+                fontSize,
                 inline: {},
                 paint: {},
                 parentFill: ""
@@ -193,6 +195,12 @@ export function recordTemplateColors(pages) {
 
     groupsByPages.set(pages, groups);
     return groups;
+}
+
+// The template's own font size for a text element (read before any customer changes),
+// or 0 if unknown. Used by the line reflow to keep the space between lines.
+export function templateFontSize(el) {
+    return originals.get(el)?.fontSize || 0;
 }
 
 // The template's colors for pages rendered by renderInvitation, most used first:
