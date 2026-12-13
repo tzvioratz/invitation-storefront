@@ -3,6 +3,7 @@ import {
     ensureFontLoaded, fontDisplayName, isLocalFont, ensureSuggestionList
 } from "./font-picker.js";
 import { buildLineSpacingControls } from "./text-spacing.js";
+import { clearPageSizes } from "./field-discovery.js";
  
 // Kept for compatibility if used elsewhere.
 export const ADVANCED_FONTS = [
@@ -62,6 +63,8 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     }
  
     function update(patch) {
+        // A size set here is for every page, so it replaces any page-only sizes.
+        if ("fontSize" in patch) clearPageSizes(styles, field.id);
         writeStyles({ ...(styles[field.id] || {}), ...patch });
         toggle.classList.toggle("has-overrides", field.id in styles);
         onChange();
@@ -416,6 +419,7 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         size.value = "";
  
         delete styles[field.id];
+        clearPageSizes(styles, field.id);
         spacing.show();
  
         toggle.classList.remove("has-overrides");

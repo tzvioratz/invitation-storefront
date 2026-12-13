@@ -49,7 +49,7 @@
 
 
 
-import { getLineStep } from "./field-discovery.js";
+import { getLineStep, styleFor } from "./field-discovery.js";
 
 import { templateFontSize } from "./artwork-color.js";
 
@@ -895,7 +895,7 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
             const orig = Number(field.styleDefaults?.fontSize) || templateFontSize(o.node) || templateFontSize(host);
 
             // The size now: the customer's, else the template's.
-            const size = Number(styles?.[field.id]?.fontSize) || orig || effectiveSize(field, styles);
+            const size = Number(styleFor(styles, field.id, pageIndex)?.fontSize) || orig || effectiveSize(field, styles);
 
             rec.size = Math.max(rec.size, size);
 

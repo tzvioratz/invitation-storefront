@@ -843,7 +843,8 @@ export function createWeightSelect({ label = "Weight", onPick, onPreview = () =>
 export function createFontPanel({
   host, getSvgs, state, isLocked = () => false, onChange = () => {},
   label = "Fonts", layout = "link", pageLabel = (i) => `Page ${i + 1}`,
-  // Optional: a size control per font. { get(fieldIds) -> percent, set(fieldIds, percent) }
+  // Optional: a size control per font and page. { get(fieldIds, pageFile) -> percent,
+  // set(fieldIds, percent, pageFile) }
   // (see font-size-scale.js). Without it the rows have no size control.
   sizeControl = null,
 }) {
@@ -1078,7 +1079,7 @@ export function createFontPanel({
     value.setAttribute("aria-live", "polite");
     const show = () => {
       const ids = fieldIdsFor(orig, file);
-      const pct = ids.length ? sizeControl.get(ids) : 100;
+      const pct = ids.length ? sizeControl.get(ids, file) : 100;
       value.textContent = `${pct}%`;
       wrap.classList.toggle("has-overrides", pct !== 100);
       return ids;
@@ -1087,10 +1088,10 @@ export function createFontPanel({
     const step = (dir) => {
       const ids = fieldIdsFor(orig, file);
       if (!ids.length) return;
-      const now = sizeControl.get(ids);
+      const now = sizeControl.get(ids, file);
       const next = Math.min(200, Math.max(50, Math.round(now / 5) * 5 + dir * 5));
       if (next === now) return;
-      sizeControl.set(ids, next);
+      sizeControl.set(ids, next, file);
       show();
     };
 
@@ -1113,7 +1114,7 @@ export function createFontPanel({
     const reset = el("button", "font-size-reset", { type: "button", textContent: "100%", title: "Back to the design's sizes" });
     reset.addEventListener("click", () => {
       const ids = fieldIdsFor(orig, file);
-      if (ids.length) sizeControl.set(ids, 100);
+      if (ids.length) sizeControl.set(ids, 100, file);
       show();
     });
 
