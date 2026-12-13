@@ -972,6 +972,7 @@ export function createFontPanel({
     btn.setAttribute("aria-haspopup", "dialog");
     btn.setAttribute("aria-expanded", "false");
     btn.setAttribute("aria-label", `Change ${info.label}`);
+    const originalName = `${fontDisplayName(orig)} (original)`;
     const setBtn = (font, text) => {
       btn.textContent = text + " ▾";
       btn.style.fontFamily = font ? `"${font}"` : "";
@@ -987,7 +988,9 @@ export function createFontPanel({
     const showChoice = () => {
       const cur = chosenFont(map(), orig, file);
       show(cur || orig);
-      setBtn(cur || orig, cur ? fontDisplayName(cur) : "Original");
+      // "Cormorant (original)" until another font is chosen; the original stays in the tooltip.
+      setBtn(cur || orig, cur ? fontDisplayName(cur) : originalName);
+      btn.title = cur ? `${fontDisplayName(cur)} · original: ${fontDisplayName(orig)}` : originalName;
       weights.set(cur || "");
     };
     showChoice();
@@ -1013,6 +1016,7 @@ export function createFontPanel({
         anchor: btn,
         current: chosenFont(map(), orig, file) || "",
         original: orig,
+        originalLabel: originalName,
         sampleText: cardText,
         title: `Choose a font for ${info.label}`,
         onPreview: (v) => applyFontMap(getSvgs(), withFont(v), isLocked),
