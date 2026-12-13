@@ -20,7 +20,24 @@ function parseNumber(value) {
   return Number.isFinite(number) ? number : 0;
 }
 
+// Every paper any format offers (used when the "papers" cell is left blank).
+function allPapers(formatPapers) {
+  const names = [];
+  Object.values(formatPapers || {}).forEach((entry) => {
+    (Array.isArray(entry) ? entry : Object.keys(entry || {})).forEach((n) => {
+      if (!names.includes(n)) names.push(n);
+    });
+  });
+  return names;
+}
+
 function normalizeInvitation(r) {
+  const inv = normalizeRow(r);
+  if (!inv.papers.length) inv.papers = allPapers(inv.formatPapers);
+  return inv;
+}
+
+function normalizeRow(r) {
   return {
     ...r,
 
@@ -41,6 +58,9 @@ function normalizeInvitation(r) {
     customizationFees: parseJSON(r.customizationFees, {}),
     designBaseFees: parseJSON(r.designBaseFees, {}),
 
+    // Papers (and their prices) per format, first = default. See papersFor() in pricing.js.
+    formatPapers: parseJSON(r.formatPapers, {}),
+
     // New pricing fields from Google Sheets
 baseCharge: parseNumber(r.baseCharge),
 unitPrice: parseNumber(r.unitPrice),
@@ -54,3 +74,4 @@ intermediateQuantities: parseJSON(r.intermediateQuantities, []).map(Number)
 export async function getStoreData(){if(CONFIG.sampleMode)return {invitations:sampleInvitations.map(normalizeInvitation),options:sampleOptions};const [i,o]=await Promise.all([loadCSV(CONFIG.sheets.invitations),loadCSV(CONFIG.sheets.options)]);const options={};o.forEach(r=>{options[r.optionType]=options[r.optionType]||[];options[r.optionType].push(r.optionValue)});return {invitations:i.map(normalizeInvitation),options};}
 export function getActiveInvitations(data){return data.invitations.filter(i=>i.active);}
 export function getInvitation(data,id){return data.invitations.find(i=>i.id===id&&i.active);}
+

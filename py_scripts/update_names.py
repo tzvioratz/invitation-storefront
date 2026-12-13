@@ -105,14 +105,11 @@ SEP_RE = re.compile(r"\s*[·•|]\s*")
 
 def role_of(field):
     """Return (lang, role) for a data-field name, or None."""
-    m = re.match(r"^(eng|heb)_(.+?)(\d*)$", field)
+    m = re.match(r"^(eng|heb)_(?:card\d+_)?(?:page\d+_)?(.+?)(\d*)$", field)
     if not m:
         return None
     lang, rest = m.group(1), m.group(2)
-    for role in ROLES:
-        if rest == role or rest.endswith("_" + role):
-            return lang, role
-    return None
+    return (lang, rest) if rest in ROLES else None
 
 
 def find_close(s, pos, tag):

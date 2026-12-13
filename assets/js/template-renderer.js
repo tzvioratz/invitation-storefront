@@ -8,6 +8,8 @@ import { findLocalFont } from "./font-picker.js";
 
 import { applyArtworkColors, recordTemplateColors } from "./artwork-color.js";
 
+import { applyTextSpacing } from "./text-spacing.js";
+
 
 
 const cache = new Map();
@@ -935,6 +937,8 @@ const pages = await Promise.all(
 
     applyWording(fields, wording, styles);
 
+    applyTextSpacing(pages, styles);
+
     reflowPages(pages, fields, extraLines, styles);
 
     applyArtworkColors(pages, styles);
@@ -1152,6 +1156,8 @@ function fontValue(v) {
 export function updateRenderedWording(rendered, values, styles = {}, extraLines = []) {
 
     applyWording(rendered.fields, values, styles);
+
+    applyTextSpacing(rendered.pages, styles);
 
     reflowPages(rendered.pages, rendered.fields, extraLines, styles);
 
@@ -1642,71 +1648,6 @@ export async function preloadInvitationTemplates(invitations) {
     );
 
 }
-// <path data-fit-box="field_id"> : redraws a rounded box around that field's text.
-//   data-fit-cx       centre x of the box
-//   data-fit-top / data-fit-bottom   top and bottom edges (fixed)
-//   data-fit-radius   corner radius
-//   data-fit-pad      space between the text and the left/right sides
-//   data-fit-min      smallest box width
-//   data-fit-gap      optional field that sits on the bottom edge: the edge is broken around it
-//   data-fit-gap-pad  space between that text and the broken edge
-function fitBoxes(root) {
-    root.querySelectorAll("path[data-fit-box]").forEach(path => {
-        const svg = path.ownerSVGElement;
-        const field = (id) => id && svg?.querySelector(`[data-field="${CSS.escape(id)}"]`);
-        const name = field(path.dataset.fitBox);
-        const nameText = name?.closest("text");
-        if (!nameText) return;
-
-        let nb;
-        try { nb = name.getBBox(); } catch { return; }
-        if (!nb.width) return; // not rendered yet
-
-        const num = (k, d) => { const v = parseFloat(path.dataset[k]); return Number.isFinite(v) ? v : d; };
-        const cx = num("fitCx", nb.x + nb.width / 2);
-        const T = num("fitTop", nb.y - 10);
-        const B = num("fitBottom", nb.y + nb.height + 10);
-        const r = num("fitRadius", 0);
-        const pad = num("fitPad", 20);
-        const gapPad = num("fitGapPad", 6);
-
-        // Wide enough for the name, on both sides of the fixed centre.
-        let half = Math.max(num("fitMin", 0) / 2, Math.max(cx - nb.x, nb.x + nb.width - cx) + pad);
-
-        // The text sitting on the bottom edge, measured in the name's coordinates.
-        let gl = null, gr = null;
-        const gap = field(path.dataset.fitGap);
-        if (gap && gap.textContent.trim()) {
-            try {
-                const n = gap.getNumberOfChars();
-                const a = gap.getStartPositionOfChar(0).x;
-                const b = gap.getEndPositionOfChar(n - 1).x;   // ignores trailing letter-spacing
-                const ma = nameText.getCTM(), mb = gap.getCTM();
-                const m = ma && mb ? ma.inverse().multiply(mb) : new DOMMatrix();
-                const x1 = new DOMPoint(Math.min(a, b), 0).matrixTransform(m).x;
-                const x2 = new DOMPoint(Math.max(a, b), 0).matrixTransform(m).x;
-                gl = x1 - gapPad;
-                gr = x2 + gapPad;
-                half = Math.max(half, cx - gl + r + 4, gr - cx + r + 4); // keep the corners clear
-            } catch { /* leave the edge closed */ }
-        }
-
-        const L = cx - half, R = cx + half;
-        const arc = (x, y) => `A ${r} ${r} 0 0 1 ${x} ${y}`;
-        const sides =
-            `H ${L + r} ${arc(L, B - r)} V ${T + r} ${arc(L + r, T)} ` +
-            `H ${R - r} ${arc(R, T + r)} V ${B - r} ${arc(R - r, B)}`;
-
-        path.setAttribute("d", gl == null
-            ? `M ${cx} ${B} ${sides} Z`
-            : `M ${gl} ${B} ${sides} H ${gr}`);
-
-        // Follow the name if the page reflow moved or scaled it.
-        const t = nameText.getAttribute("transform");
-        if (t) path.setAttribute("transform", t); else path.removeAttribute("transform");
-    });
-}
-
 
 // Moves each <line data-follow="field_id"> so it starts right after that field's text.
 
@@ -1820,27 +1761,7 @@ const WEBKIT_RTL_SPACING_BUG = (() => {
 
 })();
 
-// <text data-justify="194.8"> : widen the spaces so the line is exactly that wide.
-// Use with x at the centre of the column and text-anchor="middle".
-function justifyText(root) {
-    root.querySelectorAll("text[data-justify]").forEach(text => {
-        const target = parseFloat(text.dataset.justify);
-        if (!(target > 0)) return;
 
-        text.style.wordSpacing = "0px";
-
-        // Apple WebKit may mis-draw RTL text with extra spacing (same bug as letter-spacing):
-        // leave Hebrew lines centred there instead of risking reversed text.
-        if (WEBKIT_RTL_SPACING_BUG && getComputedStyle(text).direction === "rtl") return;
-
-        let width;
-        try { width = text.getComputedTextLength(); } catch { return; }
-        const spaces = (text.textContent.trim().match(/ /g) || []).length;
-        if (!width || !spaces || width >= target) return; // one word, or already full
-
-        text.style.wordSpacing = `${(target - width) / spaces}px`;
-    });
-}
 
 function dropRtlLetterSpacing(root) {
 
@@ -1869,7 +1790,7 @@ function dropRtlLetterSpacing(root) {
 export function centerAnchoredText(root) {
 
     dropRtlLetterSpacing(root);
-    justifyText(root);
+
 
 
     root.querySelectorAll("text").forEach(text => {
@@ -1957,7 +1878,6 @@ export function centerAnchoredText(root) {
     });
 
     updateFollowLines(root);
-    fitBoxes(root);
 
 }
 

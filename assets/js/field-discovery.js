@@ -183,6 +183,13 @@ export function sanitizeFieldStyles(raw) {
             clean.fontFamily = s.fontFamily;
         const size = Number(s.fontSize);
         if (size >= 6 && size <= 200) clean.fontSize = size;
+        // Spacing adjustments in em (see text-spacing.js). 0 is kept: "normal for this line".
+        for (const key of ["letterSpacing", "wordSpacing"]) {
+            const v = s[key];
+            if (v === "" || v == null) continue;
+            const n = Number(v);
+            if (Number.isFinite(n) && n >= -0.5 && n <= 2) clean[key] = Math.round(n * 1000) / 1000;
+        }
 
         if (Object.keys(clean).length) out[id] = clean;
     }

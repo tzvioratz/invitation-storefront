@@ -12,7 +12,7 @@ import { mountMonogramPanel } from "./monogram-panel.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
 import { applyFontMap , createFontPanel, ensureFontLoaded } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
-import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money } from "./pricing.js";
+import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
 
 // Shown at the top of every invoice. Fill these in.
 const BUSINESS = {
@@ -618,7 +618,11 @@ function buildOptionControls() {
     container.replaceChildren();
 
     OPTION_GROUPS.forEach(([key, label, listKey]) => {
-        const values = [...(invitation[listKey] || [])];
+                // Papers depend on the chosen format (formatPapers column).
+        const values = key === "paper"
+            ? [...papersFor(invitation, selection.format)]
+            : [...(invitation[listKey] || [])];
+        
         const missing = selection[key] && !values.includes(selection[key]);
         if (missing) values.unshift(selection[key]);
         if (!values.length) return;
@@ -634,9 +638,14 @@ function buildOptionControls() {
         select.value = selection[key];
 
         select.addEventListener("change", async () => {
-            selection[key] = select.value;
+                        selection[key] = select.value;
+            if (key === "format") {
+                // Switch to a paper this format offers, and show only its papers.
+                selection.paper = paperAfterFormatChange(invitation, selection.format, selection.paper);
+                buildOptionControls();
+                applyCardSizeFromFormat();
+            }
             updateCurrentPrice();
-            if (key === "format") applyCardSizeFromFormat();
             await renderSource(sources[0]);
             refreshPieces();
         });

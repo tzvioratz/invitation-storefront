@@ -2,6 +2,7 @@ import {
     openFontPicker, closeFontPicker, createWeightSelect,
     ensureFontLoaded, fontDisplayName, isLocalFont, ensureSuggestionList
 } from "./font-picker.js";
+import { buildLineSpacingControls } from "./text-spacing.js";
  
 // Kept for compatibility if used elsewhere.
 export const ADVANCED_FONTS = [
@@ -328,6 +329,13 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     );
  
     row("Size", size);
+
+    // Spacing (letter + word). Untouched = follows the card's spacing.
+    const spacing = buildLineSpacingControls(field, styles, () => {
+        toggle.classList.toggle("has-overrides", field.id in styles);
+        onChange();
+    });
+    row("Spacing", spacing.el, "div");
  
     // Restore saved styles
     const saved = styles[field.id] || {};
@@ -357,6 +365,7 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         size.value = "";
  
         delete styles[field.id];
+        spacing.show();
  
         toggle.classList.remove("has-overrides");
         onChange();
@@ -373,4 +382,3 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
  
     return { toggle, panel };
 }
- 

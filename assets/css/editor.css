@@ -1449,3 +1449,9 @@ body.order-overlay-open { overflow: hidden; }
 .palette-swatch{display:inline-block;width:38px;height:30px;border:1px solid #d8d5cf;border-radius:6px;box-sizing:border-box}
 .palette-color input[type="color"]{margin:0}
 .control-section .palette-color{color:#555}
+
+.spacing-row{display:grid;grid-template-columns:110px 1fr 70px;align-items:center;gap:8px;margin:6px 0}
+.spacing-label{margin:0!important;font-size:.8rem;color:#555}
+.spacing-row input[type="range"]{margin:0;padding:0;border:0;background:none;width:100%}
+.spacing-value{font-size:.75rem;color:var(--muted);text-align:right;white-space:nowrap}
+.spacing-line .spacing-row{grid-template-columns:95px 1fr 64px}

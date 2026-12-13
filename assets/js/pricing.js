@@ -1,4 +1,3 @@
-
 export function getQuantityOptions(invitation) {
   const standard = invitation.standardQuantities || [];
   const intermediate = invitation.intermediateQuantities || [];
@@ -15,14 +14,46 @@ export function isIntermediateQuantity(invitation, quantity) {
     .includes(Number(quantity));
 }
 
+// ---------------------------------------------------------------------------
+// Papers per format (formatPapers column). Keep in step with papersForFormat_ /
+// paperPriceFor_ in Code.gs, which checks and prices orders the same way.
+//
+//   formatPapers: {"Flat 5.5x8.5":  {"100lb": 0, "80lb": -0.05},
+//                  "Folded 5.5x8.5": {"80lb": 0, "100lb": 0.20}}
+// The first paper listed for a format is its default. A format can also list just names
+// (["100lb","80lb"]); those papers then use their price in paperAdjustments.
+// Formats not listed use "papers" and "paperAdjustments" as before.
+// ---------------------------------------------------------------------------
+
+export function papersFor(invitation, format) {
+  const entry = invitation?.formatPapers?.[format];
+  const names = Array.isArray(entry) ? entry
+    : entry && typeof entry === "object" ? Object.keys(entry)
+    : [];
+  return names.length ? names : (invitation?.papers || []);
+}
+
+export function paperAdjustmentFor(invitation, format, paper) {
+  const entry = invitation?.formatPapers?.[format];
+  if (entry && !Array.isArray(entry) && typeof entry === "object" &&
+      Object.prototype.hasOwnProperty.call(entry, paper)) {
+    return Number(entry[paper]) || 0;
+  }
+  return Number(invitation?.paperAdjustments?.[paper] ?? 0) || 0;
+}
+
+// The paper a format ends up with: the current one if the format offers it, else its default.
+export function paperAfterFormatChange(invitation, format, currentPaper) {
+  const papers = papersFor(invitation, format);
+  return papers.includes(currentPaper) ? currentPaper : (papers[0] || currentPaper);
+}
+
 export function getAdjustedUnitPrice(invitation, selection = {}) {
   const format = Number(
     invitation.formatAdjustments?.[selection.format] ?? 0
   );
 
-  const paper = Number(
-    invitation.paperAdjustments?.[selection.paper] ?? 0
-  );
+  const paper = paperAdjustmentFor(invitation, selection.format, selection.paper);
 
   const custom = Number(
     invitation.customizationFees?.[selection.design] ?? 0
@@ -72,8 +103,13 @@ export function getPriceRange(invitation) {
   const quantities = getQuantityOptions(invitation);
   if (!quantities.length) return null;
 
-  const f = adjustmentBounds(invitation.formatAdjustments);
-  const p = adjustmentBounds(invitation.paperAdjustments);
+  // Format + paper together, since each format can have its own papers and prices.
+  const formats = invitation.formats?.length ? invitation.formats : [undefined];
+  const fp = formats.flatMap((fmt) => {
+    const f = Number(invitation.formatAdjustments?.[fmt] ?? 0) || 0;
+    const papers = papersFor(invitation, fmt);
+    return (papers.length ? papers : [undefined]).map((pp) => f + paperAdjustmentFor(invitation, fmt, pp));
+  });
   const c = adjustmentBounds(invitation.customizationFees);
   const d = adjustmentBounds(invitation.designBaseFees);
 
@@ -86,8 +122,8 @@ export function getPriceRange(invitation) {
     return Math.max(0, base + flat + q * (unit + adj) + extra) / q;
   };
 
-  const minAdj = f.min + p.min + c.min;
-  const maxAdj = f.max + p.max + c.max;
+  const minAdj = Math.min(...fp) + c.min;
+  const maxAdj = Math.max(...fp) + c.max;
 
   return {
     min: Math.min(...quantities.map(q => perInvitation(q, minAdj, d.min))),
