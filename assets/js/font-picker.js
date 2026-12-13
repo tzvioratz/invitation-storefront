@@ -1051,8 +1051,11 @@ export function createFontPanel({
  
     const dd = el("div", "font-dd");
     dd.append(btn, weights.el);
-    row.append(meta, dd, gInput, status);
-    if (sizeControl) row.append(makeSizeRow(orig, file, info.label));
+    // The font button and its size control share one line.
+    const controls = el("div", "font-row-controls");
+    controls.append(dd);
+    if (sizeControl) controls.append(makeSizeRow(orig, file, info.label));
+    row.append(meta, controls, gInput, status);
     return row;
   }
 

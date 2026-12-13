@@ -1469,3 +1469,22 @@ body.order-overlay-open { overflow: hidden; }
 .font-size-value{display:flex;align-items:center;justify-content:center;width:56px;font-size:.85rem;color:#26384d;padding:6px 0}
 .font-size-reset{background:none;border:0;padding:0;font:inherit;font-size:.75rem;color:#1a5fb4;text-decoration:underline;cursor:pointer;visibility:hidden}
 .font-size-row.has-overrides .font-size-reset{visibility:visible}
+
+.font-row-controls{display:flex;align-items:center;gap:8px;flex-wrap:nowrap}
+.font-row-controls .font-dd{display:flex;align-items:center;gap:4px;min-width:0;flex:1 1 auto}
+
+/* Font button, style button and size control: one height */
+.font-row-controls .font-dd-btn,
+.font-row-controls .font-weight-btn{
+  box-sizing:border-box;height:30px;line-height:1;padding:0 8px;font-size:13px;
+  min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.font-row-controls .font-dd-btn{flex:1 1 auto;max-width:100%}
+.font-row-controls .font-weight{flex:0 1 auto;min-width:0;max-width:96px}
+.font-row-controls .font-weight-btn{max-width:100%}
+
+.font-row-controls .font-size-row{margin:0;flex:none;gap:4px}
+.font-row-controls .font-size-label{min-width:0}
+.font-row-controls .size-stepper{height:30px;box-sizing:border-box}
+.font-row-controls .size-stepper-btn{width:26px}
+.font-row-controls .font-size-value{width:46px;padding:0}
