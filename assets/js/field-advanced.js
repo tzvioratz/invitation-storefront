@@ -1,6 +1,6 @@
 import {
     openFontPicker, closeFontPicker, createWeightSelect,
-    ensureFontLoaded, fontDisplayName, isLocalFont, ensureSuggestionList
+    ensureFontLoaded, fontDisplayName, isLocalFont, ensureSuggestionList, textLanguage
 } from "./font-picker.js";
 import { buildLineSpacingControls } from "./text-spacing.js";
 import { clearPageSizes, clearPageProps } from "./field-discovery.js";
@@ -206,6 +206,8 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
             originalLabel: "Card font",
             sampleText: lineSample || undefined,
             title: `Choose a font for ${field.label}`,
+            // Open on the language of what the line says now (mixed text shows all languages).
+            lang: textLanguage(field.occurrences?.[0]?.node?.textContent || field.defaultValue || ""),
             onPreview: previewFont,
             onUnpreview: endPreview,
             onChoose: (name) => { showGoogle(false); setFont(name); },
