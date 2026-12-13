@@ -26,6 +26,7 @@ import { updatePrice } from "./invoice.js";
 import { getDraftState, applyDraftState, addResetButton } from "./editor-draft.js";
 import { createFontPanel } from "./font-picker.js";
 import { showIpadNotice } from "./ipad-notice.js";
+import { fontSizeControl } from "./font-size-scale.js";
 
 
 initTour({ steps });
@@ -126,7 +127,14 @@ try {
             const id = el.closest("[data-field]")?.dataset.field;
             return !!(id && editor.fieldStyles[id]?.fontFamily);
         },
-        onChange: () => document.dispatchEvent(new Event("draft:changed"))
+                onChange: () => document.dispatchEvent(new Event("draft:changed")),
+
+        sizeControl: fontSizeControl(editor, () => {
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+            drawPages();
+            buildFields();   // so each line's Advanced size box shows its new size
+            document.dispatchEvent(new Event("draft:changed"));
+        })
     });
     hooks.syncFonts = fontPanel.sync;
     

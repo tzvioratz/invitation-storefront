@@ -26,7 +26,9 @@
 
 //  - The top of the first row stays put. Every row below is pushed down.
 
-//  - If the content would run past the bottom limit, spacing AND text are
+//  - If the content would run past the bottom limit, the block first moves UP into
+//    the free space above the top line (never above the safe top: 36 units, or
+//    data-flow-top="…" on the <svg>). Only if it still doesn't fit are spacing AND text
 
 //    scaled down together (never below MIN_SCALE). Removing lines scales back
 
@@ -60,6 +62,8 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 const MIN_SCALE = 0.55;
 
 const BOTTOM_MARGIN = 36; // default safe bottom = viewBox height - this
+
+const TOP_MARGIN = 36;    // default safe top = viewBox top + this (or data-flow-top on the <svg>)
 
 const ROW_TOLERANCE = 0.75; // y values this close are the same row
 
@@ -463,7 +467,8 @@ function linePitch(seq, idx, position, size) {
 
 // Each rec needs { size }.
 
-export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MAX_SCALE) {
+// limitTop: the highest the top of the text may go (null = the top line stays put).
+export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MAX_SCALE, limitTop = null) {
 
     const seq = [];
 
@@ -679,9 +684,20 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
 
     let k = 1;
 
+    let start = T0;   // where the first row's baseline ends up
+
     if (span > room && span > 0) {
 
-        k = Math.max(MIN_SCALE, room / span);                  // too tall: shrink
+        // Too tall: first move the whole block up into the free space above it (just
+        // enough to fit, never past the safe top), and only then shrink.
+        if (limitTop != null) {
+            const firstSize = Math.max(0, ...seq[0].recs.map((r) => r.size || 0));
+            const highest = Math.min(T0, limitTop + ASCENT * firstSize);
+            start = Math.max(highest, limit - span);
+        }
+
+        const roomNow = limit - start;
+        if (span > roomNow) k = Math.max(MIN_SCALE, roomNow / span);
 
     } else if (span > 0 && rows.some((r) => r.removed) && span < origSpan + sizeShift - 0.01) {
 
@@ -694,11 +710,11 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
 
     const tops = [];
 
-    let bottom = T0;
+    let bottom = start;
 
     seq.forEach((e, i) => {
 
-        const top = i ? bottom + k * e.gapBefore : T0;
+        const top = i ? bottom + k * e.gapBefore : start;
 
         tops.push(top);
 
@@ -708,7 +724,7 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
 
 
 
-    return { seq, tops, k, bottom, span, origSpan, room };
+    return { seq, tops, k, bottom, span, origSpan, room: limit - start, start };
 
 }
 
@@ -961,6 +977,8 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 
     const flowBottom = parseFloat(svg.getAttribute("data-flow-bottom")) || vbHeight - BOTTOM_MARGIN;
 
+    const flowTop = parseFloat(svg.getAttribute("data-flow-top")) || (vb && vb.height ? vb.y : 0) + TOP_MARGIN;
+
 
 
     
@@ -1007,7 +1025,7 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 
     
 
-    const layout = layoutPage(rows, extraLines, (id) => recByFieldId.get(id), flowBottom);    
+    const layout = layoutPage(rows, extraLines, (id) => recByFieldId.get(id), flowBottom, MAX_SCALE, flowTop);    
 
     
 

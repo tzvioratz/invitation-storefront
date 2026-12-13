@@ -196,6 +196,9 @@ export async function loadPage(page) {
 
         wrapper.appendChild(document.importNode(svg, true));
 
+        // Which template page this is, so fonts can be changed per page (font-picker.js).
+        wrapper.firstElementChild.setAttribute("data-page-file", page.file);
+
                 // Tell CSS the page's real shape (e.g. 396 / 612 for 5.5 x 8.5).
 
         const vb = wrapper.firstElementChild.viewBox?.baseVal;
