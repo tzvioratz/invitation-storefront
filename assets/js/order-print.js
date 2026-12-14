@@ -5,7 +5,7 @@ import { sanitizeFieldStyles, setFieldStyle, getHiddenFieldGroups } from "./fiel
 import { sanitizeExtraLines, sanitizeRemovedFields,  addLineTo, removeLineFrom, hideTemplateLine, restoreTemplateLine } from "./line-manager.js";
 import { $, el, esc, debounce, svgOf, lineButton, highlightField } from "./dom.js";
 import { createAdvancedControls } from "./field-advanced.js";
-import { getLineHost, createExtraLine, removeExtraLine } from "./line-manager.js";
+import { getLineHost, createExtraLine, removeExtraLine, copyLineStyle } from "./line-manager.js";
 import { CONFIG } from "./config.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram } from "./monogram.js";
 import { mountMonogramPanel } from "./monogram-panel.js";
@@ -13,6 +13,7 @@ import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, r
 import { applyFontMap , createFontPanel, ensureFontLoaded } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
+import { fontSizeControl, fontSpacingControl } from "./font-size-scale.js";
 
 // Shown at the top of every invoice. Fill these in.
 const BUSINESS = {
@@ -876,8 +877,8 @@ async function insertLine(src, refId, position) {
 
     const entry = createExtraLine(src.extraLines, refId, position);
     src.extraLines = [...src.extraLines, entry];
-    if (src.styles[refId]) src.styles[entry.id] = { ...src.styles[refId] };
-
+    const copied = copyLineStyle(src.styles[refId]);
+    if (copied) src.styles[entry.id] = copied;
     activeSourceId = src.id;
     activeFieldId = entry.id;
     await rerenderSource(src, entry.id);
@@ -1908,7 +1909,24 @@ function invitationPreviewSvgs() {
 
 fontSlot = document.createElement("div");
 $("#optionControls").append(fontSlot);
+// The size and spacing controls expect the editor's shape: { rendered, fieldStyles }.
+// This points them at the loaded order's invitation.
+const invitationState = {
+    get rendered() { return sources[0]?.rendered; },
+    get fieldStyles() { return sources[0]?.styles || {}; }
+};
 
+// Redraws the invitation after a size or spacing change from the Fonts menu.
+// final = false while a slider is still being dragged.
+async function redrawFromFonts(final = true) {
+    const src = sources[0];
+    if (!src?.rendered) return;
+    updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
+    await applyOrderFonts(src);
+    drawPageView();
+    if (final) fillSourceBlock(src);   // so each line's Advanced size box shows the new size
+    scheduleSheets();
+}
 fontPanel = createFontPanel({
     host: fontSlot,
     layout: "dropdown",
@@ -1927,9 +1945,10 @@ fontPanel = createFontPanel({
         await applyOrderFonts(sources[0]);   // update the pages that get printed
         drawPageView();
         scheduleSheets();
-    }
+    },
+    sizeControl: fontSizeControl(invitationState, () => redrawFromFonts(true)),
+    spacingControl: fontSpacingControl(invitationState, (final) => redrawFromFonts(final))
 });
-
 
 try {
     store = await getStoreData();

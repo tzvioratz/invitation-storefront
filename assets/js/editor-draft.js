@@ -103,8 +103,8 @@ if (dirty && !confirm("Reset the invitation to its original wording and design?"
     hooks.rebuildFields();
     hooks.syncFonts?.(true);
     buildOptions();
-    await buildAddOnControls();
     restoreControls(editor.pickerSlot, {}, { clear: true });
+    await buildAddOnControls();
     syncMonogramThumbs();
     hooks.updatePrice();
 }

@@ -1,5 +1,3 @@
-@import url('https://googleapis.com');
-
 .editor-layout{display:grid;grid-template-columns:minmax(280px,420px) 1fr;gap:45px;align-items:start;margin-top:32px}.editor-controls,.preview-panel,.review-panel{background:#fffefa;border:1px solid var(--line);padding:24px}.control-section{padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid var(--line)}.control-section h2,.preview-head h2,.review-panel h2{font-size:28px;margin:0 0 16px}.control-section label{margin-bottom:13px}.field-help{font-size:10px;color:var(--muted)}.preview-panel{position:sticky;top:20px}.preview-head{display:flex;justify-content:space-between;align-items:start}.preview-tag{font-size:9px;letter-spacing:.16em;color:#8b795b;border:1px solid #d9cbb4;padding:5px 8px}.page-thumbs{display:flex;gap:10px;overflow:auto;padding:14px 0}.thumb{width:76px;flex:0 0 76px;border:1px solid var(--line);background:#eee9df;padding:5px;cursor:pointer}.thumb.active{border:2px solid var(--gold)}.thumb .invitation-page{width:100%;aspect-ratio:2/3;overflow:hidden}
 /* Scale HTML invitation pages down inside thumbnails */
 .thumb .invitation-page.html-page {

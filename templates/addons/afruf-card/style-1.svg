@@ -46,7 +46,7 @@
   <text id="heb_opening_line" data-field="heb_opening_line" data-label="Opening Line" data-editor-hidden="true" x="198" y="66" font-family="Frank Ruhl Libre, serif" font-size="18" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">העליה לתורה תתקיים אי״ה</text>
 
   <!-- Parasha -->
-  <text x="198" y="98" font-family="Frank Ruhl Libre, serif" font-size="20" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl" xml:space="preserve"><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true">בשבת קודש פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" data-autofill="parsha-name-he">שלח</tspan></text>
+  <text x="198" y="98" font-family="Frank Ruhl Libre, serif" font-size="20" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl" xml:space="preserve"><tspan id="heb_parsha_prefix" data-field="heb_parsha_prefix" data-label="Parsha Prefix" data-editor-hidden="true">בשבת קודש פרשת </tspan><tspan id="heb_parsha" data-field="heb_parsha" data-label="Parsha" >שלח</tspan></text>
 
   <!-- Synagogue name -->
   <text id="heb_venue" data-field="heb_venue" data-label="Synagogue / Venue" x="198" y="135" font-family="Frank Ruhl Libre, serif" font-size="22" font-weight="700" fill="#1a1a1a" text-anchor="middle" direction="rtl">קהל אנשי ספרד</text>

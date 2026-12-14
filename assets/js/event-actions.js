@@ -1,5 +1,5 @@
 import { editor, hooks } from "./editor-state.js";
-import { getLineHost, createExtraLine, removeExtraLine } from "./line-manager.js";
+import { getLineHost, createExtraLine, removeExtraLine, copyLineStyle } from "./line-manager.js";
 import { updateRenderedWording } from "./template-renderer.js";
 
 export function createEventActions() {
@@ -12,7 +12,8 @@ export function createEventActions() {
         split: async (fieldId, first, second) => {
             const entry = createExtraLine(editor.extraLines, fieldId, "below");
             editor.extraLines = [...editor.extraLines, entry];
-            if (editor.fieldStyles[fieldId]) editor.fieldStyles[entry.id] = { ...editor.fieldStyles[fieldId] };
+            const copied = copyLineStyle(editor.fieldStyles[fieldId]);
+            if (copied) editor.fieldStyles[entry.id] = copied;
             editor.wording[fieldId] = first;
             editor.wording[entry.id] = second;
             await hooks.refresh();

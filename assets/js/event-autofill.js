@@ -831,6 +831,7 @@ export function mountEventPicker({
 
   return {
     refresh,
+    apply,
     destroy: () => {
       [...hiddenIds].forEach((id) => hideField(id, false));
       el.remove();

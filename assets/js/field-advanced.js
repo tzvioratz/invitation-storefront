@@ -4,6 +4,7 @@ import {
 } from "./font-picker.js";
 import { buildLineSpacingControls } from "./text-spacing.js";
 import { clearPageSizes, clearPageProps } from "./field-discovery.js";
+import { getLineHost } from "./line-manager.js";
  
 // Kept for compatibility if used elsewhere.
 export const ADVANCED_FONTS = [
@@ -392,6 +393,61 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         onChange();
     });
     row("Spacing", spacing.el, "div");
+    
+        // Space above / below this line. Only for lines the page can reflow (SVG <text> lines).
+    const GAPS = { spaceBefore: "Space above", spaceAfter: "Space below" };
+    let gaps = null;
+
+    if (getLineHost(field.occurrences?.[0]?.node)) {
+        const gapWrap = document.createElement("div");
+        gapWrap.className = "spacing-line";
+
+        const shows = Object.entries(GAPS).map(([key, text]) => {
+            const wrap = document.createElement("div");
+            wrap.className = "spacing-row";
+
+            const id = `line-gap-${field.id}-${key}`;
+            const label = document.createElement("label");
+            label.className = "spacing-label";
+            label.htmlFor = id;
+            label.textContent = text;
+
+            const input = document.createElement("input");
+            input.type = "range";
+            input.id = id;
+            input.min = "-20";
+            input.max = "80";
+            input.step = "1";
+            input.title = "Double-click to reset";
+
+            const out = document.createElement("output");
+            out.className = "spacing-value";
+            out.htmlFor = id;
+
+            const show = () => {
+                const v = Number(styles[field.id]?.[key]) || 0;
+                input.value = v;
+                out.textContent = v ? (v > 0 ? `+${v}` : String(v)) : "Normal";
+            };
+
+            input.addEventListener("input", () => {
+                update({ [key]: Number(input.value) || "" });   // 0 removes it
+                show();
+            });
+            input.addEventListener("dblclick", () => {
+                update({ [key]: "" });
+                show();
+            });
+
+            wrap.append(label, input, out);
+            gapWrap.append(wrap);
+            show();
+            return show;
+        });
+
+        gaps = { el: gapWrap, show: () => shows.forEach((s) => s()) };
+        row("Room", gaps.el, "div");
+    }
  
     // Restore saved styles
     const saved = styles[field.id] || {};
@@ -423,6 +479,7 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         delete styles[field.id];
         clearPageProps(styles, field.id, ["fontSize", "letterSpacing", "wordSpacing"]);
         spacing.show();
+        gaps?.show();
  
         toggle.classList.remove("has-overrides");
         onChange();

@@ -13,5 +13,36 @@ export function parseCSV(text) {
   const headers=rows.shift().map(h=>h.trim());
   return rows.filter(r=>r.some(v=>v!=="")).map(r=>Object.fromEntries(headers.map((h,i)=>[h,(r[i]??"").trim()])));
 }
-export async function loadCSV(url){if(!url||url.includes("REPLACE_WITH"))throw new Error("Configure the published Google Sheets CSV URL in assets/js/config.js.");const res=await fetch(url,{cache:"no-store"});if(!res.ok)throw new Error(`CSV request failed (${res.status}).`);return parseCSV(await res.text());}
+// The catalog is remembered in the browser so pages don't wait for Google Sheets.
+// A saved copy is used right away and a fresh copy is downloaded for next time.
+// Copies older than CSV_MAX_AGE are not used (the page waits for a fresh one instead).
+const CSV_PREFIX = "invStudio.csv.";
+const CSV_MAX_AGE = 24 * 60 * 60 * 1000; // 1 day
+
+function fetchCSV(url) {
+  return fetch(url, { cache: "no-store" }).then((res) => {
+    if (!res.ok) throw new Error(`CSV request failed (${res.status}).`);
+    return res.text();
+  });
+}
+
+export async function loadCSV(url) {
+  if (!url || url.includes("REPLACE_WITH"))
+    throw new Error("Configure the published Google Sheets CSV URL in assets/js/config.js.");
+
+  const key = CSV_PREFIX + url;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* none saved */ }
+
+  const fresh = fetchCSV(url).then((text) => {
+    try { localStorage.setItem(key, JSON.stringify({ text, at: Date.now() })); } catch { /* storage full or blocked */ }
+    return text;
+  });
+
+  if (saved?.text && Date.now() - saved.at < CSV_MAX_AGE) {
+    fresh.catch(() => {}); // a failed background refresh doesn't matter
+    return parseCSV(saved.text);
+  }
+  return parseCSV(await fresh);
+}
 export function parseJSON(value,fallback=[]){try{return value?JSON.parse(value):fallback;}catch(e){throw new Error("Invalid JSON in spreadsheet metadata: "+e.message);}}

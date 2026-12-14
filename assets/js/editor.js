@@ -18,7 +18,7 @@ import { setupZoomPreview } from "./zoom-preview.js";
 import { initReviewFlow } from "./review-flow.js";
 import { initReviewButton } from "./order-model.js";
 import { buildOptions, buildQuantityOptions } from "./options-panel.js";
-import { buildAddOnControls } from "./addons-panel.js";
+import { buildAddOnControls, addOnAutofillTargets, setAddOnField, redrawAddOns } from "./addons-panel.js";
 import { buildFields } from "./field-panel.js";
 import { createEventActions } from "./event-actions.js";
 import { drawPages, syncMonogramThumbs, initPreviewControls, setupRotateButton  } from "./preview.js";
@@ -86,10 +86,13 @@ try {
     editor.pickerSlot = document.createElement("div");
     $("#fieldControls").before(editor.pickerSlot);
 
-    mountEventPicker({
+        const eventPicker = mountEventPicker({
+
         container: editor.pickerSlot,
-        getTargets: () =>
-            editor.rendered.fields
+
+        // The invitation's lines, then the add-ons' lines.
+        getTargets: () => [
+            ...editor.rendered.fields
                 .filter((f) => !editor.removedFields.includes(f.id) && !editor.extraLines.some((e) => e.id === f.id))
                 .map((f) => ({
                     id: f.id,
@@ -99,20 +102,29 @@ try {
                         f.autofill ?? f.occurrences.map((o) => o.node?.getAttribute?.("data-autofill")).find(Boolean)
                 }))
                 .filter((t) => t.template),
+            ...addOnAutofillTargets()
+        ],
+
         setField: (fieldId, value) => {
+            if (setAddOnField(fieldId, value)) return;   // an add-on line
             editor.wording[fieldId] = value;
             const input = document.querySelector(`#fieldControls [data-field="${CSS.escape(fieldId)}"]`);
             if (input) input.value = value;
         },
+
         onApplied: () => {
             updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
             drawPages();
-            
+            redrawAddOns();
         },
+
         actions: createEventActions(),
-        timeRanges: { shacharis: { start: "06:00", end: "11:45", step: 15}}
+
+        timeRanges: { shacharis: { start: "06:00", end: "11:45", step: 15 } }
+
     });
 
+    hooks.autofill = () => eventPicker.apply();
     editor.fontSlot = document.createElement("div");
     $("#optionControls").append(editor.fontSlot);
 
