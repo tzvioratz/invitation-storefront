@@ -160,3 +160,98 @@ export function fontSpacingControl(editor, onChange = () => {}) {
         }
     };
 }
+// "Room" for each font on each page in the Fonts menu: extra space above / below every line
+// written in that font on that page. Saved on each line the same way as size and spacing
+// (its own value, or a page-only value for a line shown on several pages).
+const ROOM = { spaceBefore: "Space above", spaceAfter: "Space below" };
+
+export function fontRoomControl(editor, onChange = () => {}) {
+    const fieldOf = (id) => editor.rendered?.fields?.find((x) => x.id === id);
+    const pageOf = (file) => {
+        const i = (editor.rendered?.pages || []).findIndex((p) => p.page?.file === file);
+        return i < 0 ? null : i;
+    };
+    const onSeveralPages = (f) => new Set((f?.occurrences || []).map((o) => o.pageIndex)).size > 1;
+    const keyFor = (f, page) => (page != null && onSeveralPages(f) ? pageStyleKey(f.id, page) : f.id);
+
+    function write(f, page, key, v) {
+        const k = keyFor(f, page);
+        const style = { ...(editor.fieldStyles[k] || {}) };
+        if (v) style[key] = v; else delete style[key];
+        if (Object.keys(style).length) editor.fieldStyles[k] = style;
+        else delete editor.fieldStyles[k];
+    }
+
+    const valueOf = (ids, page, key) => {
+        const f = ids.map(fieldOf).find(Boolean);
+        return f ? Number(styleFor(editor.fieldStyles, f.id, page)?.[key]) || 0 : 0;
+    };
+
+    return {
+        // The two sliders for one font on one page. getIds() -> the lines in that font there.
+        create({ getIds, file, idPrefix }) {
+            const page = pageOf(file);
+            const wrap = document.createElement("div");
+            wrap.className = "spacing-line";
+
+            const shows = Object.entries(ROOM).map(([key, text]) => {
+                const row = document.createElement("div");
+                row.className = "spacing-row";
+
+                const id = `${idPrefix}-${key}`;
+                const label = document.createElement("label");
+                label.className = "spacing-label";
+                label.htmlFor = id;
+                label.textContent = text;
+
+                const input = document.createElement("input");
+                input.type = "range";
+                input.id = id;
+                input.min = "-20";
+                input.max = "80";
+                input.step = "1";
+
+                const out = document.createElement("output");
+                out.className = "spacing-value";
+                out.htmlFor = id;
+
+                const show = () => {
+                    const v = valueOf(getIds(), page, key);
+                    input.value = v;
+                    out.textContent = v ? (v > 0 ? `+${v}` : String(v)) : "Normal";
+                };
+
+                input.addEventListener("input", () => {
+                    const v = Number(input.value) || 0;
+                    getIds().map(fieldOf).filter(Boolean).forEach((f) => write(f, page, key, v));
+                    show();
+                    onChange(false);
+                });
+                input.addEventListener("change", () => onChange(true));
+
+                row.append(label, input, out);
+                wrap.append(row);
+                show();
+                return show;
+            });
+
+            return { el: wrap, show: () => shows.forEach((s) => s()) };
+        },
+
+        // Back to normal room for these lines on this page.
+        reset(ids, file) {
+            const page = pageOf(file);
+            ids.map(fieldOf).filter(Boolean).forEach((f) => {
+                write(f, page, "spaceBefore", 0);
+                write(f, page, "spaceAfter", 0);
+            });
+            onChange(true);
+        },
+
+        // The room now on the first of these lines on this page.
+        values(ids, file) {
+            const page = pageOf(file);
+            return { spaceBefore: valueOf(ids, page, "spaceBefore"), spaceAfter: valueOf(ids, page, "spaceAfter") };
+        }
+    };
+}

@@ -1041,6 +1041,8 @@ export function createFontPanel({
   sizeControl = null,
   // Optional: letter/word spacing per font and page (see fontSpacingControl in font-size-scale.js).
   spacingControl = null,
+  // Optional: space above / below lines per font and page (see fontRoomControl in font-size-scale.js).
+  roomControl = null,
 }) {
   loadLocalFonts();
   ensureSuggestionList();
@@ -1260,6 +1262,10 @@ export function createFontPanel({
       const spacing = makeSpacing(orig, file);
       row.append(spacing.row, spacing.panel);
     }
+        if (roomControl) {
+      const room = makeRoom(orig, file);
+      row.append(room.row, room.panel);
+    }
     return row;
   }
 
@@ -1273,6 +1279,61 @@ export function createFontPanel({
       t.querySelectorAll("[data-field]").forEach((n) => ids.add(n.getAttribute("data-field")));
     }));
     return [...ids];
+  }
+  
+    // "Room [Normal ▾]": a row like Spacing that opens Space above / Space below sliders
+  // for every line in this font on this page.
+  let roomCount = 0;
+  function makeRoom(orig, file) {
+    const row = el("div", "font-spacing-row");
+    row.append(el("span", "font-size-label", { textContent: "Room" }));
+
+    const button = el("button", "font-spacing-btn", { type: "button" });
+    button.setAttribute("aria-label", "Space above and below lines");
+    const text = el("span", "font-spacing-summary");
+    const arrow = el("span", "font-spacing-arrow");
+    button.append(text, arrow);
+
+    // Shown only when room is set: back to normal for this font on this page.
+    const reset = el("button", "font-size-reset", { type: "button", textContent: "Reset", title: "Back to the design's spacing between lines" });
+    reset.addEventListener("click", () => {
+      roomControl.reset(fieldIdsFor(orig, file), file);
+      refresh();
+    });
+    row.append(button, reset);
+
+    const panel = el("div", "font-spacing-panel");
+    const sliders = roomControl.create({
+      getIds: () => fieldIdsFor(orig, file),
+      file,
+      idPrefix: `font-room-${++roomCount}`,
+    });
+    panel.append(sliders.el);
+
+    const sign = (n) => (n > 0 ? `+${n}` : String(n));
+    const summary = () => {
+      const v = roomControl.values(fieldIdsFor(orig, file), file);
+      const parts = [];
+      if (v.spaceBefore) parts.push(`Above ${sign(v.spaceBefore)}`);
+      if (v.spaceAfter) parts.push(`Below ${sign(v.spaceAfter)}`);
+      text.textContent = parts.join(" \u00B7 ") || "Normal";
+      button.classList.toggle("has-overrides", parts.length > 0);
+      row.classList.toggle("has-overrides", parts.length > 0);   // shows the Reset link
+    };
+    panel.addEventListener("input", summary);   // update while dragging
+
+    const refresh = () => { summary(); sliders.show(); };
+    const setOpen = (open) => {
+      panel.hidden = !open;
+      button.setAttribute("aria-expanded", String(open));
+      arrow.textContent = open ? "\u25B4" : "\u25BE";
+      if (open) refresh();
+    };
+    button.addEventListener("click", () => setOpen(panel.hidden));
+    setOpen(false);
+    sizeRows.push(refresh);       // refreshed after every redraw, like Size and Spacing
+    refresh();
+    return { row, panel };
   }
 
   // "Spacing [Normal ▾]": a labelled row under the font button, like Size. The button shows

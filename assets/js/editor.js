@@ -26,8 +26,7 @@ import { updatePrice } from "./invoice.js";
 import { getDraftState, applyDraftState, addResetButton } from "./editor-draft.js";
 import { createFontPanel } from "./font-picker.js";
 import { showIpadNotice } from "./ipad-notice.js";
-import { fontSizeControl, fontSpacingControl } from "./font-size-scale.js";
-
+import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
 initTour({ steps });
 showIpadNotice();
 const params = new URLSearchParams(location.search),
@@ -160,7 +159,25 @@ try {
                 buildFields();
                 document.dispatchEvent(new Event("draft:changed"));
             }
+            
+        }),
+                
+        roomControl: fontRoomControl(editor, (final) => {
+
+            updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+
+            drawPages();
+
+            if (final) {
+
+                buildFields();
+
+                document.dispatchEvent(new Event("draft:changed"));
+
+            }
+
         })
+        
         
     });
     hooks.syncFonts = fontPanel.sync;
