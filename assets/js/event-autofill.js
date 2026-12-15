@@ -240,6 +240,10 @@ export async function computeTokens({
    // Times (whatever names the templates use)
   Object.assign(tokens, timeTokens(times));
 
+    // The Shabbos before the picked day (for an aufruf). If the picked day is Shabbos, the one a week earlier.
+  const aufrufDate = new Date(y, mo, d - (((date.getDay() + 1) % 7) || 7));
+  tokens['aufruf-date-short'] = englishTokens(aufrufDate)['date-short'];   // "June 20, 2026"
+  
   // Hebrew calendar + parsha (needs Hebcal; English tokens above still work if it fails)
   let hebrewOk = true;
   try {
@@ -319,6 +323,21 @@ export async function computeTokens({
         });
       }
     } catch { /* no parsha for this date; those fields are left alone */ }
+        // Aufruf: the Hebrew date and parsha of the Shabbos before the picked day.
+    tokens['aufruf-hdate-he'] = mk(aufrufDate, 'a')['adate-he'];   // "כ״ג סיון תשפ״ו"
+    try {
+      const hdA = new HDate(aufrufDate);
+      const sedraA = new Sedra(hdA.getFullYear(), false);
+      if (!sedraA.lookup(hdA).chag) {
+        const en = sedraA.getString(hdA, 'ashkenazi');
+        const he = sedraA.getString(hdA, 'he-x-NoNikud');
+        const strip = (s) => (/\s/.test(s) ? s.replace(/^\S+\s+/, '') : s);
+        Object.assign(tokens, {
+          'aufruf-parsha-en': en, 'aufruf-parsha-name-en': strip(en),
+          'aufruf-parsha-he': he, 'aufruf-parsha-name-he': strip(he),
+        });
+      }
+    } catch { /* Yom Tov that week: the aufruf parsha is left alone */ }
   } catch (err) {
     console.warn('Hebrew calendar failed to load:', err);
     hebrewOk = false;
@@ -363,6 +382,8 @@ const DATE_TOKENS = new Set([
       .map((x) => p + x)),
   'hday-label-he', 'hdate-label-he', 'hdate-or-he',
   'parsha-en', 'parsha-name-en', 'parsha-he', 'parsha-name-he',
+    'aufruf-date-short', 'aufruf-hdate-he',
+  'aufruf-parsha-en', 'aufruf-parsha-name-en', 'aufruf-parsha-he', 'aufruf-parsha-name-he',
 ]);
 
 /** Tokens that depend on the Hebrew date (and so on sunset). */
@@ -809,7 +830,7 @@ export function mountEventPicker({
         const base = name.split('.').pop(); // "aliyah.parsha-name-he" -> "parsha-name-he"
         const w = waitingFor(name);
         if (w) waits.add(w);
-        else if (base.startsWith('parsha-')) { if (hebrewOk) noParsha = true; }
+        else if (/(^|-)parsha-/.test(base)) { if (hebrewOk) noParsha = true; }
         else if (!DATE_TOKENS.has(base)) {
           unknown = true;
           console.warn(`event-autofill: field "${t.id}" uses unknown token "{${name}}" in data-autofill="${t.template}"`);
