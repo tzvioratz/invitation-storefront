@@ -35,9 +35,9 @@
 <text id="eng_invitation_line2" data-field="eng_invitation_line2" data-label="Invitation Line 2" data-editor-hidden="true" x="198" y="176" font-family="Libre Bodoni" font-size="10.2" font-weight="400" font-style="normal" letter-spacing="0.55" fill="#1a1a1a" text-anchor="middle">AT THE MARRIAGE OF THEIR CHILDREN</text>
 
 <!-- Names -->
-<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="246" font-family="Libre Bodoni" font-size="30" font-weight="400" font-style="normal" letter-spacing="1.8" fill="#1a1a1a" text-anchor="middle">MOSHE</text>
+<text id="eng_chosson" data-field="eng_chosson" data-label="Chosson's Name" x="198" y="238" font-family="Libre Bodoni" font-size="30" font-weight="400" font-style="normal" letter-spacing="1.8" fill="#1a1a1a" text-anchor="middle">MOSHE</text>
 <text id="eng_names_connector" data-field="eng_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="285" font-family="Imperial Script" font-size="34" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle">and</text>
-<text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="317" font-family="Libre Bodoni" font-size="30" font-weight="400" font-style="normal" letter-spacing="1.8" fill="#1a1a1a" text-anchor="middle">TZIPI</text>
+<text id="eng_kallah" data-field="eng_kallah" data-label="Kallah's Name" x="198" y="327" font-family="Libre Bodoni" font-size="30" font-weight="400" font-style="normal" letter-spacing="1.8" fill="#1a1a1a" text-anchor="middle">TZIPI</text>
 
 <!-- Date and time -->
 <text id="eng_date" data-field="eng_date" data-label="Wedding Date" data-autofill="{day-en:upper}, THE {date-ordinal-words:upper} OF {month-en:upper}" x="198" y="371" font-family="Libre Bodoni" font-size="10.2" font-weight="400" font-style="normal" letter-spacing="0.55" fill="#1a1a1a" text-anchor="middle">MONDAY, THE NINETEENTH OF AUGUST</text>
