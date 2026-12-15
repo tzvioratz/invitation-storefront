@@ -1497,3 +1497,91 @@ body.order-overlay-open { overflow: hidden; }
 .font-spacing-panel .spacing-row{grid-template-columns:95px 1fr 56px}
 
 .font-spacing-row.has-overrides .font-size-reset{visibility:visible}
+
+
+/* =========================================
+   FONTS MENU: one card per font
+========================================= */
+
+.font-panel-body { margin: 10px 0 0; padding: 0; border-left: 0; gap: 12px; }
+
+.font-page { display: grid; gap: 10px; }
+.font-page + .font-page { margin-top: 8px; }
+.font-page-title {
+    margin: 2px 0 0;
+    font: 600 11px "DM Sans", sans-serif;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.font-row {
+    display: grid;
+    gap: 10px;
+    padding: 12px 14px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+}
+
+/* Name above, the card's own text below it */
+.font-row .font-row-meta { display: grid; gap: 2px; }
+.font-row-label { font-size: 11px; color: var(--muted); }
+.font-sample {
+    font-size: 20px;
+    line-height: 1.25;
+    color: var(--ink);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* Font button + style button on their own line */
+.font-row > .font-dd { display: flex; gap: 6px; width: 100%; }
+.font-row > .font-dd .font-dd-btn {
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.font-row > .font-dd .font-weight-btn { height: 32px; white-space: nowrap; }
+
+.font-row .font-status:empty { display: none; }
+
+/* Size and Spacing share the next line */
+.font-row-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.font-row-tools .font-size-row { margin: 0; gap: 6px; }
+.font-row-tools .size-stepper { height: 30px; box-sizing: border-box; }
+.font-row-tools .size-stepper-btn { width: 28px; }
+.font-row-tools .font-size-value { width: 48px; padding: 0; }
+.font-row-tools .font-spacing-btn { flex: 1 1 140px; min-width: 0; }
+
+.font-spacing-name { font-weight: 600; }
+.font-spacing-summary {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    color: var(--muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* The spacing panel */
+.font-row .font-spacing-panel {
+    display: grid;
+    gap: 12px;
+    margin: 0;
+    padding: 10px 12px;
+    border-left: 0;
+    background: #f7f5f0;
+    border-radius: 6px;
+}
+.font-row .font-spacing-panel[hidden] { display: none; }
+
+.font-spacing-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 2px; }
+.font-spacing-title { font-size: 12px; font-weight: 600; color: #26384d; }
+.font-spacing-section .spacing-row { grid-template-columns: 95px 1fr 56px; }
+.font-spacing-section.has-overrides .font-size-reset { visibility: visible; }

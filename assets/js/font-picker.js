@@ -662,8 +662,7 @@ export function collectFontGroups(svgs, isLocked = () => false) {
     f.script = f.he > f.en ? "he" : f.en > 0 ? "en" : "other";
     if (!names.has(f.orig)) {
       counts[f.script] = (counts[f.script] || 0) + 1;
-      names.set(f.orig, `${SCRIPT_NAMES[f.script]}  ${counts[f.script]} `);
-    }
+      names.set(f.orig, `${SCRIPT_NAMES[f.script]}${counts[f.script]}`);    }
     f.label = names.get(f.orig);
   });
   return { fonts, pages };
@@ -1093,8 +1092,9 @@ export function createFontPanel({
   const badge = () => {
     const chosen = Object.values(map()).filter(Boolean);
     toggle.classList.toggle("has-overrides", chosen.length > 0);
-    if (summary) summary.textContent = chosen.length ? [...new Set(chosen)].join(", ") : "Original fonts";
+    if (summary) summary.textContent = chosen.length ? [...new Set(chosen)].join(", ") : "As designed";
   };
+  
   const apply = () => applyFontMap(getSvgs(), map(), isLocked);
  
   // The real pages only: drops <svg>s nested inside another one in the list
@@ -1253,19 +1253,19 @@ export function createFontPanel({
  
     const dd = el("div", "font-dd");
     dd.append(btn, weights.el);
-    // The font button and its size control share one line.
-    const controls = el("div", "font-row-controls");
-    controls.append(dd);
-    if (sizeControl) controls.append(makeSizeRow(orig, file, info.label));
-    row.append(meta, controls, gInput, status);
-    if (spacingControl) {
-      const spacing = makeSpacing(orig, file);
-      row.append(spacing.row, spacing.panel);
+
+    // Line 1: which font (and its style). Line 2: its size and spacing.
+    const tools = el("div", "font-row-tools");
+    if (sizeControl) tools.append(makeSizeRow(orig, file, info.label));
+    let spacing = null;
+    if (spacingControl || roomControl) {
+      spacing = makeSpacingPanel(orig, file);
+      tools.append(spacing.button);
     }
-        if (roomControl) {
-      const room = makeRoom(orig, file);
-      row.append(room.row, room.panel);
-    }
+
+    row.append(meta, dd, gInput, status);
+    if (tools.children.length) row.append(tools);
+    if (spacing) row.append(spacing.panel);
     return row;
   }
 
@@ -1281,115 +1281,82 @@ export function createFontPanel({
     return [...ids];
   }
   
-    // "Room [Normal ▾]": a row like Spacing that opens Space above / Space below sliders
-  // for every line in this font on this page.
-  let roomCount = 0;
-  function makeRoom(orig, file) {
-    const row = el("div", "font-spacing-row");
-    row.append(el("span", "font-size-label", { textContent: "Room" }));
-
-    const button = el("button", "font-spacing-btn", { type: "button" });
-    button.setAttribute("aria-label", "Space above and below lines");
-    const text = el("span", "font-spacing-summary");
-    const arrow = el("span", "font-spacing-arrow");
-    button.append(text, arrow);
-
-    // Shown only when room is set: back to normal for this font on this page.
-    const reset = el("button", "font-size-reset", { type: "button", textContent: "Reset", title: "Back to the design's spacing between lines" });
-    reset.addEventListener("click", () => {
-      roomControl.reset(fieldIdsFor(orig, file), file);
-      refresh();
-    });
-    row.append(button, reset);
-
-    const panel = el("div", "font-spacing-panel");
-    const sliders = roomControl.create({
-      getIds: () => fieldIdsFor(orig, file),
-      file,
-      idPrefix: `font-room-${++roomCount}`,
-    });
-    panel.append(sliders.el);
-
-    const sign = (n) => (n > 0 ? `+${n}` : String(n));
-    const summary = () => {
-      const v = roomControl.values(fieldIdsFor(orig, file), file);
-      const parts = [];
-      if (v.spaceBefore) parts.push(`Above ${sign(v.spaceBefore)}`);
-      if (v.spaceAfter) parts.push(`Below ${sign(v.spaceAfter)}`);
-      text.textContent = parts.join(" \u00B7 ") || "Normal";
-      button.classList.toggle("has-overrides", parts.length > 0);
-      row.classList.toggle("has-overrides", parts.length > 0);   // shows the Reset link
-    };
-    panel.addEventListener("input", summary);   // update while dragging
-
-    const refresh = () => { summary(); sliders.show(); };
-    const setOpen = (open) => {
-      panel.hidden = !open;
-      button.setAttribute("aria-expanded", String(open));
-      arrow.textContent = open ? "\u25B4" : "\u25BE";
-      if (open) refresh();
-    };
-    button.addEventListener("click", () => setOpen(panel.hidden));
-    setOpen(false);
-    sizeRows.push(refresh);       // refreshed after every redraw, like Size and Spacing
-    refresh();
-    return { row, panel };
-  }
-
-  // "Spacing [Normal ▾]": a labelled row under the font button, like Size. The button shows
-  // the current setting and opens letter + word spacing sliders for this font on this page.
+  // One "Spacing" button per font and page, next to Size. It opens a panel with two sections,
+  // each with its own Reset:
+  //   Letters & words: letter and word spacing  (spacingControl)
+  //   Between lines:   space above / below      (roomControl)
   let spacingCount = 0;
-  function makeSpacing(orig, file) {
-    const row = el("div", "font-spacing-row");
-    row.append(el("span", "font-size-label", { textContent: "Spacing" }));
+  function makeSpacingPanel(orig, file) {
+    const ids = () => fieldIdsFor(orig, file);
+    const sign = (n) => (n > 0 ? `+${n}` : String(n));
 
     const button = el("button", "font-spacing-btn", { type: "button" });
-    button.setAttribute("aria-label", "Letter and word spacing");
-    const text = el("span", "font-spacing-summary");
+    button.setAttribute("aria-label", "Spacing: letters, words and lines");
+    const summaryText = el("span", "font-spacing-summary");
     const arrow = el("span", "font-spacing-arrow");
-    button.append(text, arrow);
-
-    // Shown only when spacing is set: back to normal for this font on this page.
-    const reset = el("button", "font-size-reset", { type: "button", textContent: "Reset", title: "Back to normal spacing" });
-    reset.addEventListener("click", () => {
-      spacingControl.reset(fieldIdsFor(orig, file), file);
-      refresh();
-    });
-    row.append(button, reset);
+    button.append(el("span", "font-spacing-name", { textContent: "Spacing" }), summaryText, arrow);
 
     const panel = el("div", "font-spacing-panel");
-    const sliders = spacingControl.create({
-      getIds: () => fieldIdsFor(orig, file),
-      file,
-      idPrefix: `font-spacing-${++spacingCount}`,
-    });
-    panel.append(sliders.el);
+    const sections = [];
 
-    const describe = (n) => (n > 0 ? `+${n}` : String(n));
-    const summary = () => {
-      const v = spacingControl.values(fieldIdsFor(orig, file), file);
+    function section(title, control, describe, resetTitle) {
+      const box = el("div", "font-spacing-section");
+      const head = el("div", "font-spacing-head");
+      head.append(el("span", "font-spacing-title", { textContent: title }));
+      const reset = el("button", "font-size-reset", { type: "button", textContent: "Reset", title: resetTitle });
+      head.append(reset);
+
+      const sliders = control.create({ getIds: ids, file, idPrefix: `font-spacing-${++spacingCount}` });
+      box.append(head, sliders.el);
+      panel.append(box);
+
+      const words = () => describe(control.values(ids(), file));
+      const mark = () => box.classList.toggle("has-overrides", words().length > 0);   // shows its Reset
+      reset.addEventListener("click", () => {
+        control.reset(ids(), file);
+        sliders.show();
+        mark();
+        summary();
+      });
+      sections.push({ words, mark, show: () => { sliders.show(); mark(); } });
+    }
+
+    if (spacingControl) section("Letters & words", spacingControl, (v) => {
+      const out = [];
       const l = Math.round((v.letterSpacing || 0) * 100), w = Math.round((v.wordSpacing || 0) * 100);
-      const parts = [];
-      if (l) parts.push(`Letters ${describe(l)}`);
-      if (w) parts.push(`Words ${describe(w)}`);
-      text.textContent = parts.join(" \u00B7 ") || "Normal";
-      button.classList.toggle("has-overrides", parts.length > 0);
-      row.classList.toggle("has-overrides", parts.length > 0);   // shows the Reset link
-    };
-    panel.addEventListener("input", summary);   // update while dragging
+      if (l) out.push(`letters ${sign(l)}`);
+      if (w) out.push(`words ${sign(w)}`);
+      return out;
+    }, "Back to normal letter and word spacing");
 
-    const refresh = () => { summary(); sliders.show(); };
+    if (roomControl) section("Between lines", roomControl, (v) => {
+      const out = [];
+      if (v.spaceBefore) out.push(`above ${sign(v.spaceBefore)}`);
+      if (v.spaceAfter) out.push(`below ${sign(v.spaceAfter)}`);
+      return out;
+    }, "Back to the design's space between lines");
+
+    // The closed button shows what's set, e.g. "letters +10, below +5", or "Normal".
+    function summary() {
+      const all = sections.flatMap((s) => s.words());
+      summaryText.textContent = all.length ? all.join(", ") : "Normal";
+      button.classList.toggle("has-overrides", all.length > 0);
+    }
+
+    panel.addEventListener("input", () => { summary(); sections.forEach((s) => s.mark()); });   // while dragging
+
+    const refreshAll = () => { sections.forEach((s) => s.show()); summary(); };
     const setOpen = (open) => {
       panel.hidden = !open;
       button.setAttribute("aria-expanded", String(open));
       arrow.textContent = open ? "\u25B4" : "\u25BE";
-      if (open) refresh();
+      if (open) refreshAll();
     };
     button.addEventListener("click", () => setOpen(panel.hidden));
     setOpen(false);
-    sizeRows.push(refresh);       // refreshed with the sizes after every redraw
-    refresh();
-    return { row, panel };
+    sizeRows.push(refreshAll);   // refreshed after every redraw, like Size
+    refreshAll();
+    return { button, panel };
   }
 
   // "Size  − 100% +": makes every line in this font bigger or smaller together (5% a click,

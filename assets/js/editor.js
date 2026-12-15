@@ -130,8 +130,7 @@ try {
     const fontPanel = createFontPanel({
         host: editor.fontSlot,
         layout: "dropdown",
-        label: "Fonts",
-        getSvgs: () => [...document.querySelectorAll("#largePreview svg, #pageThumbs svg")],
+        label: "Text style",        getSvgs: () => [...document.querySelectorAll("#largePreview svg, #pageThumbs svg")],
         state: editor,
         isLocked: (el) => {
             const id = el.closest("[data-field]")?.dataset.field;
