@@ -45,7 +45,7 @@
 
 <!-- Names -->
 <text xml:space="preserve" x="198" y="216" font-family="David Libre" font-size="30" font-weight="500" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_chosson" data-field="heb_chosson" data-label="Chosson's Name" data-center="true">משה</tspan><tspan id="heb_chosson_honorific" data-field="heb_chosson_honorific" data-label="Chosson's Honorific" data-editor-hidden="true" font-size="10" font-weight="400" dy="-6">  ני"ו</tspan></text>
-<text id="heb_names_connector" data-field="heb_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="249" font-family="Gveret Levin" font-size="32" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">עב"ג</text>
+<text id="heb_names_connector" data-field="heb_names_connector" data-label="Names Connector" data-editor-hidden="true" x="198" y="249" font-family="David Libre" font-size="12" font-weight="400" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed">עב"ג</text>
 <text xml:space="preserve" x="198" y="289" font-family="David Libre" font-size="30" font-weight="500" font-style="normal" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="embed"><tspan id="heb_kallah" data-field="heb_kallah" data-label="Kallah's Name" data-center="true">צפורה</tspan><tspan id="heb_kallah_honorific" data-field="heb_kallah_honorific" data-label="Kallah's Honorific" data-editor-hidden="true" font-size="10" font-weight="400" dy="-6">  תחי'</tspan></text>
 
 <!-- Date and time -->

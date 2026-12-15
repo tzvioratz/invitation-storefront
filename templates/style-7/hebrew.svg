@@ -26,9 +26,6 @@
   <!-- White card background -->
   <rect x="0" y="0" width="396" height="612" fill="#ffffff"/>
 
-  <!-- Top monogram -->
-  <text id="heb_monogram" data-field="heb_monogram" data-label="Monogram" x="198" y="70" font-family="Frank Ruhl Libre, serif" font-size="42" font-weight="700" fill="#1a1a1a" text-anchor="middle" direction="rtl" unicode-bidi="bidi-override">בפע</text>
-
   <!-- Opening -->
   <text id="heb_opening_blessing" data-field="heb_opening_blessing" data-label="Opening Blessing" data-editor-hidden="true" x="198" y="105" font-family="Frank Ruhl Libre, serif" font-size="14" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">בעזהשי"ת</text>
 
