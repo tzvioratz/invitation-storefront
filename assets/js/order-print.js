@@ -17,6 +17,8 @@ import { fontSizeControl, fontSpacingControl } from "./font-size-scale.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram } from "./monogram.js";
 import { rotateView, viewRotationFor } from "./rotation.js";
 import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
+import { mountEventPicker } from "./event-autofill.js";
+import { restoreControls } from "./draft-store.js";
 
 // Shown at the top of every invoice. Fill these in.
 const BUSINESS = {
@@ -328,6 +330,9 @@ async function loadOrder(o) {
     applyCardSizeFromFormat();
     refreshPieces();
     fontPanel?.sync(true);
+        // A new order: clear the date & times picker and show the lines this order can fill.
+    restoreControls(pickerSlot, {}, { clear: true });
+    eventPicker.refresh();
 
     status.textContent = o.warnings.length
         ? "Loaded " + o.reference + ". " + o.warnings.join(" ")
@@ -787,6 +792,7 @@ function buildAddOnHeader(src, block) {
             updateCurrentPrice();
             fillSourceBlock(src);
             refreshPieces();
+            eventPicker.apply();   // fill the new design's date lines (only if a date is picked)
         });
 
         label.append(select);
@@ -1977,7 +1983,62 @@ fontPanel = createFontPanel({
     sizeControl: fontSizeControl(invitationState, () => redrawFromFonts(true)),
     spacingControl: fontSpacingControl(invitationState, (final) => redrawFromFonts(final))
 });
+// ------------------------------------------------------------
+// Date & times picker (the same one customers use).
+// Fills the date and time lines on the invitation and every add-on.
+// ------------------------------------------------------------
 
+const pickerTargets = new Map();   // picker id -> { src, fieldId }
+
+function autofillTargets() {
+    pickerTargets.clear();
+    const out = [];
+    sources.forEach((src) => {
+        if (!src.rendered) return;
+        const removed = src.removedFields || [];
+        const extras = src.extraLines || [];
+        src.rendered.fields.forEach((f) => {
+            if (removed.includes(f.id) || extras.some((e) => e.id === f.id)) return;
+            const template = f.occurrences.map((o) => o.node?.getAttribute?.("data-autofill")).find(Boolean);
+            if (!template) return;
+            const id = src.type === "invitation" ? f.id : `${src.id.replace(/\W/g, "_")}__${f.id}`;
+            pickerTargets.set(id, { src, fieldId: f.id });
+            out.push({
+                id,
+                label: src.type === "invitation" ? f.label : `${src.title}: ${f.label}`,
+                maxLength: f.maxLength,
+                template
+            });
+        });
+    });
+    return out;
+}
+
+const pickerSlot = document.createElement("div");
+$("#fieldControls").before(pickerSlot);
+
+const eventPicker = mountEventPicker({
+    container: pickerSlot,
+    getTargets: autofillTargets,
+    setField: (id, value) => {
+        const t = pickerTargets.get(id);
+        if (!t) return;
+        t.src.wording[t.fieldId] = value;
+        const input = t.src.block?.querySelector(`[data-field="${CSS.escape(t.fieldId)}"]`);
+        if (input) input.value = value;   // only there if its hidden fields are shown
+    },
+    onApplied: async () => {
+        for (const src of sources) {
+            if (!src.rendered) continue;
+            updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
+            applyImportedWording(src);
+            await applyOrderFonts(src);
+        }
+        drawPageView();
+        scheduleSheets();
+    },
+    timeRanges: { shacharis: { start: "06:00", end: "11:45", step: 15 } }
+});
 try {
     store = await getStoreData();
 

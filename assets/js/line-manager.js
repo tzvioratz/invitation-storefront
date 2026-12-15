@@ -67,6 +67,10 @@ const ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
 
 const MAX_SCALE = 1.2; // how far text may grow past template size when rows are removed
 
+// When lines are removed, the gaps between the remaining lines may grow to at most this many
+// times their design size. Past that the block is centered in the space instead of stretched further.
+const MAX_GAP_STRETCH = 2;
+
 const SIDE_MARGIN = 24; // growth stops when the widest line gets this close to the page edge
 
 // How much of a size change shows above the baseline (letters) and below it (descenders).
@@ -545,6 +549,8 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
     });
 
     let k = 1;
+    let g = 1;
+    
     let start = T0; // where the first row's baseline would be with no space above it
     if (span > room && span > 0) {
         if (limitTop != null) {
@@ -555,18 +561,27 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
         const roomNow = limit - start;
         if (span > roomNow) k = Math.max(MIN_SCALE, roomNow / span);
     } else if (span > 0 && rows.some((r) => r.removed) && span < origSpan + sizeShift - 0.01) {
-        k = Math.min(MAX_SCALE, (origSpan + sizeShift) / span);
+        // Lines removed: the text keeps its size. The space they freed is shared out
+        // between the remaining lines, so the block still runs from the same top to the same bottom.
+        const target = origSpan + sizeShift;
+        const gaps = seq.reduce((sum, e, i) => sum + (i ? e.gapBefore : 0), 0);
+        if (gaps > 0) {
+            g = Math.min(MAX_GAP_STRETCH, 1 + (target - span) / gaps);
+            // If the gaps hit their limit, center the block in the space that's left.
+            const stretched = span + (g - 1) * gaps;
+            start = T0 + Math.max(0, target - stretched) / 2;
+        }
     }
 
     const tops = [];
     let bottom = start;
     seq.forEach((e, i) => {
-        const top = i ? bottom + k * e.gapBefore : start + k * lead;
+        const top = i ? bottom + k * g * e.gapBefore : start + k * lead;
         tops.push(top);
         bottom = top + k * e.h;
     });
 
-    return { seq, tops, k, bottom, span, origSpan, room: limit - start, start };
+    return { seq, tops, k, g, bottom, span, origSpan, room: limit - start, start };
 }
 
 // ---------------------------------------------------------------------------
