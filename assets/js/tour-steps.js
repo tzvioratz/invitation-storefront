@@ -5,7 +5,7 @@
 // after  : optional function run when leaving the step (undo what before() did).
 // Steps whose target isn't on the page (or is hidden) are skipped automatically.
 
-// --- helper: open the first line's "advanced" panel for the add/remove-lines step ---
+// --- helper: open the first line's "advanced" panel for the steps inside it ---
 const ADV_TOGGLE = '#fieldControls .field-label-row > :not(label):not(.field-line-tools)';
 let openedByTour = null;
 
@@ -47,11 +47,17 @@ export default [
     title: 'Full-screen zoom',
     body: 'Open the invitation full screen, then zoom with the slider, mouse wheel or a pinch, and drag to look closely at the details.',
   },
-    {
+  {
+    target: '.preview-rotate-button',
+    waitFor: '.preview-rotate-button',
+    title: 'Rotate the preview',
+    body: 'Turn the preview a quarter turn at a time. This only changes how you see it on screen, not how it prints.',
+  },
+  {
     target: '.preview-reset-button',
     waitFor: '.preview-reset-button',
     title: 'Start over',
-    body: 'Resets the wording, fonts, lines and monogram back to the original design. You will be asked to confirm first.',
+    body: 'Resets the wording, fonts, colors, lines and monogram back to the original design. You will be asked to confirm first.',
   },
   {
     target: '#mainQuantityDropdown',
@@ -63,10 +69,15 @@ export default [
     title: '2. Invitation options',
     body: 'Choose the card format, paper and design option. Each choice shows how it changes the price, per invitation or per order.',
   },
-    {
+  {
+    target: '.palette-group',
+    title: 'Your colors',
+    body: 'Pick your colors here. Use "Apply to…" to put a color on the full design, just the artwork, just the text, or just the names. "Original colors" puts everything back the way it was designed.',
+  },
+  {
     target: '.font-option-group',
-    title: 'Fonts',
-    body: 'Change the fonts used across the whole invitation. Hover over a font in the list to preview it on the card before you choose. To change just one line, use "Advanced" next to that line.',
+    title: 'Text style',
+    body: 'Change the fonts, text size and spacing for the whole invitation. Each font is listed by page. Hover over a font to preview it on the card before you choose. To change just one line, use "Advanced" next to that line.',
   },
   {
     target: '#monogramPanel',
@@ -74,16 +85,21 @@ export default [
     body: 'Upload your monogram as a PNG or SVG. Drag it on the preview to move it, drag the round handle to resize it, and choose which pages it appears on.',
   },
   {
-    target: '.control-section > h2 + div:not(#fieldControls)',
-    waitFor: '.control-section > h2 + div:not(#fieldControls) *',
+    target: '.event-picker',
+    waitFor: '.event-picker',
     title: 'Date and times',
-    body: 'Pick the date and the Kabalas Ponim and Chuppa times. The English and Hebrew date, times, day and parsha fill in automatically.',
+    body: 'Pick your date and times once. The English and Hebrew dates, times, day and parsha fill in automatically on the invitation and on any matching cards, like the aufruf card. The ZIP code is used to work out sunset for the Hebrew date.',
   },
   {
     target: '#fieldControls .field-control-wrap',
     waitFor: '#fieldControls [data-field]',
     title: 'Your wording',
     body: 'Type your own wording for each line. Click a field and the matching text is outlined in the preview, so you always know what you are editing.',
+  },
+  {
+    target: '#fieldControls .show-more-fields',
+    title: 'Filled-in lines',
+    body: 'Lines filled in for you, like the dates and parsha, are tucked away here. Open them if you want to change the wording yourself.',
   },
   {
     target: '#fieldControls .hebrew-keyboard-toggle',
@@ -94,7 +110,14 @@ export default [
   {
     target: ADV_TOGGLE,
     title: 'Advanced options',
-    body: 'Click "advanced" next to a line to change that line\'s font, size and color.',
+    body: 'Click "Advanced" next to a line to change just that line: its color, font, size, spacing, and the room above and below it.',
+  },
+  {
+    before: openAdvanced,
+    after: closeAdvanced,
+    target: '#fieldControls .field-advanced:not([hidden])',
+    title: 'Line settings',
+    body: 'Spacing spreads the letters and words of this line. Room adds space above or below it, and the lines around it move to make space. "Reset to template" puts this line back the way it was designed.',
   },
   {
     before: openAdvanced,
@@ -107,7 +130,7 @@ export default [
     target: '#addOnControls',
     waitFor: () => { const c = document.querySelector('#addOnControls'); return !!c && (c.querySelector('.addon-card') || c.textContent.trim()); },
     title: '3. Optional add-ons',
-    body: 'Add matching cards and other extras. Choose Yes, then pick a quantity and design, and personalize the wording.',
+    body: 'Add matching cards and other extras. Choose Yes, then pick a quantity and design, and personalize the wording. Dates and times you picked above fill in on these cards too.',
   },
   {
     target: '#orderInvoice',
