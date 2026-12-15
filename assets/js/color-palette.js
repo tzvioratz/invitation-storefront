@@ -444,3 +444,15 @@ export function buildFreeColorControls(editor, onChange) {
     wrap.append(heading, row, resetButton(editor, onChange, buildFreeColorControls), note);
     return wrap;
 }
+// Rebuilds the customer's palette picks from saved fieldStyles (used by the print page,
+// which has no editor.palette). Returns [] when the design option has no color limit.
+export function paletteFromStyles(editor) {
+    const mode = colorMode(editor.selection?.design);
+    if (!mode?.colors || !editor.rendered) return [];
+    const styles = editor.fieldStyles || {};
+    const own = ownColors(editor, mode);
+    return Array.from({ length: mode.colors }, (_, i) => {
+        const mapped = own[i]?.hexes.map((h) => styles[MAP_PREFIX + h.slice(1)]?.color).find(Boolean);
+        return mapped || styles[SLOT_PREFIX + i]?.color || "";
+    });
+}

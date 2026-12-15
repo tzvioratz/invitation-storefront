@@ -16,6 +16,7 @@ import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, pape
 import { fontSizeControl, fontSpacingControl } from "./font-size-scale.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram } from "./monogram.js";
 import { rotateView, viewRotationFor } from "./rotation.js";
+import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
 
 // Shown at the top of every invoice. Fill these in.
 const BUSINESS = {
@@ -72,6 +73,15 @@ let activeFieldId = null;
 const printState = new Map(); // piece key -> { include, copies }
 let printOrder = [];          // piece keys in the order they print
 const overrides = new Map();  // piece key -> { element, name } for imported SVGs
+// The color panel (color-palette.js) expects the editor's shape. This points it at the loaded order.
+const colorState = {
+    get selection() { return selection; },
+    get rendered() { return sources[0]?.rendered; },
+    get fieldStyles() { return sources[0]?.styles || {}; },
+    get removedFields() { return sources[0]?.removedFields || []; },
+    palette: [],
+    setAsideColors: {}
+};
 
 
 
@@ -293,6 +303,10 @@ async function loadOrder(o) {
     activeFieldId = null;
 
     await Promise.all(sources.map(renderSource));
+        // The customer's palette, read back from the order's saved colors.
+    colorState.palette = paletteFromStyles(colorState);
+    colorState.setAsideColors = {};
+    delete colorState.pickedColor;
     
         monogram = o.monogram ? { ...o.monogram } : null;
     if (monogram) {
@@ -638,22 +652,30 @@ function buildOptionControls() {
         });
         select.value = selection[key];
 
-        select.addEventListener("change", async () => {
-                        selection[key] = select.value;
+        se        selct.addEventListener("change", async () => {
+            selection[key] = select.value;
             if (key === "format") {
                 // Switch to a paper this format offers, and show only its papers.
                 selection.paper = paperAfterFormatChange(invitation, selection.format, selection.paper);
-                buildOptionControls();
                 applyCardSizeFromFormat();
             }
+            if (key === "design") syncPalette(colorState);   // fit the colors to the new option
+            if (key === "format" || key === "design") buildOptionControls();
             updateCurrentPrice();
             await renderSource(sources[0]);
+            if (key === "design") fillSourceBlock(sources[0]);   // line swatches for the new option
             refreshPieces();
-        });
-
-        wrap.append(select);
+        });        wrap.append(select);
         container.append(wrap);
     });
+    
+        // Colors: the same panel customers use.
+    if (sources[0]?.rendered) {
+        const onColorChange = (final) => redrawFromFonts(final);
+        const palette = resolvedPalette(colorState);
+        if (palette?.length) container.append(buildPaletteControls(colorState, onColorChange));
+        else if (palette === null) container.append(buildFreeColorControls(colorState, onColorChange));
+    }
     if (fontSlot) container.append(fontSlot);
 }
 
@@ -828,6 +850,8 @@ function buildFieldControl(src, f) {
         onFocus: () => activateField(src, f.id),
         onInput: (v) => { src.wording[f.id] = v; redraw(); },
         styles: src.styles,
+                designOption: src.type === "invitation" ? selection.design : "",
+        palette: src.type === "invitation" ? activePalette(colorState) : null,
         onStyleChange: async () => {
             updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
             applyImportedStyle(src, f.id);
