@@ -10,7 +10,7 @@ import { CONFIG } from "./config.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram } from "./monogram.js";
 import { mountMonogramPanel } from "./monogram-panel.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
-import { applyFontMap , createFontPanel, ensureFontLoaded } from "./font-picker.js";
+import { applyFontMap , createFontPanel, ensureFontLoaded, chosenFont } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
 import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
@@ -856,6 +856,10 @@ function buildFieldControl(src, f) {
         onFocus: () => activateField(src, f.id),
         onInput: (v) => { src.wording[f.id] = v; redraw(); },
         styles: src.styles,
+                cardFont: src.type === "invitation" ? (field, orig) => {
+            const file = src.rendered.pages[field.occurrences[0]?.pageIndex ?? 0]?.page.file;
+            return chosenFont(src.fontMap || {}, orig, file) || orig;
+        } : null,
                 designOption: src.type === "invitation" ? selection.design : "",
         palette: src.type === "invitation" ? activePalette(colorState) : null,
         onStyleChange: async () => {

@@ -8,6 +8,7 @@ import { getHiddenFieldGroups } from "./field-discovery.js";
 export function createFieldControl(f, {
     value, onInput, onFocus,
     styles = null, onStyleChange = () => {}, designOption = "",palette = null,
+    cardFont = null,   // (field, templateFont) => the font the line follows, for the Advanced font button
     lines = null   // { isExtra, add(position), remove(), removeTemplate() }
 }) {
     const wrap = document.createElement("div");
@@ -57,7 +58,7 @@ export function createFieldControl(f, {
 
     let panel = null;
     if (f.advanced && styles) {
-        const adv = createAdvancedControls(f, styles, onStyleChange, designOption, palette);
+        const adv = createAdvancedControls(f, styles, onStyleChange, designOption, palette, cardFont);
         labelRow.append(adv.toggle);
         panel = adv.panel;
     }

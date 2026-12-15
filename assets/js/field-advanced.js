@@ -26,7 +26,7 @@ function toHex(color) {
  *   []               -> no color choice (e.g. "Black")
  *   ["#..", ...]     -> swatches: the template's original color + these colors only
  */
-export function createAdvancedControls(field, styles, onChange, designOption = "", palette = null) {
+export function createAdvancedControls(field, styles, onChange, designOption = "", palette = null, getCardFont = null) {
     const limited = Array.isArray(palette);
     const showColor = limited
         ? palette.length > 0
@@ -122,7 +122,18 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     }
  
     // ───── Font: the same picker as the card's Fonts panel ─────
-    const templateFont = defaults.fontFamily || "";
+        // The template's font for this line, e.g. "Frank Ruhl Libre" (not "Frank Ruhl Libre, serif").
+    const cleanFont = (f) => (/var\(/.test(f || "") ? "" : String(f || "").split(",")[0].replace(/["']/g, "").trim());
+    const templateFont = cleanFont(defaults.fontFamily);
+
+    // The font this line follows when it has none of its own: the template's, or the one
+    // picked for it in "Text style".
+    const cardFont = () => cleanFont(getCardFont?.(field, templateFont)) || templateFont;
+    const cardFontLabel = () => {
+        const f = cardFont();
+        if (!f) return "Card font";
+        return `${fontDisplayName(f)} (${f === templateFont ? "original" : "card font"})`;
+    };
     const lineSample = String(field.defaultValue || field.label || "")
         .replace(/\s+/g, " ").trim().slice(0, 40);
  
@@ -153,8 +164,8 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
  
     // "" = no font of its own: the line follows the card (template + Fonts panel).
     function showFont(name) {
-        fontBtn.textContent = `${name ? fontDisplayName(name) : "Card font"} ▾`;
-        const shown = name || templateFont;
+        fontBtn.textContent = `${name ? fontDisplayName(name) : cardFontLabel()} ▾`;
+        const shown = name || cardFont();
         fontBtn.style.fontFamily = shown ? `"${shown}"` : "";
         weights.set(name || "");
     }
@@ -203,8 +214,8 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         openFontPicker({
             anchor: fontBtn,
             current: styles[field.id]?.fontFamily || "",
-            original: templateFont,
-            originalLabel: "Card font",
+            original: cardFont(),
+            originalLabel: cardFontLabel(),
             sampleText: lineSample || undefined,
             title: `Choose a font for ${field.label}`,
             // Open on the language of what the line says now (mixed text shows all languages).
@@ -493,6 +504,7 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         panel.hidden = !panel.hidden;
         toggle.setAttribute("aria-expanded", String(!panel.hidden));
         toggle.textContent = panel.hidden ? "Advanced ▾" : "Advanced ▴";
+        if (!panel.hidden) showFont(styles[field.id]?.fontFamily || "");   // picks up Text style changes
         if (panel.hidden && fontBtn.getAttribute("aria-expanded") === "true") closeFontPicker();
     });
  

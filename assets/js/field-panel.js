@@ -5,7 +5,7 @@ import { insertLine, removeLine, removeTemplateLine, restoreLine } from "./line-
 import { activateField, drawPages } from "./preview.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
 import { activePalette } from "./color-palette.js";
-
+import { chosenFont } from "./font-picker.js";
 
 
 export function buildFields() {
@@ -39,6 +39,11 @@ export function buildFields() {
             onStyleChange: redraw,
             designOption: editor.selection.design,
             palette: activePalette(editor),
+                        // The font this line follows: the Text style choice for its page, else the template's.
+            cardFont: (field, orig) => {
+                const file = editor.rendered.pages[field.occurrences[0]?.pageIndex ?? 0]?.page.file;
+                return chosenFont(editor.fontMap || {}, orig, file) || orig;
+            },
             lines: {
                 isExtra: editor.extraLines.some((e) => e.id === f.id),
                 add: (position) => insertLine(f.id, position),
