@@ -13,7 +13,7 @@ import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, r
 import { applyFontMap , createFontPanel, ensureFontLoaded } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
-import { fontSizeControl, fontSpacingControl } from "./font-size-scale.js";
+import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram } from "./monogram.js";
 import { rotateView, viewRotationFor } from "./rotation.js";
 import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
@@ -1981,7 +1981,8 @@ fontPanel = createFontPanel({
         scheduleSheets();
     },
     sizeControl: fontSizeControl(invitationState, () => redrawFromFonts(true)),
-    spacingControl: fontSpacingControl(invitationState, (final) => redrawFromFonts(final))
+    spacingControl: fontSpacingControl(invitationState, (final) => redrawFromFonts(final)),
+    roomControl: fontRoomControl(invitationState, (final) => redrawFromFonts(final))
 });
 // ------------------------------------------------------------
 // Date & times picker (the same one customers use).

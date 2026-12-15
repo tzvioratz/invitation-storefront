@@ -431,10 +431,12 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
             };
 
             input.addEventListener("input", () => {
+                clearPageProps(styles, field.id, [key]);   // set here = every page
                 update({ [key]: Number(input.value) || "" });   // 0 removes it
                 show();
             });
             input.addEventListener("dblclick", () => {
+                clearPageProps(styles, field.id, [key]);
                 update({ [key]: "" });
                 show();
             });
@@ -477,7 +479,7 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         size.value = "";
  
         delete styles[field.id];
-        clearPageProps(styles, field.id, ["fontSize", "letterSpacing", "wordSpacing"]);
+        clearPageProps(styles, field.id, ["fontSize", "letterSpacing", "wordSpacing", "spaceBefore", "spaceAfter"]);
         spacing.show();
         gaps?.show();
  
