@@ -1042,6 +1042,9 @@ export function createFontPanel({
   spacingControl = null,
   // Optional: space above / below lines per font and page (see fontRoomControl in font-size-scale.js).
   roomControl = null,
+  // Optional: (pageFile) => void. Called when a font's card is used, so the host can
+  // show that page in the preview.
+  onPageUse = () => {},
 }) {
   loadLocalFonts();
   ensureSuggestionList();
