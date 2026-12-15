@@ -14,6 +14,8 @@ import { applyFontMap , createFontPanel, ensureFontLoaded } from "./font-picker.
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
 import { fontSizeControl, fontSpacingControl } from "./font-size-scale.js";
+import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram } from "./monogram.js";
+import { rotateView, viewRotationFor } from "./rotation.js";
 
 // Shown at the top of every invoice. Fill these in.
 const BUSINESS = {
@@ -44,8 +46,6 @@ const SHEET_SIZES = {
 const OPTION_GROUPS = [
     ["format", "Card format", "formats"],
     ["paper", "Paper", "papers"],
-    ["font", "Font", "fonts"],
-    ["color", "Color", "colors"],
     ["design", "Design option", "designOptions"]
 ];
 
@@ -997,12 +997,14 @@ function drawPageView() {
         b.addEventListener("click", () => { activePiece = i; drawPageView(); });
         thumbs.append(b);
         centerAnchoredText(frame);
+        rotateView(frame.firstElementChild, viewRotationFor(p.element));
     });
 
     const piece = pieces[activePiece];
     const clone = piece.element.cloneNode(true);
     large.append(clone);
     centerAnchoredText(clone);
+    rotateView(clone, viewRotationFor(piece.element));
 
     if (activeFieldId && activeSourceId === piece.src.id) {
         highlightField(clone, activeFieldId);
@@ -1766,7 +1768,8 @@ function correctedAddOns() {
         designTitle: src.design?.title ?? src.original.designTitle,
         quantity: src.quantity,
         wording: src.wording,
-        customInfo: src.customInfo
+        customInfo: src.customInfo,
+        fieldStyles: src.styles
     }));
 }
 
@@ -1861,7 +1864,8 @@ function addCopyButton(after, label, getText) {
 
 const copyExtra = addCopyButton($("#copyStyles"), "Copy extra lines", () => JSON.stringify(sources[0].extraLines));
 const copyRemoved = addCopyButton(copyExtra, "Copy removed lines", () => JSON.stringify(sources[0].removedFields));
-addCopyButton(copyRemoved, "Copy font map", () => JSON.stringify(sources[0].fontMap || {}));
+const copyFontMap = addCopyButton(copyRemoved, "Copy font map", () => JSON.stringify(sources[0].fontMap || {}));
+addCopyButton(copyFontMap, "Copy monogram", () => serializeMonogram(monogram));
 
 window.addEventListener("resize", debounce(() => {
     if (order) updatePreviewScale(getSettings());
