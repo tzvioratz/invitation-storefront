@@ -13,6 +13,7 @@ draft: null,           // was the local `let draft`
     fontSlot: null,
     get styles() { return this.fieldStyles; },
     palette: [],
+    presetState: {},   // which wording options are picked (preset-panel.js)
     fontMap: {}
 };
 

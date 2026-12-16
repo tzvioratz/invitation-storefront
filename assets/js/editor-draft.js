@@ -18,6 +18,7 @@ export function getDraftState() {
         qty: Number($("#quantity").value) || null,
         picker: collectControls(editor.pickerSlot),
         palette: [...(editor.palette || [])],
+        presets: editor.presetState || {},
         contact: {
             name: $("#customerName").value,
             email: $("#customerEmail").value,
@@ -46,6 +47,7 @@ export async function applyDraftState(s, { valuesOnly }) {
         editor.extraLines = s.extraLines || [];
         editor.removedFields = s.removedFields || [];
         editor.palette = [...(s.palette || [])];
+        editor.presetState = JSON.parse(JSON.stringify(s.presets || {}));
         const pick = (key, list) => { if (list?.includes(s.selection?.[key])) editor.selection[key] = s.selection[key]; };
         pick("format", editor.invitation.formats);
         pick("paper", editor.invitation.papers);
@@ -68,6 +70,7 @@ export async function applyDraftState(s, { valuesOnly }) {
     else if (s.picker) restoreControls(editor.pickerSlot, s.picker);
     if (!valuesOnly) buildOptions(); // redraws the format/paper/design dropdowns
     hooks.updatePrice();
+    hooks.rebuildPresets?.();
 }
 
 async function resetEditor() {
@@ -82,6 +85,7 @@ if (dirty && !confirm("Reset the invitation to its original wording and design?"
     editor.wording = {};
     editor.fieldStyles = {};
     editor.palette = [];
+    editor.presetState = {};
     editor.fontMap = {};
     editor.extraLines = [];
     editor.removedFields = [];
@@ -102,6 +106,7 @@ if (dirty && !confirm("Reset the invitation to its original wording and design?"
     await hooks.refresh();
     hooks.rebuildFields();
     hooks.syncFonts?.(true);
+    hooks.rebuildPresets?.();
     buildOptions();
     restoreControls(editor.pickerSlot, {}, { clear: true });
     await buildAddOnControls();

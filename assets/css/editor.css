@@ -1605,3 +1605,77 @@ body.order-overlay-open { overflow: hidden; }
 .catalog-update-notice strong { display: block; margin-bottom: 4px; color: var(--navy); }
 .catalog-update-notice p { margin: 0 0 12px; color: #5e5a52; }
 .catalog-update-notice .notice-actions { display: flex; align-items: center; gap: 12px; }
+
+/* =========================================
+   WORDING OPTIONS (preset-panel.js)
+========================================= */
+
+.preset-group {
+    margin: 0 0 16px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: hidden;
+}
+
+.preset-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 12px 14px;
+    border: 0;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.preset-toggle:hover { background: #faf8f4; }
+.preset-toggle-title { font-weight: 600; color: var(--navy); white-space: nowrap; }
+.preset-toggle-current {
+    flex: 1;
+    min-width: 0;
+    font-size: .85rem;
+    color: var(--muted);
+    text-align: right;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.preset-toggle-arrow { font-size: 10px; color: #777; }
+
+.preset-options {
+    max-height: 440px;
+    overflow-y: auto;
+    border-top: 1px solid var(--line);
+    overscroll-behavior: contain;
+}
+.preset-options[hidden] { display: none; }
+
+.preset-card {
+    padding: 18px 16px;
+    text-align: center;
+    border-bottom: 1px solid var(--line);
+}
+.preset-card:last-child { border-bottom: 0; }
+.preset-card.is-selected { background: #f7f5f0; }
+
+.preset-name {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: var(--gold);
+}
+
+.preset-lines {
+    margin-bottom: 12px;
+    font-size: 15px;
+    line-height: 1.5;
+    color: var(--ink);
+}
+
+.preset-card .button { padding: 10px 22px; }
+.preset-card .button[disabled] { background: #cfc7ba; cursor: default; }

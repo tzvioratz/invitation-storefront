@@ -71,6 +71,16 @@ const MAX_SCALE = 1.2; // how far text may grow past template size when rows are
 // times their design size. Past that the block is centered in the space instead of stretched further.
 const MAX_GAP_STRETCH = 2;
 
+// Lines closer together than this (gap between baselines, in units of the smaller line's
+// letter size) are one paragraph. A bigger gap starts a new paragraph.
+const PARAGRAPH_GAP = 3.5;
+
+// What happens when lines are removed:
+//   "page"      the space is shared out over the whole page (every gap grows a little)
+//   "paragraph" only the paragraph that lost lines spreads; the rest stays put
+// A template can choose for itself with data-flow-remove="paragraph" on its <svg>.
+const REMOVE_MODE = "page";
+
 const SIDE_MARGIN = 24; // growth stops when the widest line gets this close to the page edge
 
 // How much of a size change shows above the baseline (letters) and below it (descenders).
@@ -374,8 +384,7 @@ function linePitch(seq, idx, position, size) {
 // Each rec needs { size }.
 
 // limitTop: the highest the top of the text may go (null = the top line stays put).
-export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MAX_SCALE, limitTop = null) {
-    const seq = [];
+export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MAX_SCALE, limitTop = null, removeMode = REMOVE_MODE) {    const seq = [];
 
     let pending = null;
 
@@ -547,12 +556,14 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
     seq.forEach((e, i) => {
         span += e.h + (i ? e.gapBefore : 0);
     });
-
     let k = 1;
-    let g = 1;
-    
-    let start = T0; // where the first row's baseline would be with no space above it
-    if (span > room && span > 0) {
+                                                                                                                                        let g = 1;   // how much the gaps grow when lines are removed ("page" mode)
+    let start = T0;   // where the first row's baseline would be with no space above it
+    const fits = !(span > room && span > 0);
+
+    if (!fits) {
+        // Too tall: first move the whole block up into the free space above it (just
+        // enough to fit, never past the safe top), and only then shrink.
         if (limitTop != null) {
             const firstSize = Math.max(0, ...seq[0].recs.map((r) => r.size || 0));
             const highest = Math.min(T0, limitTop + ASCENT * firstSize);
@@ -560,28 +571,96 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
         }
         const roomNow = limit - start;
         if (span > roomNow) k = Math.max(MIN_SCALE, roomNow / span);
-    } else if (span > 0 && rows.some((r) => r.removed) && span < origSpan + sizeShift - 0.01) {
-        // Lines removed: the text keeps its size. The space they freed is shared out
-        // between the remaining lines, so the block still runs from the same top to the same bottom.
-        const target = origSpan + sizeShift;
-        const gaps = seq.reduce((sum, e, i) => sum + (i ? e.gapBefore : 0), 0);
-        if (gaps > 0) {
-            g = Math.min(MAX_GAP_STRETCH, 1 + (target - span) / gaps);
-            // If the gaps hit their limit, center the block in the space that's left.
-            const stretched = span + (g - 1) * gaps;
-            start = T0 + Math.max(0, target - stretched) / 2;
+        } else if (rows.some((r) => r.removed)) {
+        if (removeMode === "paragraph") {
+            // Only the paragraph that lost lines changes.
+            pinRows(seq, rows);
+        } else if (span < origSpan + sizeShift - 0.01) {
+            // The freed space is shared out over every gap on the page, so the text still
+            // runs from the same top to the same bottom. The text itself doesn't grow.
+            const target = origSpan + sizeShift;
+            const gaps = seq.reduce((sum, e, i) => sum + (i ? e.gapBefore : 0), 0);
+            if (gaps > 0) {
+                g = Math.min(MAX_GAP_STRETCH, 1 + (target - span) / gaps);
+                start = T0 + Math.max(0, target - (span + (g - 1) * gaps)) / 2;
+            }
         }
     }
+    // Places the rows top to bottom. A row with a pin goes at its pin, unless the rows
+    // above it have grown into that spot; then it goes just below them (never overlapping).
+    const place = (usePins) => {
+        const tops = [];
+        let bottom = start;
+        seq.forEach((e, i) => {
+            let top = i ? bottom + k * g * e.gapBefore : start + k * lead;
+            if (usePins && e.pin != null) top = Math.max(top, e.pin);
+            tops.push(top);
+            bottom = top + k * e.h;
+        });
+        return { tops, bottom };
+    };
 
-    const tops = [];
-    let bottom = start;
-    seq.forEach((e, i) => {
-        const top = i ? bottom + k * g * e.gapBefore : start + k * lead;
-        tops.push(top);
-        bottom = top + k * e.h;
+    let { tops, bottom } = place(true);
+    if (bottom > limit + 0.01) ({ tops, bottom } = place(false));   // pins would run off the page: close up instead
+
+    return { seq, tops, k, bottom, span, origSpan, room: limit - start, start };
+}
+
+// For a page where lines were removed: every row is pinned to its design position, and each
+// paragraph that lost lines spreads its remaining lines over the space it had (gaps grow up
+// to MAX_GAP_STRETCH times; past that the paragraph is centered in its space).
+function pinRows(seq, rows) {
+    const sizeOf = (row) => Math.max(0, ...row.recs.map((r) => r.sizeOrig || r.size || 0));
+
+    // Which paragraph each template row is in.
+    const blockOf = [];
+    let b = 0;
+    rows.forEach((r, i) => {
+        if (i) {
+            const prev = rows[i - 1];
+            const named = r.block && r.block === prev.block;
+            const size = Math.min(sizeOf(r), sizeOf(prev));
+            const close = !r.block && !prev.block && size > 0 &&
+                r.top - (prev.top + prev.hOrig) <= PARAGRAPH_GAP * size;
+            if (!named && !close) b++;
+        }
+        blockOf.push(b);
     });
 
-    return { seq, tops, k, g, bottom, span, origSpan, room: limit - start, start };
+        // A paragraph removed completely has nothing left to spread, so from there down the
+    // lines move up to close the gap (the way removing lines used to work).
+    const isGone = (blk) => rows.every((r, i) => blockOf[i] !== blk || r.removed);
+    const firstGone = rows.findIndex((r, i) => isGone(blockOf[i]));
+    const pinned = (i) => firstGone < 0 || i < firstGone;
+
+    // Every remaining template row above that stays where it was designed...
+    const rowIndex = new Map(rows.map((r, i) => [r.recs, i]));
+    seq.forEach((e) => {
+        if (e.extra) return;
+        const i = rowIndex.get(e.recs);
+        if (i != null && pinned(i)) e.pin = rows[i].top;
+    });
+
+    // ...except in a paragraph that lost lines: its lines spread over the paragraph's space.
+    const edited = new Set(rows.map((r, i) => (r.removed ? blockOf[i] : -1)).filter((x) => x >= 0));
+    edited.forEach((blk) => {
+        if (!pinned(inBlock[0])) return;   // below a removed paragraph: closes up instead
+        if (!pinned(inBlock[0])) return;   // below a removed paragraph: closes up instead
+        const first = rows[inBlock[0]];
+        const last = rows[inBlock[inBlock.length - 1]];
+        const kept = seq.filter((e) => !e.extra && blockOf[rowIndex.get(e.recs)] === blk);
+        if (!kept.length) return;
+
+        // Baseline-to-baseline steps between the remaining lines, closed up.
+        const steps = kept.slice(1).map((e, j) => kept[j].h + e.gapBefore);
+        const D = steps.reduce((a, s) => a + s, 0);
+        const A = last.top + last.hOrig - kept[kept.length - 1].h - first.top;   // the space it had
+        const f = D > 0 ? Math.min(MAX_GAP_STRETCH, Math.max(1, A / D)) : 1;
+
+        let y = first.top + Math.max(0, A - f * D) / 2;
+        kept[0].pin = y;
+        steps.forEach((s, j) => { y += f * s; kept[j + 1].pin = y; });
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -663,6 +742,10 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 
             if (!rec) {
                 rec = {
+                    // Optional: data-block="opening" on the <text> or on a <g> around several lines
+                    // makes those lines one paragraph, whatever their spacing.
+                    block: host.closest("[data-block]")?.getAttribute("data-block") || "",
+
                     el: host,
 
                     fields: [],
@@ -757,7 +840,7 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 
             row.removed = row.removed && removed;
         } else {
-            rows.push({ recs: [rec], top: rec.y, hOrig: rec.hOrig, hNow: rec.hNow, removed });
+            rows.push({ recs: [rec], top: rec.y, hOrig: rec.hOrig, hNow: rec.hNow, removed, block: rec.block });
         }
     });
 
@@ -799,8 +882,9 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
         rec.cap = Math.max(1, Math.min(MAX_SCALE, room / w));
     });
 
-    const layout = layoutPage(rows, extraLines, (id) => recByFieldId.get(id), flowBottom, MAX_SCALE, flowTop);
-
+    const removeMode = svg.getAttribute("data-flow-remove") || REMOVE_MODE;
+    const layout = layoutPage(rows, extraLines, (id) => recByFieldId.get(id), flowBottom, MAX_SCALE, flowTop, removeMode);
+    
     if (!layout) return null;
 
     if (window.__flowDebug) {
@@ -810,18 +894,58 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
             origSpan: layout.origSpan,
             room: layout.room,
 
+            
+            
             rows: rows.map((r) => ({ top: r.top, removed: r.removed }))
+            
         });
     }
 
     layout.seq.forEach((entry, i) => {
         entry.recs.forEach((rec) => {
             const rowTop = entry.origTop ?? rec.y;
-
+            rec.dy = layout.tops[i] - rowTop;   // how far this line moved (for data-move-with)
             const textK = layout.k > 1 ? Math.min(layout.k, rec.cap ?? 1) : layout.k;
-
-            setTransform(rec, layout.tops[i] - rowTop, textK);
+            setTransform(rec, rec.dy, textK);
         });
+    });
+    
+        // Decorations tied to a line move up and down with it: <line data-move-with="eng_kallah" …>
+    // (any element works: a rule, an ornament, a <g> of artwork). They aren't scaled.
+    svg.querySelectorAll("[data-move-with]").forEach((d) => {
+        if (!d.hasAttribute("data-orig-transform")) {
+            d.setAttribute("data-orig-transform", d.getAttribute("transform") || "");
+        }
+        const orig = d.getAttribute("data-orig-transform");
+        const dy = recByFieldId.get(d.getAttribute("data-move-with"))?.dy || 0;
+        const t = Math.abs(dy) > EPS ? `translate(0 ${round(dy)}) ${orig}` : orig;
+        if (t.trim()) d.setAttribute("transform", t.trim());
+        else d.removeAttribute("transform");
+    });
+    
+        // Decorations tied to a line move up and down with it: <line data-move-with="eng_kallah" …>
+    // (any element works: a rule, an ornament, a <g> of artwork). They aren't scaled.
+    svg.querySelectorAll("[data-move-with]").forEach((d) => {
+        if (!d.hasAttribute("data-orig-transform")) {
+            d.setAttribute("data-orig-transform", d.getAttribute("transform") || "");
+        }
+        const orig = d.getAttribute("data-orig-transform");
+        const dy = recByFieldId.get(d.getAttribute("data-move-with"))?.dy || 0;
+        const t = Math.abs(dy) > EPS ? `translate(0 ${round(dy)}) ${orig}` : orig;
+        if (t.trim()) d.setAttribute("transform", t.trim());
+        else d.removeAttribute("transform");
+    });
+        // Decorations tied to a line move up and down with it: <line data-move-with="eng_kallah" …>
+    // (any element works: a rule, an ornament, a <g> of artwork). They aren't scaled.
+    svg.querySelectorAll("[data-move-with]").forEach((d) => {
+        if (!d.hasAttribute("data-orig-transform")) {
+            d.setAttribute("data-orig-transform", d.getAttribute("transform") || "");
+        }
+        const orig = d.getAttribute("data-orig-transform");
+        const dy = recByFieldId.get(d.getAttribute("data-move-with"))?.dy || 0;
+        const t = Math.abs(dy) > EPS ? `translate(0 ${round(dy)}) ${orig}` : orig;
+        if (t.trim()) d.setAttribute("transform", t.trim());
+        else d.removeAttribute("transform");
     });
 
     if (Math.abs(layout.k - 1) > EPS) svg.dataset.flowScale = String(round(layout.k));
