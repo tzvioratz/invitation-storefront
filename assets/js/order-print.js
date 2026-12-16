@@ -1968,7 +1968,14 @@ async function redrawFromFonts(final = true) {
 fontPanel = createFontPanel({
     host: fontSlot,
     layout: "dropdown",
-    label: "Fonts",
+    label: "Text style",
+        onPageUse: (file) => {
+        const i = pieces.findIndex((p) => p.src.type === "invitation" && p.page.file === file);
+        if (i >= 0 && i !== activePiece) {
+            activePiece = i;
+            drawPageView();
+        }
+    },
     getSvgs: invitationPreviewSvgs,
     // Always reads the currently loaded order's font map.
     state: {

@@ -1181,6 +1181,11 @@ export function createFontPanel({
     const file = info.file;          // this page's template file
     const key = fontKey(orig, file); // where this page's choice is saved
     const row = el("div", "font-row");
+    
+        // Using this font's card shows its page in the preview.
+    const showPage = () => onPageUse(file);
+    row.addEventListener("pointerdown", showPage, true);
+    row.addEventListener("focusin", showPage);
  
     // Left side: friendly name + a line of the card's own text in the current font
     const meta = el("div", "font-row-meta");
@@ -1463,3 +1468,4 @@ export function createFontPanel({
     },
   };
 }
+
