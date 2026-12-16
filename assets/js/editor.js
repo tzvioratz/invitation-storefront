@@ -28,7 +28,6 @@ import { createFontPanel } from "./font-picker.js";
 import { showIpadNotice } from "./ipad-notice.js";
 import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
 import { onCatalogUpdate } from "./csv-loader.js";
-import { buildPresetPanel } from "./preset-panel.js";
 
 initTour({ steps });
 showIpadNotice();
@@ -137,11 +136,7 @@ try {
 
     hooks.autofill = () => eventPicker.apply();
     
-        // Wording options (ready-made wordings), between the date picker and the wording fields.
-    editor.presetSlot = document.createElement("div");
-    $("#fieldControls").before(editor.presetSlot);
-    hooks.rebuildPresets = () => buildPresetPanel(editor.presetSlot);
-    hooks.rebuildPresets();
+
     
     editor.fontSlot = document.createElement("div");
     $("#optionControls").append(editor.fontSlot);

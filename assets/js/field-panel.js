@@ -6,6 +6,7 @@ import { activateField, drawPages } from "./preview.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
 import { activePalette } from "./color-palette.js";
 import { chosenFont } from "./font-picker.js";
+import { addPresetControls } from "./preset-panel.js";
 
 
 export function buildFields() {
@@ -54,4 +55,6 @@ export function buildFields() {
     });
 
     renderRemovedLines({ sections, fields: editor.rendered.fields, removed, onRestore: restoreLine });
+    // Wording options next to the lines they change.
+    addPresetControls(container, sections);
 }
