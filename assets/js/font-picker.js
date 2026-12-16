@@ -754,7 +754,8 @@ export function openFontPicker({
   // Categories come from LOCAL_FONTS, in the order they first appear.
   const cats = [...new Set(LOCAL_FONTS.map((f) => f.category).filter(Boolean))];
   prefs.cats.forEach((id) => { if (!cats.includes(id)) prefs.cats.delete(id); });
-  cats.forEach((id) => {
+  //re-add for chkbox style filters in the font selector
+/*  cats.forEach((id) => {
     const chip = el("button", "fp-chip", { type: "button", textContent: categoryLabel(id) });
     chip.setAttribute("aria-pressed", String(prefs.cats.has(id)));
     chip.addEventListener("click", () => {
@@ -763,7 +764,30 @@ export function openFontPicker({
       fillList();
     });
     filters.append(chip);
+  });*/
+  
+    // One type at a time: picking a type turns off the one picked before.
+  // Clicking the type that's already on turns it off (all types again).
+  if (prefs.cats.size > 1) prefs.cats = new Set([...prefs.cats].slice(0, 1));
+  const chips = [];
+  const showChips = () =>
+    chips.forEach((c) => c.setAttribute("aria-pressed", String(prefs.cats.has(c.dataset.cat))));
+
+  cats.forEach((id) => {
+    const chip = el("button", "fp-chip", { type: "button", textContent: categoryLabel(id) });
+    chip.dataset.cat = id;
+    chip.addEventListener("click", () => {
+      const turnOn = !prefs.cats.has(id);
+      prefs.cats.clear();
+      if (turnOn) prefs.cats.add(id);
+      showChips();
+      fillList();
+    });
+    chips.push(chip);
+    filters.append(chip);
   });
+  showChips();
+  
  
   // Font list: one row per family
   const list = el("div", "fp-list");
