@@ -263,6 +263,7 @@ async function applyCatalogUpdate() {
 
         const totalBefore = $("#liveOrderTotalAmount")?.textContent;
         const focus = rememberFocus();
+        const changes = [];   // choices we had to switch, told to the customer
 
         if (invitationChanged) {
             const pagesChanged = !same(fresh.pages, old.pages);
@@ -285,6 +286,15 @@ async function applyCatalogUpdate() {
             const qty = Number(qtyInput.value);
             if (quantities.length && !quantities.includes(qty)) {
                 qtyInput.value = String(quantities.reduce((b, q) => (Math.abs(q - qty) < Math.abs(b - qty) ? q : b)));
+                changes.push(`Quantity is now ${qtyInput.value}, since ${qty} is no longer offered.`);
+            }
+
+            // Tell the customer about any choice that had to change.
+            const names = { format: "Card format", paper: "Paper", design: "Design option" };
+            for (const key of ["format", "paper", "design"]) {
+                if (before[key] && before[key] !== sel[key]) {
+                    changes.push(`${names[key]} is now \u201C${sel[key]}\u201D, since \u201C${before[key]}\u201D is no longer offered.`);
+                }
             }
 
             const selectionChanged = !same(before, sel);
@@ -309,8 +319,8 @@ async function applyCatalogUpdate() {
         restoreFocus(focus);
         document.dispatchEvent(new Event("draft:changed"));
 
-        // Delete this line to update with no message at all.
-        if (totalBefore && totalBefore !== $("#liveOrderTotalAmount")?.textContent) showPriceNote();
+        const totalChanged = !!totalBefore && totalBefore !== $("#liveOrderTotalAmount")?.textContent;
+        if (changes.length || totalChanged) showUpdateNote(totalChanged, changes);
     } catch (e) {
         console.warn("Catalog update failed:", e);
     } finally {
@@ -333,13 +343,36 @@ function restoreFocus(f) {
     try { el.setSelectionRange(f.start, f.end); } catch { /* not a text box */ }
 }
 
-// A short note that fades away, shown only when the total changed.
-function showPriceNote() {
+// Tells the customer what the update changed for them.
+// Just a price change: fades away after a few seconds.
+// A choice had to be switched: stays until they click OK, so they don't miss it.
+function showUpdateNote(totalChanged, changes) {
     document.querySelector(".catalog-update-notice")?.remove();
     const box = document.createElement("div");
     box.className = "catalog-update-notice";
     box.setAttribute("role", "status");
-    box.innerHTML = "<strong>Prices were just updated</strong><p>Your total now shows the latest prices.</p>";
+
+    const title = document.createElement("strong");
+    title.textContent = changes.length ? "Your invitation was updated" : "Prices were just updated";
+    box.append(title);
+
+    const lines = [...changes];
+    if (totalChanged) lines.push("Your total now shows the latest prices.");
+    lines.forEach((text) => {
+        const p = document.createElement("p");
+        p.textContent = text;
+        box.append(p);
+    });
+
+    if (changes.length) {
+        const ok = document.createElement("button");
+        ok.type = "button";
+        ok.className = "button";
+        ok.textContent = "OK";
+        ok.addEventListener("click", () => box.remove());
+        box.append(ok);
+    } else {
+        setTimeout(() => box.remove(), 6000);
+    }
     document.body.append(box);
-    setTimeout(() => box.remove(), 6000);
 }
