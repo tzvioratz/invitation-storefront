@@ -1,10 +1,14 @@
 import { getStoreData, getActiveInvitations } from "./data.js";
+import { onCatalogUpdate } from "./csv-loader.js";
 
 const $ = (s) => document.querySelector(s);
 
 const grid = $("#occasionGrid");
 const message = $("#occasionsMessage");
 
+async function show() {
+grid.replaceChildren();
+message.hidden = true;
 try {
     const data = await getStoreData();
     const items = getActiveInvitations(data);
@@ -57,6 +61,10 @@ try {
     message.hidden = false;
     message.textContent = e.message;
 }
+}
+
+show();
+onCatalogUpdate(show);
 
 // "Bar Mitzvah" -> "bar-mitzvah"
 function slug(s) {

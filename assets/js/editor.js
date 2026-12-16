@@ -1,6 +1,6 @@
 import { getStoreData, getInvitation } from "./data.js";
 import { renderInvitation, updateRenderedWording } from "./template-renderer.js";
-import { validatePricing } from "./pricing.js";
+import { validatePricing, getQuantityOptions, paperAfterFormatChange } from "./pricing.js";
 import { CONFIG } from "./config.js";
 import { getActiveAddOns, isAddOnAvailableForInvitation } from "./addons-data.js";
 import { createAdvancedControls } from "./field-advanced.js";
@@ -27,12 +27,23 @@ import { getDraftState, applyDraftState, addResetButton } from "./editor-draft.j
 import { createFontPanel } from "./font-picker.js";
 import { showIpadNotice } from "./ipad-notice.js";
 import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
+import { onCatalogUpdate } from "./csv-loader.js";
+
 initTour({ steps });
 showIpadNotice();
 const params = new URLSearchParams(location.search),
     id = params.get("id");
 
 Object.assign(hooks, { refresh, redraw: drawPages, rebuildFields: buildFields, updatePrice });
+
+// The sheet changed in the background: update the editor in place (see applyCatalogUpdate).
+// If it happens while the editor is still loading, it runs once loading is done.
+let catalogUpdatePending = false;
+let catalogUpdating = false;
+onCatalogUpdate(() => {
+    if (!editor.draft) { catalogUpdatePending = true; return; }
+    applyCatalogUpdate();
+});
 
 initReviewFlow();
 initReviewButton();
@@ -205,6 +216,7 @@ try {
         getState: getDraftState,
         applyState: applyDraftState
     });
+    if (catalogUpdatePending) applyCatalogUpdate();
 } catch (e) {
     console.error(e);
     $("#editorTitle").textContent = "Unable to load invitation";
@@ -226,4 +238,108 @@ function refresh() {
         drawPages();
         updatePrice();
     });
+}
+// ---------------------------------------------------------------------------
+// Catalog updates: take in the new sheet without losing anything the customer did.
+// ---------------------------------------------------------------------------
+
+async function applyCatalogUpdate() {
+    if (catalogUpdating) return;
+    catalogUpdating = true;
+    try {
+        const fresh = getInvitation(await getStoreData(), id);
+        const freshAddOns = await getActiveAddOns();
+        if (!fresh) return;   // no longer in the catalog: leave the editor as it is
+
+        // A half-finished edit in the sheet can leave bad pricing for a moment: keep the old one.
+        try { validatePricing(fresh); }
+        catch (e) { console.warn("Updated pricing isn't valid; keeping the current one.", e); return; }
+
+        const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+        const old = editor.invitation;
+        const invitationChanged = !same(fresh, old);
+        const addOnsChanged = !same(freshAddOns, editor.availableAddOns);
+        if (!invitationChanged && !addOnsChanged) return;   // something else in the sheet changed
+
+        const totalBefore = $("#liveOrderTotalAmount")?.textContent;
+        const focus = rememberFocus();
+
+        if (invitationChanged) {
+            const pagesChanged = !same(fresh.pages, old.pages);
+            const optionsChanged = ["formats", "papers", "designOptions", "formatPapers"]
+                .some((k) => !same(fresh[k], old[k]));
+            const before = { ...editor.selection };
+
+            editor.invitation = fresh;
+            $("#editorTitle").textContent = fresh.title;
+
+            // Keep the customer's choices when the catalog still offers them.
+            const sel = editor.selection;
+            if (!fresh.formats.includes(sel.format)) sel.format = fresh.formats[0];
+            sel.paper = paperAfterFormatChange(fresh, sel.format, sel.paper);
+            if (!fresh.designOptions.includes(sel.design)) sel.design = fresh.designOptions[0];
+
+            // Keep the quantity if it's still offered, else use the closest one.
+            const qtyInput = $("#quantity");
+            const quantities = getQuantityOptions(fresh);
+            const qty = Number(qtyInput.value);
+            if (quantities.length && !quantities.includes(qty)) {
+                qtyInput.value = String(quantities.reduce((b, q) => (Math.abs(q - qty) < Math.abs(b - qty) ? q : b)));
+            }
+
+            const selectionChanged = !same(before, sel);
+            if (optionsChanged || selectionChanged) buildOptions();
+            if (pagesChanged || selectionChanged) {
+                await hooks.refresh();
+                if (pagesChanged || before.design !== sel.design) hooks.rebuildFields();
+                hooks.syncFonts?.(pagesChanged);
+            }
+        }
+
+        if (addOnsChanged) {
+            const box = $("#addOnControls");
+            box.style.minHeight = box.offsetHeight + "px";   // keeps the page from jumping while it rebuilds
+            const previous = editor.selectedAddOns;
+            editor.availableAddOns = freshAddOns;
+            await buildAddOnControls(previous);
+            box.style.minHeight = "";
+        }
+
+        hooks.updatePrice();
+        restoreFocus(focus);
+        document.dispatchEvent(new Event("draft:changed"));
+
+        // Delete this line to update with no message at all.
+        if (totalBefore && totalBefore !== $("#liveOrderTotalAmount")?.textContent) showPriceNote();
+    } catch (e) {
+        console.warn("Catalog update failed:", e);
+    } finally {
+        catalogUpdating = false;
+    }
+}
+
+// If the customer is typing in a wording box, remember where, so a rebuild doesn't lose it.
+function rememberFocus() {
+    const el = document.activeElement;
+    if (!el?.closest?.("#fieldControls") || !el.dataset?.field) return null;
+    return { field: el.dataset.field, start: el.selectionStart, end: el.selectionEnd };
+}
+
+function restoreFocus(f) {
+    if (!f) return;
+    const el = document.querySelector(`#fieldControls [data-field="${CSS.escape(f.field)}"]`);
+    if (!el || el === document.activeElement) return;
+    el.focus({ preventScroll: true });
+    try { el.setSelectionRange(f.start, f.end); } catch { /* not a text box */ }
+}
+
+// A short note that fades away, shown only when the total changed.
+function showPriceNote() {
+    document.querySelector(".catalog-update-notice")?.remove();
+    const box = document.createElement("div");
+    box.className = "catalog-update-notice";
+    box.setAttribute("role", "status");
+    box.innerHTML = "<strong>Prices were just updated</strong><p>Your total now shows the latest prices.</p>";
+    document.body.append(box);
+    setTimeout(() => box.remove(), 6000);
 }

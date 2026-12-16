@@ -8,7 +8,8 @@ import { loadCSV } from "./csv-loader.js";
 
 let addOnDataPromise = null;
 
-
+// The sheet changed in the background: load the add-ons again next time they're asked for.
+window.addEventListener("catalog:updated", () => { addOnDataPromise = null; });
 
 
 

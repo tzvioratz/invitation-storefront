@@ -2,6 +2,7 @@ import { getStoreData, getInvitation } from "./data.js";
 import { renderInvitation } from "./template-renderer.js";
 import { getPriceRange, money } from "./pricing.js";
 import { rotatePagesToFit } from "./rotation.js";
+import { onCatalogUpdate } from "./csv-loader.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -22,6 +23,7 @@ function withFilters(path) {
     $("#customizeLink").href = link.href;
 
     
+async function show() {
 try {
     const data = await getStoreData();
     const inv = getInvitation(data, id);
@@ -86,6 +88,11 @@ try {
     $("#detailTitle").textContent = "Invitation unavailable";
     $("#detailDescription").textContent = e.message;
 }
+}
+
+show();
+onCatalogUpdate(show);
+
 
 function esc(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({

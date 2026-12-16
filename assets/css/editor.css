@@ -1585,3 +1585,23 @@ body.order-overlay-open { overflow: hidden; }
 .font-spacing-title { font-size: 12px; font-weight: 600; color: #26384d; }
 .font-spacing-section .spacing-row { grid-template-columns: 95px 1fr 56px; }
 .font-spacing-section.has-overrides .font-size-reset { visibility: visible; }
+
+/* "This design was just updated" notice (editor.js) */
+.catalog-update-notice {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    z-index: 9500;
+    width: min(440px, calc(100% - 32px));
+    padding: 14px 16px;
+    background: #fffefa;
+    border: 1px solid var(--line);
+    border-left: 4px solid var(--gold);
+    border-radius: 10px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .18);
+    font-size: 14px;
+}
+.catalog-update-notice strong { display: block; margin-bottom: 4px; color: var(--navy); }
+.catalog-update-notice p { margin: 0 0 12px; color: #5e5a52; }
+.catalog-update-notice .notice-actions { display: flex; align-items: center; gap: 12px; }

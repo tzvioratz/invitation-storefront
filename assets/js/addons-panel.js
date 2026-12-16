@@ -10,7 +10,8 @@ import { isAddOnAvailableForInvitation } from "./addons-data.js";
 
 import { getHiddenFieldGroups } from "./field-discovery.js";
 
-export async function buildAddOnControls() {
+// previous: the add-ons' state before a rebuild (from a catalog update), so choices are kept.
+export async function buildAddOnControls(previous = {}) {
     const container = $("#addOnControls");
 
     container.replaceChildren();
@@ -50,20 +51,19 @@ export async function buildAddOnControls() {
                 )
               : min;
 
+                // Keep what the customer chose before a rebuild, if the catalog still offers it.
+        const before = previous[addOn.id];
+
         const state = {
-            enabled: false,
-
-            quantity: defaultQty,
-
-            design: addOn.designs[0]?.id || "",
-
-            wordingByDesign: {},
-
-            customInfo: {},
-
+            enabled: !!before?.enabled,
+            quantity: before && quantities.includes(before.quantity) ? before.quantity : defaultQty,
+            design: before && addOn.designs.some((d) => d.id === before.design)
+                ? before.design
+                : addOn.designs[0]?.id || "",
+            wordingByDesign: before?.wordingByDesign || {},
+            customInfo: before?.customInfo || {},
             rendered: null,
-
-            revealedHiddenFieldIdsByDesign: {}
+            revealedHiddenFieldIdsByDesign: before?.revealedHiddenFieldIdsByDesign || {},
         };
 
         editor.selectedAddOns[addOn.id] = state;
@@ -147,6 +147,8 @@ export async function buildAddOnControls() {
         noButton.addEventListener("click", () => setEnabled(false));
 
         toggle.append(yesButton, noButton);
+        
+        if (state.enabled) setEnabled(true);   // was "Yes" before a rebuild
 
         // Custom quantity dropdown with price differences.
 

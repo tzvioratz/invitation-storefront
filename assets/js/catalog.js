@@ -1,4 +1,5 @@
 import { getStoreData, getActiveInvitations } from "./data.js";
+import { onCatalogUpdate } from "./csv-loader.js";
 import { renderInvitation } from "./template-renderer.js";
 import { getPriceRange, money } from "./pricing.js";
 import { viewRotationFor, rotateView, rotatePagesToFit  } from "./rotation.js";
@@ -24,6 +25,19 @@ try {
     $("#catalogMessage").textContent = e.message;
 }
 
+// The sheet changed after the page was drawn: show the new designs and prices.
+onCatalogUpdate(async () => {
+    try {
+        data = await getStoreData();
+        items = getActiveInvitations(data);
+        fillFilterOptions();
+        render();
+    } catch (e) {
+        console.warn("Catalog update failed:", e);
+    }
+});
+
+
 
 function rotatePreviewPages(container, pages) {
     const stack = container.querySelector(".catalog-page-stack");
@@ -32,12 +46,21 @@ function rotatePreviewPages(container, pages) {
 }
 
 
-function populateFilters() {
-    const occ = [...new Set(items.flatMap((i) => i.occasions))].sort();
-    const sty = [...new Set(items.flatMap((i) => i.styles))].sort();
+// Fills the Occasion and Style dropdowns, keeping what's picked if it still exists.
+function fillFilterOptions() {
+    [
+        ["#occasionFilter", "All occasions", [...new Set(items.flatMap((i) => i.occasions))].sort()],
+        ["#styleFilter", "All styles", [...new Set(items.flatMap((i) => i.styles))].sort()]
+    ].forEach(([selector, allLabel, values]) => {
+        const select = $(selector);
+        const current = select.value;
+        select.replaceChildren(new Option(allLabel, ""), ...values.map((x) => new Option(x, x)));
+        select.value = values.includes(current) ? current : "";
+    });
+}
 
-    occ.forEach((x) => $("#occasionFilter").add(new Option(x, x)));
-    sty.forEach((x) => $("#styleFilter").add(new Option(x, x)));
+function populateFilters() {
+    fillFilterOptions();
 
     $("#occasionFilter").addEventListener("change", update);
     $("#styleFilter").addEventListener("change", update);

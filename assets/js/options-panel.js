@@ -456,8 +456,7 @@ export function buildQuantityOptions() {
         menu.replaceChildren();
 
 
-
-        quantities.forEach((qty) => {
+        getQuantityOptions(editor.invitation).forEach((qty) => {
 
             const total = calculateEstimate(editor.invitation, editor.selection, qty);
 
