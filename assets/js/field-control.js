@@ -61,6 +61,11 @@ export function createFieldControl(f, {
         const adv = createAdvancedControls(f, styles, onStyleChange, designOption, palette, cardFont);
         labelRow.append(adv.toggle);
         panel = adv.panel;
+        // Opening Advanced shows this line's page in the preview, with the line outlined.
+        adv.toggle.addEventListener("click", () => {
+            if (!adv.panel.hidden) onFocus?.();
+        });
+
     }
 
     const tools = document.createElement("span");
