@@ -96,6 +96,11 @@ export default [
     title: 'Your wording',
     body: 'Type your own wording for each line. Click a field and the matching text is outlined in the preview, so you always know what you are editing.',
   },
+    {
+    target: '#fieldControls .preset-bar',
+    title: 'Ready-made wordings',
+    body: 'Click a bar like this to choose a different wording for those lines, such as the opening or a title. Your names carry over, and you can still change any word afterwards. "As designed" puts back the original.',
+  },
   {
     target: '#fieldControls .show-more-fields',
     title: 'Filled-in lines',
