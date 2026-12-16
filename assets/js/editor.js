@@ -310,9 +310,11 @@ async function applyCatalogUpdate() {
             const box = $("#addOnControls");
             box.style.minHeight = box.offsetHeight + "px";   // keeps the page from jumping while it rebuilds
             const previous = editor.selectedAddOns;
+            const oldAddOns = editor.availableAddOns;
             editor.availableAddOns = freshAddOns;
             await buildAddOnControls(previous);
             box.style.minHeight = "";
+            changes.push(...addOnChanges(previous, oldAddOns));
         }
 
         hooks.updatePrice();
@@ -375,4 +377,34 @@ function showUpdateNote(totalChanged, changes) {
         setTimeout(() => box.remove(), 6000);
     }
     document.body.append(box);
+}
+
+// What a catalog update changed in the add-ons the customer had turned on.
+// previous: the add-ons' state before the rebuild. oldAddOns: the catalog before the update.
+function addOnChanges(previous, oldAddOns) {
+    const out = [];
+    const designTitle = (list, addOnId, designId) =>
+        list.find((a) => a.id === addOnId)?.designs.find((d) => d.id === designId)?.title || designId;
+
+    for (const [addOnId, before] of Object.entries(previous)) {
+        if (!before.enabled) continue;   // not part of their order: nothing to tell them
+
+        const name = editor.availableAddOns.find((a) => a.id === addOnId)?.title
+            || oldAddOns.find((a) => a.id === addOnId)?.title
+            || addOnId;
+        const now = editor.selectedAddOns[addOnId];
+
+        if (!now) {
+            out.push(`${name} is no longer available, so it was removed from your order.`);
+            continue;
+        }
+        if (before.design && now.design !== before.design) {
+            out.push(`${name}: design is now \u201C${designTitle(editor.availableAddOns, addOnId, now.design)}\u201D, ` +
+                `since \u201C${designTitle(oldAddOns, addOnId, before.design)}\u201D is no longer offered. Please check its wording.`);
+        }
+        if (now.quantity !== before.quantity) {
+            out.push(`${name}: quantity is now ${now.quantity}, since ${before.quantity} is no longer offered.`);
+        }
+    }
+    return out;
 }
