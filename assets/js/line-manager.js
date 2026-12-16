@@ -390,16 +390,17 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
 
     let sizeShift = 0; // total extra (or less) room the size changes need
 
-    rows.forEach((r, i) => {
+       rows.forEach((r, i) => {
         const gap = i ? Math.max(0, r.top - (rows[i - 1].top + rows[i - 1].hOrig)) : 0;
 
         if (r.removed) {
-            if (pending === null) pending = gap;
-
+            // Keep the biggest gap around the removed line(s), so removing the last line
+            // of a paragraph doesn't pull the next paragraph up into it.
+            pending = Math.max(pending ?? 0, gap);
             return;
         }
 
-        let gapBefore = seq.length ? pending ?? gap : 0;
+        let gapBefore = seq.length ? Math.max(pending ?? 0, gap) : 0;
 
         // Keep the space between this row and the one above it as designed:
         // this row's letters grew upward, the row above's descenders grew downward.
@@ -413,11 +414,8 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
 
         seq.push({
             recs: r.recs,
-
             origTop: r.top,
-
             h: r.hNow,
-
             gapBefore
         });
 
