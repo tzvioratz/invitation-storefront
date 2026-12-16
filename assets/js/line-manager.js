@@ -393,14 +393,11 @@ export function layoutPage(rows, extraLines, findRec, limitBottom, maxScale = MA
     rows.forEach((r, i) => {
         const gap = i ? Math.max(0, r.top - (rows[i - 1].top + rows[i - 1].hOrig)) : 0;
 
-                if (r.removed) {
-            // Keep the biggest gap around the removed line(s), so removing the last line
-            // of a paragraph doesn't pull the next paragraph up into it.
-            pending = Math.max(pending ?? 0, gap);
+        if (r.removed) {
+            if (pending === null) pending = gap;
+
             return;
         }
-
-        let gapBefore = seq.length ? Math.max(pending ?? 0, gap) : 0;
 
         let gapBefore = seq.length ? pending ?? gap : 0;
 
