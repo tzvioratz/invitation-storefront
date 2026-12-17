@@ -211,7 +211,6 @@ function addMixCard(matches) {
             <span class="format-label">Mix &amp; match</span>
             <h2>Create your own pairing</h2>
             <p>Choose the English side from one design and the Hebrew side from another.</p>
-            <small class="muted">Priced as the higher of the two designs.</small>
             <a class="button" href="${href}">Mix &amp; match</a>
         </div>`;
     $("#catalogGrid").append(card);
