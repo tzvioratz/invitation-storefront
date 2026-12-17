@@ -28,6 +28,7 @@ import { createFontPanel } from "./font-picker.js";
 import { showIpadNotice } from "./ipad-notice.js";
 import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
 import { onCatalogUpdate } from "./csv-loader.js";
+import { invitationFromUrl, mixPageUrl } from "./mix.js";
 
 initTour({ steps });
 showIpadNotice();
@@ -51,10 +52,13 @@ initPreviewControls();
 
 try {
     const data = await getStoreData();
-    editor.invitation = getInvitation(data, id);
+    // A design (?id=…) or a Mix & Match pairing (?en=…&he=…).
+    editor.invitation = invitationFromUrl(data, params);
     if (!editor.invitation) throw new Error("This invitation is not available.");
     $("#editorTitle").textContent = editor.invitation.title;
-    $("#returnLink").href = "../invitation/?id=" + encodeURIComponent(id);
+    $("#returnLink").href = editor.invitation.mix
+        ? mixPageUrl(editor.invitation.mix)
+        : "../invitation/?id=" + encodeURIComponent(id);
     // Make sure the invitation's pricing configuration is valid.
     validatePricing(editor.invitation);
 
@@ -213,7 +217,7 @@ try {
     updatePrice();
 
     editor.draft = initDraft({
-        templateId: editor.invitation.id,
+        templateId: editor.invitation.draftKey || editor.invitation.id,   // a pairing has its own draft
         root: document,
         bannerHost: $("#fieldControls").parentElement,
         getState: getDraftState,
@@ -250,7 +254,7 @@ async function applyCatalogUpdate() {
     if (catalogUpdating) return;
     catalogUpdating = true;
     try {
-        const fresh = getInvitation(await getStoreData(), id);
+        const fresh = invitationFromUrl(await getStoreData(), params);
         const freshAddOns = await getActiveAddOns();
         if (!fresh) return;   // no longer in the catalog: leave the editor as it is
 

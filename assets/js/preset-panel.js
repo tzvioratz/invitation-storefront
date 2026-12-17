@@ -1,14 +1,14 @@
 // preset-panel.js
 //
 // "Wording options": ready-made wordings for a block of lines (see wording-presets.js).
-// The choices sit next to the lines they change, in the wording list:
-//   - a block of several lines gets a bar above its first line ("Opening wording · … · Change ▾")
-//   - a single line gets an "Options ▾" link next to its label, beside "Advanced"
-// Either one opens the choices in a pop-up window (a sheet from the bottom on phones).
+// Each group gets a bar in the wording list, where its first line sits on the card
+// (or where it would be, if that line is tucked away). The bar opens the choices in a
+// pop-up window (a sheet from the bottom on phones). Click a wording to use it.
 //
-// Picking a wording rewrites the block's lines, adds or hides lines when it has more or fewer,
-// and keeps each line's look from the template line in that position. Names and other `values`
-// carry over from one wording to the next.
+// A group shows on a design that has enough of its lines (minFields, default 2, or 1 for a
+// one-line group). The wording fills the lines the design has, adds lines below when it has
+// more, and hides the leftover lines when it has fewer. Each line keeps the look of the
+// template line in that position. Names and other `values` carry over between wordings.
 //
 // The choice is kept in editor.presetState (saved with the draft):
 //   { [groupId]: { option, extraIds, slotOf, values } }
@@ -22,42 +22,69 @@ const VAR_RE = /\{(\w+)\}/g;
 const ONLY_VAR = /^\s*\{(\w+)\}\s*$/;
 
 const fieldOf = (id) => editor.rendered?.fields.find((f) => f.id === id);
+const hasField = (id) => !!fieldOf(id);
 const current = (id) => editor.wording[id] ?? fieldOf(id)?.defaultValue ?? "";
 const fillIn = (line, values) => line.replace(VAR_RE, (_, name) => values[name] ?? "");
 const chosenName = (group) => editor.presetState?.[group.id]?.option || "As designed";
-const pageOf = (group) => fieldOf(group.fields[0])?.occurrences[0]?.pageIndex ?? 0;
+
+// The group's lines that this design has.
+const presentFields = (group) => (group.fields || []).filter(hasField);
+
+// A value's line on this design: the first of its names the design has.
+// (A value can list alternatives: ["eng_kallah_parents", "eng_bride_parents"].)
+const valueField = (spec) => [].concat(spec).find(hasField) || [].concat(spec)[0];
+
+const pageOf = (group) => fieldOf(presentFields(group)[0])?.occurrences[0]?.pageIndex ?? 0;
 
 // ---------------------------------------------------------------------------
 // Which wordings, and what they say
 // ---------------------------------------------------------------------------
 
-// The groups that fit this invitation (it must have every line the group lists).
+const explained = new Set();   // groups already explained in the Console, so it's said once
+
+// The groups that fit this design.
 function groupsForThisCard() {
     const ids = new Set((editor.rendered?.fields || []).map((f) => f.id));
-    return WORDING_PRESETS.filter((g) =>
-        (!g.invitations || g.invitations.includes("*") || g.invitations.includes(editor.invitation?.id)) &&
-        g.fields?.length && g.fields.every((id) => ids.has(id)));
+    return WORDING_PRESETS.filter((g) => {
+        if (g.invitations && !g.invitations.includes("*") && !g.invitations.includes(editor.invitation?.id)) return false;
+
+        const listed = g.fields || [];
+        const have = listed.filter((id) => ids.has(id));
+        const need = g.minFields ?? Math.min(2, listed.length);
+        if (have.length && have.length >= need) return true;
+
+        const key = `${editor.invitation?.id}|${g.id}`;
+        if (!explained.has(key)) {
+            explained.add(key);
+            console.info(
+                `Wording options "${g.title}" not shown on "${editor.invitation?.id}": ` +
+                `it has ${have.length ? have.join(", ") : "none"} of ${listed.join(", ")}.\n` +
+                `Lines on this design: ${[...ids].join(", ")}`
+            );
+        }
+        return false;
+    });
 }
 
-// The block's lines in the order they sit on the card, top to bottom.
+// The group's lines on this design, in the order they sit on the card, top to bottom.
 function slotsOf(group) {
     const yOf = (id) => {
         const host = getLineHost(fieldOf(id)?.occurrences[0]?.node);
         const y = parseFloat(host?.getAttribute("y"));
         return Number.isFinite(y) ? y : Infinity;
     };
-    return [...group.fields].sort((a, b) => yOf(a) - yOf(b));
+    return presentFields(group).sort((a, b) => yOf(a) - yOf(b));
 }
 
 // The customer's names (etc.) for this block, wherever the last wording put them.
 function readValues(group) {
     const st = editor.presetState?.[group.id];
     const out = {};
-    for (const [name, fieldId] of Object.entries(group.values || {})) {
+    for (const [name, spec] of Object.entries(group.values || {})) {
         const at = st?.slotOf?.[name];
         if (at) out[name] = current(at);                                         // includes their edits since
         else if (st?.values && name in st.values) out[name] = st.values[name];   // not shown by that wording
-        else out[name] = current(fieldId);                                       // nothing picked yet
+        else out[name] = current(valueField(spec));                              // nothing picked yet
     }
     return out;
 }
@@ -68,7 +95,9 @@ function choicesFor(group) {
     const picked = editor.presetState?.[group.id]?.option ?? null;
 
     // "As designed" = the template's lines, with the customer's names in their own lines.
-    const named = Object.fromEntries(Object.entries(group.values || {}).map(([n, id]) => [id, values[n]]));
+    const named = Object.fromEntries(
+        Object.entries(group.values || {}).map(([n, spec]) => [valueField(spec), values[n]])
+    );
     const design = slotsOf(group).map((id) => named[id] || fieldOf(id)?.defaultValue || "");
 
     return [
@@ -86,23 +115,23 @@ export async function applyPreset(group, option) {
     const state = (editor.presetState ||= {});
     const values = readValues(group);   // read before anything changes
     const prev = state[group.id];
+    const slots = slotsOf(group);
 
     // Undo the previous wording for this block.
     (prev?.extraIds || []).forEach((id) => {
         removeLineFrom(editor, id);
         editor.revealedHidden.delete(id);
     });
-    group.fields.forEach((id) => restoreTemplateLine(editor, id));
+    slots.forEach((id) => restoreTemplateLine(editor, id));
 
     if (!option) {
         // The template's wording, with the customer's names back in their own lines.
-        group.fields.forEach((id) => delete editor.wording[id]);
-        for (const [name, fieldId] of Object.entries(group.values || {})) {
-            if (values[name]) editor.wording[fieldId] = values[name];
+        slots.forEach((id) => delete editor.wording[id]);
+        for (const [name, spec] of Object.entries(group.values || {})) {
+            if (values[name]) editor.wording[valueField(spec)] = values[name];
         }
         delete state[group.id];
     } else {
-        const slots = slotsOf(group);
         const extraIds = [];
         const slotOf = {};
         let ref = slots[slots.length - 1];
@@ -178,6 +207,7 @@ export function addPresetControls(container, sections) {
         }
     });
 }
+
 // ---------------------------------------------------------------------------
 // The pop-up window
 // ---------------------------------------------------------------------------
@@ -199,7 +229,7 @@ function openPresetPopup(anchor, group) {
         hooks.redraw?.();
     }
 
-    const single = group.fields.length === 1;
+    const single = presentFields(group).length === 1;
     const pop = el("div", "preset-pop" + (single ? " is-compact" : ""));
     pop.setAttribute("role", "dialog");
     pop.setAttribute("aria-label", group.title || "Wording options");
@@ -217,8 +247,8 @@ function openPresetPopup(anchor, group) {
     const useFont = (node) => { if (font && !/var\(/.test(font)) node.style.fontFamily = font; };
 
     const choose = async (option) => {
-        close(false);
-        await applyPreset(group, option);   // rebuilds the wording list (and this group's bar/link)
+        close();
+        await applyPreset(group, option);   // rebuilds the wording list (and this group's bar)
     };
 
     choicesFor(group).forEach(({ name, lines, option, picked }) => {
@@ -242,8 +272,8 @@ function openPresetPopup(anchor, group) {
         card.type = "button";
         card.setAttribute("aria-pressed", String(picked));
 
-        const name_ = el("span", "preset-name", name);
-        if (picked) name_.append(el("span", "preset-row-check", " \u2713"));
+        const title = el("span", "preset-name", name);
+        if (picked) title.append(el("span", "preset-row-check", " \u2713"));
 
         const text = el("span", "preset-lines");
         useFont(text);
@@ -253,14 +283,14 @@ function openPresetPopup(anchor, group) {
             text.append(line);
         });
 
-        card.append(name_, text);
+        card.append(title, text);
         card.addEventListener("click", () => { if (!picked) choose(option); else close(); });
         list.append(card);
     });
 
     pop.append(head, list);
 
-    // Next to the bar/link on a computer; a sheet from the bottom on a phone.
+    // Next to the bar on a computer; a sheet from the bottom on a phone.
     function place() {
         if (!anchor.isConnected) return close();   // the wording list was rebuilt
         if (innerWidth < 600) {
@@ -304,9 +334,8 @@ function openPresetPopup(anchor, group) {
     addEventListener("resize", place);
     addEventListener("scroll", place, true);
 
-    const selected = pop.querySelector(".is-selected");
-    selected?.scrollIntoView({ block: "nearest" });
-        (pop.querySelector(".preset-row:not(.is-selected), .preset-card:not(.is-selected)") || x)
+    pop.querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
+    (pop.querySelector(".preset-row:not(.is-selected), .preset-card:not(.is-selected)") || x)
         .focus({ preventScroll: true });
 }
 

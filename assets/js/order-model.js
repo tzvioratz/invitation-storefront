@@ -99,7 +99,8 @@ export function initReviewButton() {
 
     // Save pending order.
     window.pendingOrder = {
-        invitationId: invitationId,
+        invitationId: editor.invitation.id,     // a pairing: the design it's priced as
+        mix: editor.invitation.mix || null,     // { english, hebrew } for Mix & Match
         selection: editor.selection,
         wording: editor.wording,
         fieldStyles: { ...editor.fieldStyles },

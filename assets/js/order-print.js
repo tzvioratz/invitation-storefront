@@ -19,6 +19,8 @@ import { rotateView, viewRotationFor } from "./rotation.js";
 import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
 import { mountEventPicker } from "./event-autofill.js";
 import { restoreControls } from "./draft-store.js";
+import { mixInvitation } from "./mix.js";
+
 
 // Shown at the top of every invoice. Fill these in.
 const BUSINESS = {
@@ -38,7 +40,7 @@ const ORDER_COLUMNS = [
     "Paper Adjustment", "Customization Fee", "Intermediate Premium", "Adjusted Unit Price",
     "Effective Price Per Invitation", "Add-ons JSON", "Add-on Total", "customFields",
     "Add-ons JSON",	"Add-on Total",	"customFields", "Field Styles JSON", "DesignBaseFees", 
-    "Extra Lines JSON", "Removed Fields JSON", "Monogram JSON","Font Map JSON"
+    "Extra Lines JSON", "Removed Fields JSON", "Monogram JSON","Font Map JSON", "Mix JSON"
 ];
 
 const SHEET_SIZES = {
@@ -171,6 +173,9 @@ function normalizeOrder(raw) {
     
     const fontMap = safeJSON(raw["Font Map JSON"], {});
     if (fontMap.error) warnings.push("Font Map JSON could not be read (" + fontMap.error + ").");
+    
+    const mix = safeJSON(raw["Mix JSON"], null);
+    if (mix.error) warnings.push("Mix JSON could not be read (" + mix.error + ").");
 
     return {
         raw,
@@ -189,6 +194,8 @@ function normalizeOrder(raw) {
         removedFields: sanitizeRemovedFields(removed.value),
         monogram: parseMonogram(mono.value),
         fontMap: sanitizeFontMap(fontMap.value),
+        mix: mix.value && typeof mix.value === "object" && mix.value.english && mix.value.hebrew
+        ? { english: String(mix.value.english), hebrew: String(mix.value.hebrew) } : null,
         addOns: Array.isArray(addOns.value) ? addOns.value : []
         
     };
@@ -264,6 +271,18 @@ async function loadOrder(o) {
         return;
     }
 
+        // Mix & Match: the saved design with its English and Hebrew pages swapped in.
+    if (o.mix) {
+        const byId = (x) => store.invitations.find((i) => i.id === x);
+        const mixed = mixInvitation(byId(o.mix.english), byId(o.mix.hebrew), invitation);
+        if (!mixed) {
+            status.textContent = `This Mix & Match uses "${o.mix.english}" and "${o.mix.hebrew}", ` +
+                "but one of them, or its English/Hebrew page, is no longer in the catalog.";
+            return;
+        }
+        invitation = mixed;
+    }
+    
     order = o;
     selection = { ...o.selection };
     OPTION_GROUPS.forEach(([key, , listKey]) => {

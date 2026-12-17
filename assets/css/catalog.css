@@ -262,3 +262,40 @@
 .detail-layout > div:has(> #detailPages) {
     overflow: visible !important;
 }
+
+/* Mix & Match card */
+.mix-card .catalog-art {
+    text-decoration: none;
+    background: linear-gradient(135deg, #f3f0e9, #e9e1d2);
+}
+.mix-art { position: relative; width: 230px; height: 300px; }
+.mix-art span {
+    position: absolute;
+    top: 20px;
+    display: grid;
+    place-items: center;
+    width: 140px;
+    height: 210px;
+    background: #fff;
+    box-shadow: 0 5px 16px rgba(0, 0, 0, .13);
+    font: 500 22px "Cormorant Garamond", serif;
+    color: #806b49;
+}
+.mix-art span:first-child { left: 0; transform: rotate(-6deg); }
+.mix-art span:nth-child(2) { right: 0; top: 60px; transform: rotate(5deg); }
+.mix-art i {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    z-index: 2;
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: var(--navy);
+    color: #fff;
+    font-size: 20px;
+    font-style: normal;
+    transform: translate(-50%, -50%);
+}

@@ -3,6 +3,7 @@ import { onCatalogUpdate } from "./csv-loader.js";
 import { renderInvitation } from "./template-renderer.js";
 import { getPriceRange, money } from "./pricing.js";
 import { viewRotationFor, rotateView, rotatePagesToFit  } from "./rotation.js";
+import { isMixable } from "./mix.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -102,7 +103,7 @@ async function render() {
         $("#catalogMessage").textContent = "No matching designs. Try clearing one or both filters.";
     }
 
-    await Promise.all(matches.map(async (i) => {
+    const jobs = matches.map(async (i) => {
         const catalogStart = performance.now();
         console.log(
     `ALL CATALOG PREVIEWS: ${(performance.now() - catalogStart).toFixed(0)}ms`
@@ -181,7 +182,39 @@ console.log(
         } catch (e) {
             art.textContent = "Preview unavailable";
         }
-    }));
+    });
+    addMixCard(matches);   // after the designs (the cards above are already in the grid)
+    await Promise.all(jobs);
+}
+
+// The Mix & Match card, after the designs. Shown when at least two of the designs listed
+// have both an English and a Hebrew side and share an occasion.
+function addMixCard(matches) {
+    const counts = new Map();
+    matches.filter(isMixable).forEach((i) =>
+        i.occasions.forEach((o) => counts.set(o, (counts.get(o) || 0) + 1)));
+
+    const chosen = $("#occasionFilter").value;
+    const occasion = chosen
+        ? (counts.get(chosen) >= 2 ? chosen : null)
+        : [...counts].filter(([, n]) => n >= 2).sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (!occasion) return;
+
+    const href = `../mix/?occasion=${encodeURIComponent(occasion)}`;
+    const card = document.createElement("article");
+    card.className = "catalog-card mix-card";
+    card.innerHTML = `
+        <a class="catalog-art" href="${href}" tabindex="-1" aria-hidden="true">
+            <div class="mix-art"><span>English</span><span>עברית</span><i>\u21C4</i></div>
+        </a>
+        <div class="catalog-info">
+            <span class="format-label">Mix &amp; match</span>
+            <h2>Create your own pairing</h2>
+            <p>Choose the English side from one design and the Hebrew side from another.</p>
+            <small class="muted">Priced as the higher of the two designs.</small>
+            <a class="button" href="${href}">Mix &amp; match</a>
+        </div>`;
+    $("#catalogGrid").append(card);
 }
 
 // Add arrows and page dots to an invitation preview
