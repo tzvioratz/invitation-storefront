@@ -1078,7 +1078,45 @@ function drawPageView() {
 // Print settings
 // ------------------------------------------------------------
 
+// 7-up response cards (4⅝ × 3⅜) on a Legal sheet, placed against the top and left edges
+// so the stack needs only 9 straight cuts (see the cut guide):
+//   left strip  (4⅝" wide): 4 upright cards stacked from the top, ½" scrap at the bottom
+//   right strip (3⅜" wide): 3 sideways cards stacked from the top, ⅛" scrap at the bottom
+//   ½" scrap down the right side
+// Each cell is in inches from the sheet's top-left corner.
+const RESPONSE_W = 4.625, RESPONSE_H = 3.375;
+const SEVEN_UP = {
+    sheet: [8.5, 14],
+    cells: [
+        ...[0, 1, 2, 3].map(i => ({ x: 0, y: i * RESPONSE_H, w: RESPONSE_W, h: RESPONSE_H })),
+        ...[0, 1, 2].map(i => ({ x: RESPONSE_W, y: i * RESPONSE_W, w: RESPONSE_H, h: RESPONSE_W }))
+    ],
+    cutGuide:
+        "Cut order: 1) trim ½\" off the right (sheet is now 8\" wide). " +
+        "2) cut 4⅝\" from the left edge. " +
+        "3–6) left strip: cut 3⅜\" from the top four times, ½\" scrap left over. " +
+        "7–9) right strip: cut 4⅝\" from the top three times, ⅛\" scrap left over. " +
+        "Every measurement is from the edge you just cut."
+};
+const isSevenUp = () => $("#upMode").value === "7";
+
 function getSettings() {
+    // 7-up has a fixed sheet, card size and placement: no margin, no gap.
+    if (isSevenUp()) {
+        const [sw, sh] = SEVEN_UP.sheet;
+        return {
+            sw, sh, cw: RESPONSE_W, ch: RESPONSE_H,
+            layout: { cols: 2, rows: 4, cells: SEVEN_UP.cells },
+            fit: $("#cardFit").value,
+            margin: 0,
+            gap: 0,
+            mode: $("#printMode").value,
+            extra: Math.round(num("#extraCopies", 0)),
+            marks: $("#cropMarks").checked,
+            labels: $("#sheetLabels").checked
+        };
+    }
+
     const sizeKey = $("#sheetSize").value;
     let [w, h] = sizeKey === "Custom"
         ? [num("#sheetW", 8.5, 1), num("#sheetH", 11, 1)]
@@ -1135,6 +1173,9 @@ function getSettings() {
 }
 
 function computeGrid(s) {
+    if (s.layout?.cells) {
+        return { ...s.layout, perSheet: s.layout.cells.length };
+    }
     if (s.layout) {
         return { ...s.layout, perSheet: s.layout.cols * s.layout.rows };
     }
@@ -1601,12 +1642,33 @@ function printArtRatio() {
     return a.w / a.h;
 }
 
-function makeCardArt(element, s) {
+// w, h: the card's size in inches (defaults to the settings' card size).
+// A card that lies the other way from its artwork (a sideways 7-up cell) gets the
+// artwork turned a quarter turn, so it fills the card instead of shrinking.
+function makeCardArt(element, s, w = s.cw, h = s.ch) {
+    const art = artSize(element);
+    const turn = w !== h && art.w !== art.h && (w > h) !== (art.w > art.h);
+    if (!turn) return drawCardArt(element, s, w, h);
+
+    // Lay the artwork out on an h × w card, then turn it clockwise into the w × h cell.
+    const box = el("div", "print-card-art");
+    const inner = drawCardArt(element, s, h, w);
+    Object.assign(inner.style, {
+        inset: "auto", left: "0", top: "0",
+        width: h + "in", height: w + "in",
+        transformOrigin: "0 0",
+        transform: `translateX(${w}in) rotate(90deg)`
+    });
+    box.append(inner);
+    return box;
+}
+
+function drawCardArt(element, s, w, h) {
     const box = el("div", "print-card-art");
     const clone = element.cloneNode(true);
     const art = artSize(element);
 
-    const wpx = s.cw * PX_PER_IN, hpx = s.ch * PX_PER_IN;
+    const wpx = w * PX_PER_IN, hpx = h * PX_PER_IN;
     let sx, sy, left = 0, top = 0;
 
     if (s.fit === "stretch") {
@@ -1670,6 +1732,15 @@ function renderSheets() {
     // In N-up mode the card size comes from the layout, so the inputs only display it.
     ["#cardW", "#cardH"].forEach(id => { $(id).disabled = !!s.layout; });
 
+    // 7-up fixes the sheet, card size, margin and gap.
+    const seven = !!s.layout?.cells;
+    ["#sheetSize", "#sheetOrientation", "#sheetW", "#sheetH", "#sheetMargin", "#cardGap"]
+        .forEach(id => { $(id).disabled = seven; });
+    if (seven) {
+        $("#cardW").value = RESPONSE_W;
+        $("#cardH").value = RESPONSE_H;
+    }
+
     const container = $("#sheets");
     container.replaceChildren();
 
@@ -1709,11 +1780,20 @@ function renderSheets() {
         });
     }
 
-    summary.textContent =
-        `${grid.cols} × ${grid.rows} = ${grid.perSheet} per sheet · ${plan.length} sheet${plan.length === 1 ? "" : "s"} total`;
+    const totalSheets = `${plan.length} sheet${plan.length === 1 ? "" : "s"} total`;
+    summary.textContent = seven
+        ? `7 response cards (4⅝ × 3⅜ in) per Legal sheet · ${totalSheets}. ${SEVEN_UP.cutGuide}`
+        : `${grid.cols} × ${grid.rows} = ${grid.perSheet} per sheet · ${totalSheets}`;
 
     // Warnings
-    if (s.layout && (s.margin > 0 || s.gap > 0)) {
+    if (seven) {
+        warnings.push(
+            "The cards touch the top and left edges of the sheet. Use a printer that prints borderless (edge to edge), " +
+            "or keep the artwork's important parts away from those edges."
+        );
+    }
+
+    if (!seven && s.layout && (s.margin > 0 || s.gap > 0)) {
         warnings.push(
             `Each card prints at ${s.cw.toFixed(2)} × ${s.ch.toFixed(2)} in. For full-size cells ` +
             `(for example 4.25 × 5.5 in for 4-up on Letter), set the margin and gap to 0. Crop marks then won't show.`
@@ -1721,7 +1801,17 @@ function renderSheets() {
     }
 
         const artRatio = printArtRatio();
-    if (Math.abs(s.cw / s.ch - artRatio) / artRatio > 0.01) {
+    if (seven) {
+        // Sideways cells turn the artwork, so only the long-to-short proportion matters.
+        const artLong = Math.max(artRatio, 1 / artRatio);
+        const cardLong = RESPONSE_W / RESPONSE_H;
+        if (Math.abs(cardLong - artLong) / artLong > 0.01) {
+            warnings.push(
+                `The artwork's proportions don't match the 4⅝ × 3⅜ in response card. ` +
+                `"Fit" leaves blank space and "Stretch" distorts it.`
+            );
+        }
+    } else if (Math.abs(s.cw / s.ch - artRatio) / artRatio > 0.01) {
         const matching = (s.ch * artRatio).toFixed(2);
         warnings.push(
             `The artwork's proportions don't match the ${s.cw} × ${s.ch} in card. "Fit" leaves blank space and "Stretch" distorts it. ` +
@@ -1731,7 +1821,9 @@ function renderSheets() {
 
     const room = Math.min(s.gap / 2, s.margin) - 0.03 - 0.01;
     const markLength = Math.min(0.15, room);
-    if (s.marks && markLength < 0.04) {
+    if (seven) {
+        if (s.marks) warnings.push("Crop marks aren't used for 7-up: the cards touch each other and the sheet edges. Cut by measuring (see the cut order above).");
+    } else if (s.marks && markLength < 0.04) {
         warnings.push("Crop marks need at least 0.1 in of gap between cards and 0.1 in of margin. They are hidden for now.");
     }
 
@@ -1755,10 +1847,23 @@ function renderSheets() {
         sheet.style.height = `calc(${s.sh}in - 0.5px)`;
 
         cards.forEach(({ item }, i) => {
+            const card = el("div", "print-card");
+
+            if (seven) {
+                // Fixed cells against the sheet edges; sideways cells turn the artwork.
+                const cell = grid.cells[i];
+                card.style.left = cell.x + "in";
+                card.style.top = cell.y + "in";
+                card.style.width = cell.w + "in";
+                card.style.height = cell.h + "in";
+                card.append(makeCardArt(item.element, s, cell.w, cell.h));
+                sheet.append(card);
+                return;
+            }
+
             const col = i % grid.cols;
             const row = Math.floor(i / grid.cols);
 
-            const card = el("div", "print-card");
             card.style.left = (offX + col * (s.cw + s.gap)) + "in";
             card.style.top = (offY + row * (s.ch + s.gap)) + "in";
             card.style.width = s.cw + "in";
@@ -1773,8 +1878,14 @@ function renderSheets() {
             const names = s.mode === "proof"
                 ? "Proof"
                 : cards[0].item.label;
-            sheet.append(el("div", "sheet-label",
-                `${order.reference} · ${names} · Sheet ${sheetIndex + 1} of ${sheetsToDraw.length}`));
+            const label = el("div", "sheet-label",
+                `${order.reference} · ${names} · Sheet ${sheetIndex + 1} of ${sheetsToDraw.length}`);
+            // 7-up: keep the label inside the ½" scrap under the left strip.
+            if (seven) Object.assign(label.style, {
+                maxWidth: (RESPONSE_W - 0.35) + "in", overflow: "hidden",
+                whiteSpace: "nowrap", textOverflow: "ellipsis"
+            });
+            sheet.append(label);
         }
 
 
@@ -1830,6 +1941,11 @@ function correctedAddOns() {
 // ------------------------------------------------------------
 
 function onSettingsChange() {
+    // 7-up is Legal portrait only: show that in the sheet controls too.
+    if (isSevenUp()) {
+        $("#sheetSize").value = "Legal";
+        $("#sheetOrientation").value = "portrait";
+    }
     $$custom();
     saveSettings();
     renderSheets();
