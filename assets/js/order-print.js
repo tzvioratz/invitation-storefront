@@ -7,7 +7,6 @@ import { $, el, esc, debounce, svgOf, lineButton, highlightField } from "./dom.j
 import { createAdvancedControls } from "./field-advanced.js";
 import { getLineHost, createExtraLine, removeExtraLine, copyLineStyle } from "./line-manager.js";
 import { CONFIG } from "./config.js";
-import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram } from "./monogram.js";
 import { mountMonogramPanel } from "./monogram-panel.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
 import { applyFontMap , createFontPanel, ensureFontLoaded, chosenFont } from "./font-picker.js";
@@ -676,7 +675,7 @@ function buildOptionControls() {
         });
         select.value = selection[key];
 
-        se        selct.addEventListener("change", async () => {
+        select.addEventListener("change", async () => {
             selection[key] = select.value;
             if (key === "format") {
                 // Switch to a paper this format offers, and show only its papers.
