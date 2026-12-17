@@ -1,28 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg"
-     width="5.5in"
-     height="4.25in"
-     viewBox="0 0 396 306">
-  <metadata>
-    <font-declaration
-      data-font-family="Archivo"
-      data-font-provider="google"
-      data-font-source="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,400&amp;display=swap"
-      data-font-weight="400"
-      data-font-style="normal" />
-  </metadata>
-  <defs>
-    <style type="text/css"><![CDATA[
-@import url("https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@125,400&display=swap");
-    ]]></style>
-  </defs>
-
-  <rect x="0" y="0" width="396" height="306" fill="#ffffff" />
-
-  <text id="eng_rsvp_heading" data-field="eng_rsvp_heading" data-label="RSVP Heading" data-editor-hidden="true" x="198.8" y="63" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="middle">YOUR PRESENCE WILL ENHANCE OUR SIMCHA</text>
-
-  <line x1="47" y1="197" x2="343" y2="197" stroke="#000000" stroke-width="0.6" />
-
-  <text id="eng_rsvp_will" data-field="eng_rsvp_will" data-label="RSVP Wording (Before Blank)" data-editor-hidden="true" x="119" y="242" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">WILL</text>
-  <line x1="157" y1="242" x2="223" y2="242" stroke="#000000" stroke-width="0.6" />
-  <text id="eng_rsvp_attend" data-field="eng_rsvp_attend" data-label="RSVP Wording (After Blank)" data-editor-hidden="true" x="228" y="242" font-family="Archivo, sans-serif" font-size="8.5" font-weight="400" font-style="normal" font-stretch="125%" letter-spacing="1.6" fill="#000000" text-anchor="start">ATTEND</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="4.625in" height="3.375in" viewBox="0 0 333 243">
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@500&display=swap");
+  ]]></style>
+</defs>
+    <rect x="0" y="0" width="333" height="243" fill="#ffffff"/>
+    <text x="166.5" y="44" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a" text-anchor="middle">YOUR PRESENCE WILL ENHANCE OUR SIMCHA</text>
+    <line x1="40" y1="118" x2="293" y2="118" stroke="#1a1a1a" stroke-width="0.6"/>
+    <line x1="40" y1="150" x2="76" y2="150" stroke="#1a1a1a" stroke-width="0.6"/>
+    <text x="82" y="149" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a">WILL ATTEND DINNER</text>
+    <line x1="40" y1="174" x2="76" y2="174" stroke="#1a1a1a" stroke-width="0.6"/>
+    <text x="82" y="173" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a">CHUPAH/SIMCHAS CHOSSON V’KALLAH</text>
+    <line x1="40" y1="198" x2="76" y2="198" stroke="#1a1a1a" stroke-width="0.6"/>
+    <text x="82" y="197" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a">WILL BE UNABLE TO ATTEND</text>
 </svg>
