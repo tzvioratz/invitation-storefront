@@ -1043,7 +1043,7 @@ function drawPageView() {
         b.type = "button";
 
         const frame = el("div", "thumb-frame");
-        frame.append(p.element.cloneNode(true));
+        frame.append(uniqueIds(p.element.cloneNode(true)));
         b.append(frame, el("span", "thumb-label", p.shortLabel));
 
         b.addEventListener("click", () => { activePiece = i; drawPageView(); });
@@ -1053,7 +1053,7 @@ function drawPageView() {
     });
 
     const piece = pieces[activePiece];
-    const clone = piece.element.cloneNode(true);
+    const clone = uniqueIds(piece.element.cloneNode(true));
     large.append(clone);
     centerAnchoredText(clone);
     rotateView(clone, viewRotationFor(piece.element));
@@ -1698,9 +1698,50 @@ function makeCardArt(element, s, w = s.cw, h = s.ch) {
     return box;
 }
 
+// Every preview on this page is a copy of the same template page, so they share IDs.
+// SVG looks an ID up across the whole page and takes the first match: curved text
+// (<textPath href="#curve">), clip paths and gradients in one copy would then use another
+// copy's shapes, often from a different page, and land in the wrong spot. Printing hides
+// the other previews, which is why the printout was right. Each copy gets its own IDs.
+let copyCount = 0;
+const KEEP_IDS = new Set(["monogram-layer", "monogram-ui"]);
+function uniqueIds(root) {
+    const suffix = `__p${++copyCount}`;
+    const map = new Map();
+    const all = [root, ...root.querySelectorAll("*")];
+
+    all.forEach(node => {
+        // The monogram code finds its layer by these fixed IDs (monogram.js): keep them.
+        if (!node.id || KEEP_IDS.has(node.id)) return;
+        map.set(node.id, node.id + suffix);
+        node.id += suffix;
+    });
+    if (!map.size) return root;
+
+    const swapUrls = (text) => text.replace(/url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g,
+        (m, q, id) => map.has(id) ? `url(${q}#${map.get(id)}${q})` : m);
+
+    all.forEach(node => {
+        [...(node.attributes || [])].forEach(attr => {
+            const v = attr.value;
+            if ((attr.localName === "href") && v.startsWith("#") && map.has(v.slice(1))) {
+                attr.value = "#" + map.get(v.slice(1));
+            } else if (v.includes("url(")) {
+                attr.value = swapUrls(v);
+            }
+        });
+        // <style> rules: url(#id) and #id selectors
+        if (node.localName === "style") {
+            node.textContent = swapUrls(node.textContent)
+                .replace(/#([A-Za-z_][\w-]*)/g, (m, id) => map.has(id) ? "#" + map.get(id) : m);
+        }
+    });
+    return root;
+}
+
 function drawCardArt(element, s, w, h) {
     const box = el("div", "print-card-art");
-    const clone = element.cloneNode(true);
+    const clone = uniqueIds(element.cloneNode(true));
     const art = artSize(element);
 
     const wpx = w * PX_PER_IN, hpx = h * PX_PER_IN;
@@ -2257,3 +2298,4 @@ function applyMonogramEverywhere() {
         if (thumb) renderMonogram(thumb, monogram, p.pageIndex);
     });
 }
+
