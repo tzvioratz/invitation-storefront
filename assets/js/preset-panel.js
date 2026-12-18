@@ -17,6 +17,8 @@ import { editor, hooks } from "./editor-state.js";
 import { el } from "./dom.js";
 import { WORDING_PRESETS } from "./wording-presets.js";
 import { addLineTo, removeLineFrom, hideTemplateLine, restoreTemplateLine, getLineHost } from "./line-manager.js";
+import { updateRenderedWording } from "./template-renderer.js";
+import { applyCase, detectCase } from "./text-case.js";
 
 const VAR_RE = /\{(\w+)\}/g;
 const ONLY_VAR = /^\s*\{(\w+)\}\s*$/;
@@ -88,6 +90,63 @@ function readValues(group) {
     }
     return out;
 }
+// ---------------------------------------------------------------------------
+// Letter case for a block
+// ---------------------------------------------------------------------------
+
+// Every line of the block on the card: its own lines, then any lines a wording added.
+function blockLineIds(group) {
+    return [...slotsOf(group), ...(editor.presetState?.[group.id]?.extraIds || [])];
+}
+
+// "Match design": each line in the case of the template line in its spot
+// (added lines follow the block's last line). { lineId: "upper" | "lower" | "" }
+function matchCases(group) {
+    const slots = slotsOf(group);
+    return Object.fromEntries(blockLineIds(group).map((id, i) =>
+        [id, detectCase(fieldOf(slots[Math.min(i, slots.length - 1)])?.defaultValue)]));
+}
+
+function setLineCase(id, mode) {
+    const style = { ...(editor.fieldStyles[id] || {}) };
+    if (mode) style.textCase = mode; else delete style.textCase;
+    if (Object.keys(style).length) editor.fieldStyles[id] = style;
+    else delete editor.fieldStyles[id];
+}
+
+// mode: "match", "upper", "title" or "lower".
+function setBlockCase(group, mode) {
+    const match = matchCases(group);
+    blockLineIds(group).forEach((id) => setLineCase(id, mode === "match" ? match[id] : mode));
+}
+
+// The block's case now: "match", one of the others, or null when its lines differ.
+function blockCase(group) {
+    const ids = blockLineIds(group);
+    const now = ids.map((id) => editor.fieldStyles[id]?.textCase || "");
+    const match = matchCases(group);
+    if (ids.every((id, i) => now[i] === match[id])) return "match";
+    return now[0] && now.every((v) => v === now[0]) ? now[0] : null;
+}
+
+// The case the i-th line of a wording would show in (for the preview cards).
+function caseForIndex(group, i) {
+    const c = blockCase(group);
+    if (c === "match") {
+        const slots = slotsOf(group);
+        return detectCase(fieldOf(slots[Math.min(i, slots.length - 1)])?.defaultValue);
+    }
+    return c || "";
+}
+
+// Does this group have English text (so letter case matters)?
+function groupHasLatin(group) {
+    return [
+        ...group.options.flatMap((o) => o.lines),
+        ...slotsOf(group).map((id) => fieldOf(id)?.defaultValue || "")
+    ].some((t) => /[A-Za-z]/.test(t));
+}
+
 
 // Every choice for a group, as the customer would see it now: [{ name, lines, option, picked }]
 function choicesFor(group) {
@@ -153,7 +212,11 @@ export async function applyPreset(group, option) {
 
         state[group.id] = { option: option.name, extraIds, slotOf, values };
     }
-
+    
+    // First wording for this block: match the design's case, so a wording written in
+    // lowercase shows in capitals on a design whose lines are in capitals.
+    if (!blockLineIds(group).some((id) => editor.fieldStyles[id]?.textCase)) setBlockCase(group, "match");
+    
     // Show the block's page, redraw (this also rebuilds the wording list), and save the draft.
     editor.activePage = pageOf(group);
     await hooks.refresh();
@@ -245,50 +308,94 @@ function openPresetPopup(anchor, group) {
     const list = el("div", "preset-pop-list");
     const font = fieldOf(slotsOf(group)[0])?.styleDefaults?.fontFamily || "";
     const useFont = (node) => { if (font && !/var\(/.test(font)) node.style.fontFamily = font; };
+    let caseChanged = false;
 
     const choose = async (option) => {
         close();
         await applyPreset(group, option);   // rebuilds the wording list (and this group's bar)
     };
 
-    choicesFor(group).forEach(({ name, lines, option, picked }) => {
-        if (single) {
-            // One line: a short list, click a wording to use it.
-            const row = el("button", "preset-row" + (picked ? " is-selected" : ""));
-            row.type = "button";
-            const text = el("span", "preset-row-text", lines[0] || "");
-            text.dir = "auto";
+    // The choices, shown in the block's letter case.
+    function fillList() {
+        list.replaceChildren();
+        choicesFor(group).forEach(({ name, lines, option, picked }) => {
+            const shown = lines.map((l, i) => applyCase(l, caseForIndex(group, i)));
+
+            if (single) {
+                // One line: a short list, click a wording to use it.
+                const row = el("button", "preset-row" + (picked ? " is-selected" : ""));
+                row.type = "button";
+                const text = el("span", "preset-row-text", shown[0] || "");
+                text.dir = "auto";
+                useFont(text);
+                row.append(text);
+                if (!option) row.append(el("span", "preset-row-note", "as designed"));
+                if (picked) row.append(el("span", "preset-row-check", "\u2713"));
+                row.addEventListener("click", () => { if (!picked) choose(option); else close(); });
+                list.append(row);
+                return;
+            }
+
+            // A block: the whole card is the button.
+            const card = el("button", "preset-card" + (picked ? " is-selected" : ""));
+            card.type = "button";
+            card.setAttribute("aria-pressed", String(picked));
+
+            const title = el("span", "preset-name", name);
+            if (picked) title.append(el("span", "preset-row-check", " \u2713"));
+
+            const text = el("span", "preset-lines");
             useFont(text);
-            row.append(text);
-            if (!option) row.append(el("span", "preset-row-note", "as designed"));
-            if (picked) row.append(el("span", "preset-row-check", "\u2713"));
-            row.addEventListener("click", () => { if (!picked) choose(option); else close(); });
-            list.append(row);
-            return;
-        }
+            shown.forEach((l) => {
+                const line = el("span", "preset-line", l);
+                line.dir = "auto";
+                text.append(line);
+            });
 
-        // A block: the whole card is the button, like the short list.
-        const card = el("button", "preset-card" + (picked ? " is-selected" : ""));
-        card.type = "button";
-        card.setAttribute("aria-pressed", String(picked));
-
-        const title = el("span", "preset-name", name);
-        if (picked) title.append(el("span", "preset-row-check", " \u2713"));
-
-        const text = el("span", "preset-lines");
-        useFont(text);
-        lines.forEach((l) => {
-            const line = el("span", "preset-line", l);
-            line.dir = "auto";
-            text.append(line);
+            card.append(title, text);
+            card.addEventListener("click", () => { if (!picked) choose(option); else close(); });
+            list.append(card);
         });
+    }
 
-        card.append(title, text);
-        card.addEventListener("click", () => { if (!picked) choose(option); else close(); });
-        list.append(card);
-    });
+    // Letter case for the whole block (only for wordings with English text).
+    let caseRow = null;
+    if (groupHasLatin(group)) {
+        caseRow = el("div", "preset-case-row");
+        caseRow.append(el("span", "preset-case-label", "Letters"));
+        const box = el("div", "case-choices");
+        const choices = [
+            ["match", "Match design", "Like the design's own lines"],
+            ["upper", "ABC", "ALL CAPS"],
+            ["title", "Abc", "Title Case"],
+            ["lower", "abc", "lowercase"]
+        ];
+        const buttons = choices.map(([value, text, title]) => {
+            const b = el("button", "", text);
+            b.type = "button";
+            b.title = title;
+            b.setAttribute("aria-label", title);
+            b.addEventListener("click", () => {
+                setBlockCase(group, value);
+                updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+                hooks.redraw?.();
+                caseChanged = true;
+                showCaseButtons();
+                fillList();
+            });
+            box.append(b);
+            return [b, value];
+        });
+        const showCaseButtons = () => {
+            const c = blockCase(group);
+            buttons.forEach(([b, value]) => b.setAttribute("aria-pressed", String(value === c)));
+        };
+        showCaseButtons();
+        caseRow.append(box);
+    }
 
-    pop.append(head, list);
+    fillList();
+    pop.append(...[head, caseRow, list].filter(Boolean));
 
     // Next to the bar on a computer; a sheet from the bottom on a phone.
     function place() {
@@ -323,6 +430,12 @@ function openPresetPopup(anchor, group) {
         document.removeEventListener("keydown", onKey);
         removeEventListener("resize", place);
         removeEventListener("scroll", place, true);
+        // A case change: refresh the lines' Advanced panels and save the draft.
+        if (caseChanged) {
+            caseChanged = false;
+            hooks.rebuildFields?.();
+            document.dispatchEvent(new Event("draft:changed"));
+        }
     }
 
     closeOpen = close;

@@ -1,0 +1,2247 @@
+import { getStoreData } from "./data.js";
+import { loadAddOnData } from "./addons-data.js";
+import { renderInvitation, updateRenderedWording, ensureGoogleFont, centerAnchoredText, loadSvgFonts } from "./template-renderer.js";
+import { sanitizeFieldStyles, setFieldStyle, getHiddenFieldGroups } from "./field-discovery.js";
+import { sanitizeExtraLines, sanitizeRemovedFields,  addLineTo, removeLineFrom, hideTemplateLine, restoreTemplateLine } from "./line-manager.js";
+import { $, el, esc, debounce, svgOf, lineButton, highlightField } from "./dom.js";
+import { createAdvancedControls } from "./field-advanced.js";
+import { getLineHost, createExtraLine, removeExtraLine, copyLineStyle } from "./line-manager.js";
+import { CONFIG } from "./config.js";
+import { mountMonogramPanel } from "./monogram-panel.js";
+import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
+import { applyFontMap , createFontPanel, ensureFontLoaded, chosenFont } from "./font-picker.js";
+import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
+import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
+import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
+import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram } from "./monogram.js";
+import { rotateView, viewRotationFor } from "./rotation.js";
+import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
+import { mountEventPicker } from "./event-autofill.js";
+import { restoreControls } from "./draft-store.js";
+import { mixInvitation } from "./mix.js";
+
+
+// Shown at the top of every invoice. Fill these in.
+const BUSINESS = {
+    name: "Simchatations",
+    email: "help@simchatations.com",       // e.g. "orders@yourdomain.com"
+    phone: "224-212-0860",       // e.g. "(555) 555-5555"
+    address: ""      // e.g. "123 Main Street\nLakewood, NJ 08701"
+};
+
+// Template pages are always drawn 400 x 600 CSS px (see editor.css).
+const ART_W = 400, ART_H = 600, PX_PER_IN = 96, MAX_SHEETS = 120;
+
+const ORDER_COLUMNS = [
+    "Reference", "Created", "Invitation ID", "Invitation", "Customer", "Email", "Phone",
+    "Quantity", "Format", "Paper", "Font", "Color", "Design", "Wording JSON", "Notes",
+    "Estimated Order Total", "Base Charge", "Unit Price", "Format Adjustment",
+    "Paper Adjustment", "Customization Fee", "Intermediate Premium", "Adjusted Unit Price",
+    "Effective Price Per Invitation", "Add-ons JSON", "Add-on Total", "customFields",
+    "Add-ons JSON",	"Add-on Total",	"customFields", "Field Styles JSON", "DesignBaseFees", 
+    "Extra Lines JSON", "Removed Fields JSON", "Monogram JSON","Font Map JSON", "Mix JSON"
+];
+
+const SHEET_SIZES = {
+    Letter: [8.5, 11], Legal: [8.5, 14], Tabloid: [11, 17],
+    A4: [8.27, 11.69], A3: [11.69, 16.54]
+};
+
+const OPTION_GROUPS = [
+    ["format", "Card format", "formats"],
+    ["paper", "Paper", "papers"],
+    ["design", "Design option", "designOptions"]
+];
+
+const SETTINGS_KEY = "invitationStudio.printSettings.v1";
+const SAVED_INPUTS = ["sheetSize", "sheetOrientation", "sheetW", "sheetH", "sheetMargin",
+    "cardGap", "cardFit", "printMode", "extraCopies", "upMode"];
+const SAVED_CHECKS = ["cropMarks", "sheetLabels"];
+
+let store = null;          // invitation catalog
+let addOnCatalog = null;   // { addOns, designs } or null
+let orders = [];
+let order = null;
+let monogram = null;
+let monogramPanel = null;
+let fontPanel = null;
+let fontSlot = null;
+let invitation = null;
+let selection = {};
+let sources = [];          // invitation first, then each add-on
+let pieces = [];           // every page of every source
+let activePiece = 0;
+let activeSourceId = null;
+let activeFieldId = null;
+const printState = new Map(); // piece key -> { include, copies }
+let printOrder = [];          // piece keys in the order they print
+const overrides = new Map();  // piece key -> { element, name } for imported SVGs
+// The color panel (color-palette.js) expects the editor's shape. This points it at the loaded order.
+const colorState = {
+    get selection() { return selection; },
+    get rendered() { return sources[0]?.rendered; },
+    get fieldStyles() { return sources[0]?.styles || {}; },
+    get removedFields() { return sources[0]?.removedFields || []; },
+    palette: [],
+    setAsideColors: {}
+};
+
+
+
+// ------------------------------------------------------------
+// Helpers
+// ------------------------------------------------------------
+
+
+
+function num(selector, fallback, min = 0) {
+    const v = parseFloat($(selector).value);
+    return Number.isFinite(v) && v >= min ? v : fallback;
+}
+
+function safeJSON(value, fallback) {
+    if (!value) return { value: fallback, error: null };
+    try { return { value: JSON.parse(value), error: null }; }
+    catch (e) { return { value: fallback, error: e.message }; }
+}
+function sanitizeFontMap(v) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(
+        Object.entries(v)
+            .filter(([k, f]) => k && typeof f === "string" && f.trim())
+            .map(([k, f]) => [k, f.trim()])
+    );
+}
+function parseTSV(text) {
+    const rows = [];
+    let row = [], cell = "", quoted = false;
+    text = text.replace(/^\uFEFF/, "");
+
+    for (let i = 0; i < text.length; i++) {
+        const c = text[i], n = text[i + 1];
+        if (quoted) {
+            if (c === '"' && n === '"') { cell += '"'; i++; }
+            else if (c === '"') quoted = false;
+            else cell += c;
+        } else if (c === '"' && cell === "") quoted = true;
+        else if (c === "\t") { row.push(cell); cell = ""; }
+        else if (c === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
+        else cell += c;
+    }
+    if (cell.length || row.length) { row.push(cell.replace(/\r$/, "")); rows.push(row); }
+
+    return rows.filter(r => r.some(v => v.trim() !== ""));
+}
+
+function parseOrders(text) {
+    const rows = parseTSV(text);
+    if (!rows.length) throw new Error("Nothing to load. Paste a row from the Orders sheet.");
+
+    let headers = ORDER_COLUMNS;
+    if (/^reference$/i.test(rows[0][0].trim())) {
+        headers = rows.shift().map(h => h.trim());
+        if (!rows.length) throw new Error("Only the header row was pasted. Include an order row too.");
+    }
+
+    return rows.map(r => {
+        const raw = Object.fromEntries(headers.map((h, i) => [h, (r[i] ?? "").trim()]));
+        return normalizeOrder(raw);
+    });
+}
+
+function normalizeOrder(raw) {
+    const warnings = [];
+
+    const wording = safeJSON(raw["Wording JSON"], {});
+    if (wording.error) warnings.push("Wording JSON could not be read (" + wording.error + ").");
+
+    const addOns = safeJSON(raw["Add-ons JSON"], []);
+    if (addOns.error) warnings.push("Add-ons JSON could not be read (" + addOns.error + ").");
+    
+    const styles = safeJSON(raw["Field Styles JSON"], {});
+    if (styles.error) warnings.push("Field Styles JSON could not be read (" + styles.error + ").");
+    
+    const extra = safeJSON(raw["Extra Lines JSON"], []);
+    if (extra.error) warnings.push("Extra Lines JSON could not be read (" + extra.error + ").");
+
+    const removed = safeJSON(raw["Removed Fields JSON"], []);
+    if (removed.error) warnings.push("Removed Fields JSON could not be read (" + removed.error + ").");
+    
+    const mono = safeJSON(raw["Monogram JSON"], null);
+    if (mono.error) warnings.push("Monogram JSON could not be read (" + mono.error + ").");
+    
+    const fontMap = safeJSON(raw["Font Map JSON"], {});
+    if (fontMap.error) warnings.push("Font Map JSON could not be read (" + fontMap.error + ").");
+    
+    const mix = safeJSON(raw["Mix JSON"], null);
+    if (mix.error) warnings.push("Mix JSON could not be read (" + mix.error + ").");
+
+    return {
+        raw,
+        warnings,
+        reference: raw["Reference"],
+        invitationId: raw["Invitation ID"],
+        quantity: Math.round(Number(String(raw["Quantity"]).replace(/[^\d.]/g, ""))) || 0,
+        selection: {
+            format: raw["Format"], paper: raw["Paper"], font: raw["Font"],
+            color: raw["Color"], design: raw["Design"]
+        },
+        wording: wording.value && typeof wording.value === "object" && !Array.isArray(wording.value)
+            ? wording.value : {},
+        fieldStyles: sanitizeFieldStyles(styles.value),
+        extraLines: sanitizeExtraLines(extra.value),
+        removedFields: sanitizeRemovedFields(removed.value),
+        monogram: parseMonogram(mono.value),
+        fontMap: sanitizeFontMap(fontMap.value),
+        mix: mix.value && typeof mix.value === "object" && mix.value.english && mix.value.hebrew
+        ? { english: String(mix.value.english), hebrew: String(mix.value.hebrew) } : null,
+        addOns: Array.isArray(addOns.value) ? addOns.value : []
+        
+    };
+}
+
+// ------------------------------------------------------------
+// Loading an order
+// ------------------------------------------------------------
+// Applies the customer's font choices to a source's rendered pages.
+// Pages are detached, so borrow an offscreen host so computed fonts can be read.
+async function applyOrderFonts(src) {
+    const map = src.fontMap || {};
+    if (!src.rendered ) return;
+    // Nothing chosen and nothing applied yet: leave the template fonts alone.
+    if (!Object.keys(map).length && !src.fontsApplied) return;
+    src.fontsApplied = true;
+
+    const pages = src.rendered.pages.map(p => p.element);
+    const host = document.createElement("div");
+    host.style.cssText = "position:absolute;left:-99999px;top:0;width:400px;height:600px;visibility:hidden";
+    document.body.append(host);
+    pages.forEach(e => host.append(e));
+
+    try {
+        await applyFontMap(
+            pages.map(e => svgOf(e)).filter(Boolean),
+            map,
+            (node) => {
+                const id = node.closest("[data-field]")?.dataset.field;
+                return !!(id && src.styles?.[id]?.fontFamily);   // line keeps its own font
+            }
+        );
+    } finally {
+        pages.forEach(e => e.remove());
+        host.remove();
+    }
+}
+
+async function renderSource(src) {
+    if (src.type === "addon") {
+        src.design = src.designs.find(d => d.id === src.designId) || null;
+    }
+
+    const pages = src.type === "invitation" ? invitation.pages : (src.design?.pages || []);
+
+    // Load any fonts the customer picked (local files or Google), or they'll print in a fallback font.
+    const families = new Set(
+        Object.values(src.styles || {}).map(s => s.fontFamily).filter(Boolean)
+    );
+    await Promise.all([...families].map(f =>
+        ensureFontLoaded(f).catch(e => console.warn("Could not load font:", f, e))
+    ));
+
+    src.rendered = await renderInvitation({
+        invitation: { pages },
+        target: document.createElement("div"),
+        wording: src.wording,
+        styles: src.styles || {},
+        extraLines: src.extraLines || [], 
+        removedFields: src.removedFields || [], 
+        options: src.type === "invitation" ? selection : {}
+    });
+        await applyOrderFonts(src);
+}
+
+async function loadOrder(o) {
+    const status = $("#loadStatus");
+    status.textContent = "Loading…";
+
+    invitation = store.invitations.find(i => i.id === o.invitationId);
+    if (!invitation) {
+        status.textContent = `Invitation "${o.invitationId}" was not found in the catalog.`;
+        return;
+    }
+
+        // Mix & Match: the saved design with its English and Hebrew pages swapped in.
+    if (o.mix) {
+        const byId = (x) => store.invitations.find((i) => i.id === x);
+        const mixed = mixInvitation(byId(o.mix.english), byId(o.mix.hebrew), invitation);
+        if (!mixed) {
+            status.textContent = `This Mix & Match uses "${o.mix.english}" and "${o.mix.hebrew}", ` +
+                "but one of them, or its English/Hebrew page, is no longer in the catalog.";
+            return;
+        }
+        invitation = mixed;
+    }
+    
+    order = o;
+    selection = { ...o.selection };
+    OPTION_GROUPS.forEach(([key, , listKey]) => {
+        if (!selection[key]) selection[key] = invitation[listKey]?.[0] || "";
+    });
+
+    sources = [{
+        id: "inv", type: "invitation", title: invitation.title,
+        quantity: o.quantity, wording: { ...o.wording },     
+        styles: { ...o.fieldStyles },extraLines: [...o.extraLines],
+        removedFields: [...o.removedFields], rendered: null, fontMap: { ...o.fontMap }, rendered: null
+    }];
+
+    o.addOns.forEach((a, index) => {
+        const definition = addOnCatalog?.addOns.find(x => x.id === a.addOnId);
+        const designs = addOnCatalog?.designs.filter(d => d.addOnId === a.addOnId) || [];
+        const wording = { ...(a.wording || {}) };
+
+        sources.push({
+            id: "addon:" + index, type: "addon",
+            original: a,
+            title: a.title || definition?.title || a.addOnId,
+            designs, designId: a.designId,
+            quantity: Number(a.quantity) || 0,
+            wordingByDesign: { [a.designId]: wording },
+            wording,
+            customInfo: { ...(a.customInfo || {}) },
+            customFields: Array.isArray(definition?.customFields) ? definition.customFields : [],
+            styles: sanitizeFieldStyles(a.fieldStyles),
+            rendered: null
+        });
+    });
+
+    printState.clear();
+    printOrder = [];
+    overrides.clear();
+    activePiece = 0;
+    activeSourceId = null;
+    activeFieldId = null;
+
+    await Promise.all(sources.map(renderSource));
+        // The customer's palette, read back from the order's saved colors.
+    colorState.palette = paletteFromStyles(colorState);
+    colorState.setAsideColors = {};
+    delete colorState.pickedColor;
+    
+        monogram = o.monogram ? { ...o.monogram } : null;
+    if (monogram) {
+        try {
+            monogram.src = await loadMonogramSrc(monogram, { scriptUrl: CONFIG.backendUrl, key: getReadKey() });
+        } catch (e) {
+            if (/authoris/i.test(e.message)) { try { localStorage.removeItem("monogramKey"); } catch { /* ignore */ } }
+            o.warnings = [...o.warnings, "Monogram could not be loaded (" + e.message + ")."];
+            monogram = null;
+        }
+    }
+    $("#monogramSection").hidden = !monogram;
+
+    $("#orderBody").hidden = false;
+    buildSummary();
+    setupInvoice();
+    buildOptionControls();
+    buildFieldControls();
+    applyCardSizeFromFormat();
+    refreshPieces();
+    fontPanel?.sync(true);
+        // A new order: clear the date & times picker and show the lines this order can fill.
+    restoreControls(pickerSlot, {}, { clear: true });
+    eventPicker.refresh();
+
+    status.textContent = o.warnings.length
+        ? "Loaded " + o.reference + ". " + o.warnings.join(" ")
+        : "Loaded " + o.reference + ".";
+}
+
+// ------------------------------------------------------------
+// Left column: summary, options, wording
+// ------------------------------------------------------------
+
+function buildSummary() {
+    const r = order.raw;
+    const rows = [
+        ["Reference", r["Reference"]], ["Created", r["Created"]],
+        ["Customer", r["Customer"]], ["Email", r["Email"]], ["Phone", r["Phone"]],
+        ["Invitation", r["Invitation"]], ["Quantity", r["Quantity"]],
+        ["Estimate", r["Estimated Order Total"]], ["Add-on total", r["Add-on Total"]],
+        ["Notes", r["Notes"]]
+    ];
+
+    const dl = $("#orderSummary");
+    dl.replaceChildren();
+    rows.filter(([, v]) => v).forEach(([k, v]) => {
+        dl.append(el("dt", "", k), el("dd", "", v));
+    });
+
+    const qty = $("#orderQuantity");
+    qty.value = sources[0].quantity;
+    qty.oninput = () => {
+        sources[0].quantity = Math.max(0, Math.round(Number(qty.value)) || 0);
+        updateCurrentPrice();
+        buildPrintList();
+        renderSheets();
+    };
+    updateCurrentPrice();
+}
+
+// One place that prices the order as it is right now.
+function computeCurrentPricing() {
+    const items = [];
+    const qty = sources[0].quantity;
+    const invTotal = calculateEstimate(invitation, selection, qty);
+    const designFee = qty > 0 ? Number(invitation.designBaseFees?.[selection.design] || 0) : 0;
+    const cards = invTotal - designFee;
+    const options = [selection.format, selection.paper, selection.design].filter(Boolean).join(" · ");
+
+    items.push({ title: invitation.title, detail: options, qty, unit: qty ? cards / qty : 0, amount: cards });
+    if (designFee > 0) {
+        items.push({ title: "Design fee", detail: selection.design, qty: 1, unit: designFee, amount: designFee });
+    }
+
+    let total = invTotal;
+    sources.slice(1).forEach(src => {
+        const definition = addOnCatalog?.addOns.find(a => a.id === src.original.addOnId);
+        if (!definition) {
+            items.push({ title: src.title, detail: "not in catalog", qty: src.quantity, unit: null, amount: null, missing: true });
+            return;
+        }
+        const t = calculateAddOnTotal(definition, src.design, src.quantity);
+        total += t;
+        items.push({
+            title: src.title, detail: src.design?.title || "",
+            qty: src.quantity, unit: src.quantity ? t / src.quantity : 0, amount: t
+        });
+    });
+
+    return { items, total, missing: items.some(i => i.missing) };
+}
+
+// Recalculates the order with the current options and quantities.
+function updateCurrentPrice() {
+    if (!invitation || !sources.length) return;
+
+    let box = $("#currentPrice");
+    if (!box) {
+        box = el("div", "current-price");
+        box.id = "currentPrice";
+        $("#orderSummary").after(box);
+    }
+    box.replaceChildren();
+    box.append(el("h3", "current-price-title", "Current price"));
+
+    const { items, total } = computeCurrentPricing();
+    const dl = el("dl", "order-summary");
+    const row = (label, amount) => dl.append(el("dt", "", label), el("dd", "", amount == null ? "—" : money(amount)));
+
+    items.forEach(i => row(
+        i.title === "Design fee" ? `Design fee (${i.detail})`
+            : `${i.title} × ${i.qty}` + (i.detail && i !== items[0] ? ` · ${i.detail}` : "") + (i.missing ? " (not in catalog)" : ""),
+        i.amount
+    ));
+
+    row("Total", total);
+    dl.lastElementChild.classList.add("current-price-total");
+    dl.lastElementChild.previousElementSibling.classList.add("current-price-total");
+
+    const savedRaw = order?.raw?.["Estimated Order Total"];
+    const saved = Number(String(savedRaw ?? "").replace(/[^\d.-]/g, ""));
+    if (savedRaw && Number.isFinite(saved)) {
+        const diff = total - saved;
+        const same = Math.abs(diff) < 0.005;
+        dl.append(el("dt", "", "Change"), el("dd", same ? "" : "current-price-changed",
+            same ? "Same as the saved estimate"
+                 : `${diff > 0 ? "+" : "−"}${money(Math.abs(diff))} vs. saved estimate (${money(saved)})`));
+    }
+
+    box.append(dl);
+
+    const qty = sources[0].quantity;
+    if (qty > 0 && !getQuantityOptions(invitation).includes(qty)) {
+        box.append(el("p", "current-price-note",
+            `${qty} is not one of the catalog quantities, so the price uses the regular per-card rate.`));
+    }
+}
+
+// ------------------------------------------------------------
+// Invoice (PDF via the browser's "Save as PDF")
+// ------------------------------------------------------------
+
+let invoiceBound = false;
+
+function todayISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function invoiceNumber() {
+    return $("#invNumber").value.trim() || order?.reference || "Invoice";
+}
+
+function invoiceTotals() {
+    const pricing = computeCurrentPricing();
+    const shipping = Math.max(0, Number($("#invShipping").value) || 0);
+    const discount = Math.max(0, Number($("#invDiscount").value) || 0);
+    return { ...pricing, shipping, discount, due: Math.max(0, pricing.total + shipping - discount) };
+}
+
+// Call after an order loads: fills in defaults and wires up the buttons once.
+function setupInvoice() {
+    $("#invNumber").value = order.reference || "";
+    $("#invDate").value = todayISO();
+    $("#invShipping").value = "0";
+    $("#invDiscount").value = "0";
+    $("#invNote").value = "Thank you for your order!";
+    $("#invStatus").textContent = "";
+
+    if (invoiceBound) return;
+    invoiceBound = true;
+    $("#invPdf").addEventListener("click", downloadInvoicePdf);
+    $("#invEmail").addEventListener("click", emailCustomer);
+}
+
+function buildInvoiceHtml() {
+    const r = order.raw;
+    const t = invoiceTotals();
+    const number = invoiceNumber();
+    const dateValue = $("#invDate").value || todayISO();
+    const date = new Date(dateValue + "T00:00").toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+    const note = $("#invNote").value.trim();
+    const lines = (s) => esc(s).replace(/\n/g, "<br>");
+
+    const rows = t.items.map(i => `
+        <tr>
+          <td><strong>${esc(i.title)}</strong>${i.detail ? `<div class="detail">${esc(i.detail)}</div>` : ""}</td>
+          <td class="num">${esc(i.qty)}</td>
+          <td class="num">${i.unit == null ? "—" : money(i.unit)}</td>
+          <td class="num">${i.amount == null ? "—" : money(i.amount)}</td>
+        </tr>`).join("");
+
+    const extra = [
+        t.shipping ? `<tr><td>Shipping / delivery</td><td class="num">${money(t.shipping)}</td></tr>` : "",
+        t.discount ? `<tr><td>Discount</td><td class="num">−${money(t.discount)}</td></tr>` : ""
+    ].join("");
+
+    return `<!doctype html>
+<html><head><meta charset="utf-8">
+<title>Invoice ${esc(number)}</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&family=DM+Sans:wght@400;600;700&display=swap">
+<style>
+  @page { size: letter; margin: 0.6in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #243142; font: 11pt/1.5 "DM Sans", Arial, sans-serif; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #b49a68; padding-bottom: 16px; margin-bottom: 24px; }
+  .brand { font: 500 26pt/1.1 "Cormorant Garamond", Georgia, serif; color: #182638; }
+  .contact { font-size: 9pt; color: #66707a; margin-top: 6px; }
+  .title { text-align: right; }
+  .title h1 { margin: 0; font: 700 11pt "DM Sans", sans-serif; letter-spacing: .2em; color: #b49a68; }
+  .title div { font-size: 10pt; margin-top: 4px; }
+  .billto { margin-bottom: 24px; }
+  .label { font-size: 8pt; font-weight: 700; letter-spacing: .15em; color: #8a795f; text-transform: uppercase; margin-bottom: 4px; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-size: 8pt; letter-spacing: .12em; text-transform: uppercase; color: #8a795f; border-bottom: 1px solid #e5dfd4; padding: 8px 6px; }
+  td { padding: 10px 6px; border-bottom: 1px solid #efeae0; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  .detail { font-size: 9pt; color: #66707a; }
+  .totals { width: 280px; margin: 18px 0 0 auto; }
+  .totals td { border: 0; padding: 4px 6px; }
+  .totals .due td { border-top: 2px solid #182638; font-weight: 700; font-size: 13pt; color: #182638; padding-top: 10px; }
+  .note { margin-top: 32px; padding: 14px 16px; background: #f7f4ee; border-radius: 6px; font-size: 10pt; }
+  .foot { margin-top: 28px; font-size: 8.5pt; color: #8a8f94; text-align: center; }
+</style></head>
+<body>
+  <div class="head">
+    <div>
+      <div class="brand">${esc(BUSINESS.name)}</div>
+      <div class="contact">${[BUSINESS.address && lines(BUSINESS.address), esc(BUSINESS.phone), esc(BUSINESS.email)].filter(Boolean).join("<br>")}</div>
+    </div>
+    <div class="title">
+      <h1>INVOICE</h1>
+      <div><strong>No.</strong> ${esc(number)}</div>
+      <div><strong>Date</strong> ${esc(date)}</div>
+    </div>
+  </div>
+
+  <div class="billto">
+    <div class="label">Bill to</div>
+    <div><strong>${esc(r["Customer"] || "")}</strong></div>
+    ${r["Email"] ? `<div>${esc(r["Email"])}</div>` : ""}
+    ${r["Phone"] ? `<div>${esc(r["Phone"])}</div>` : ""}
+  </div>
+
+  <table>
+    <thead><tr><th>Item</th><th class="num">Qty</th><th class="num">Unit price</th><th class="num">Amount</th></tr></thead>
+    <tbody>${rows}</tbody>
+  </table>
+
+  <table class="totals">
+    <tr><td>Subtotal</td><td class="num">${money(t.total)}</td></tr>
+    ${extra}
+    <tr class="due"><td>Total due</td><td class="num">${money(t.due)}</td></tr>
+  </table>
+
+  ${note ? `<div class="note">${lines(note)}</div>` : ""}
+  <div class="foot">${esc(BUSINESS.name)}${order.reference ? " · Order " + esc(order.reference) : ""}</div>
+</body></html>`;
+}
+
+function downloadInvoicePdf() {
+    if (!order || !invitation) return;
+    const t = invoiceTotals();
+
+    if (!sources[0].quantity) {
+        alert("Set the invitation quantity before making an invoice.");
+        return;
+    }
+    if (t.missing && !confirm("Some add-ons were not found in the catalog and have no price. Make the invoice anyway?")) {
+        return;
+    }
+
+    // Render the invoice in a hidden frame and open the print dialog on it.
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden";
+    frame.srcdoc = buildInvoiceHtml();
+
+    // Chrome names the PDF after the page title.
+    const oldTitle = document.title;
+    const cleanup = () => { document.title = oldTitle; frame.remove(); };
+
+    frame.onload = () => {
+        const win = frame.contentWindow;
+        win.document.fonts.ready.then(() => {
+            document.title = "Invoice " + invoiceNumber();
+            win.onafterprint = () => setTimeout(cleanup, 500);
+            win.focus();
+            win.print();
+            setTimeout(cleanup, 120000); // fallback if afterprint never fires
+        });
+    };
+    document.body.append(frame);
+
+    $("#invStatus").textContent = 'In the print window, choose "Save as PDF" as the destination.';
+}
+
+function emailCustomer() {
+    if (!order) return;
+    const r = order.raw;
+    const email = (r["Email"] || "").trim();
+    if (!email) {
+        alert("This order has no customer email.");
+        return;
+    }
+
+    const t = invoiceTotals();
+    const firstName = (r["Customer"] || "").trim().split(/\s+/)[0] || "";
+    const subject = `Invoice ${invoiceNumber()} — ${invitation.title}`;
+    const body =
+`Hi ${firstName},
+
+Attached is the invoice for your ${invitation.title} order (${invoiceNumber()}).
+Total due: ${money(t.due)}
+
+Please let us know if you have any questions.
+
+Thank you,
+${BUSINESS.name}`;
+
+    location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    $("#invStatus").textContent = "Remember to attach the invoice PDF you saved.";
+}
+
+function buildOptionControls() {
+    const container = $("#optionControls");
+    container.replaceChildren();
+
+    OPTION_GROUPS.forEach(([key, label, listKey]) => {
+                // Papers depend on the chosen format (formatPapers column).
+        const values = key === "paper"
+            ? [...papersFor(invitation, selection.format)]
+            : [...(invitation[listKey] || [])];
+        
+        const missing = selection[key] && !values.includes(selection[key]);
+        if (missing) values.unshift(selection[key]);
+        if (!values.length) return;
+
+        const wrap = el("label", "");
+        wrap.append(label);
+
+        const select = document.createElement("select");
+        values.forEach(v => {
+            const text = missing && v === selection[key] ? `${v} (not in catalog)` : v;
+            select.add(new Option(text, v));
+        });
+        select.value = selection[key];
+
+        select.addEventListener("change", async () => {
+            selection[key] = select.value;
+            if (key === "format") {
+                // Switch to a paper this format offers, and show only its papers.
+                selection.paper = paperAfterFormatChange(invitation, selection.format, selection.paper);
+                applyCardSizeFromFormat();
+            }
+            if (key === "design") syncPalette(colorState);   // fit the colors to the new option
+            if (key === "format" || key === "design") buildOptionControls();
+            updateCurrentPrice();
+            await renderSource(sources[0]);
+            if (key === "design") fillSourceBlock(sources[0]);   // line swatches for the new option
+            refreshPieces();
+        });        wrap.append(select);
+        container.append(wrap);
+    });
+    
+        // Colors: the same panel customers use.
+    if (sources[0]?.rendered) {
+        const onColorChange = (final) => redrawFromFonts(final);
+        const palette = resolvedPalette(colorState);
+        if (palette?.length) container.append(buildPaletteControls(colorState, onColorChange));
+        else if (palette === null) container.append(buildFreeColorControls(colorState, onColorChange));
+    }
+    if (fontSlot) container.append(fontSlot);
+}
+
+function buildFieldControls() {
+    const root = $("#fieldControls");
+    root.replaceChildren();
+
+    sources.forEach(src => {
+        src.block = el("div", "source-block");
+        root.append(src.block);
+        fillSourceBlock(src);
+    });
+}
+function getRevealedIds(src) {
+    if (src.type === "invitation") {
+        if (!src.revealedHiddenFieldIds) {
+            src.revealedHiddenFieldIds = new Set();
+        }
+
+        return src.revealedHiddenFieldIds;
+    }
+
+    // Each add-on design has its own revealed-field state.
+    if (!src.revealedHiddenFieldIdsByDesign) {
+        src.revealedHiddenFieldIdsByDesign = {};
+    }
+
+    if (!src.revealedHiddenFieldIdsByDesign[src.designId]) {
+        src.revealedHiddenFieldIdsByDesign[src.designId] = new Set();
+    }
+
+    return src.revealedHiddenFieldIdsByDesign[src.designId];
+}
+
+
+
+
+function fillSourceBlock(src) {
+    const block = src.block;
+    block.replaceChildren();
+
+    block.append(el("h3", "source-title",
+        (src.type === "invitation" ? "Invitation: " : "Add-on: ") + src.title));
+
+    if (src.type === "addon") buildAddOnHeader(src, block);
+
+    const pages = src.rendered?.pages || [];
+
+    if (!pages.length) {
+        block.append(el("p", "source-message",
+            src.type === "addon"
+                ? `Design "${src.designId}" was not found in the add-on catalog.`
+                : "This invitation has no pages."));
+    } else {
+        const removed = src.removedFields || [];
+const sections = createPageSections(block, pages.map((p) => p.page.label));
+
+renderFieldsWithHiddenGroups({
+    fields: src.rendered.fields.filter((f) => !removed.includes(f.id)),
+    sectionFor: (f) => sections[f.occurrences[0]?.pageIndex ?? 0],
+    revealed: getRevealedIds(src),
+    rebuild: () => fillSourceBlock(src),
+    buildField: (f) => buildFieldControl(src, f)
+});
+
+renderRemovedLines({
+    sections,
+    fields: src.rendered.fields,
+    removed,
+    onRestore: (id) => restoreLine(src, id)
+});
+
+if (!src.rendered.fields.length) {
+    block.append(el("p", "source-message", "This design has no editable wording fields."));
+}
+    }
+
+    if (src.type === "addon") buildCustomInfo(src, block);
+}
+
+function buildAddOnHeader(src, block) {
+    if (src.designs.length) {
+        const label = el("label", "");
+        label.append("Design");
+
+        const select = document.createElement("select");
+        src.designs.forEach(d => {
+            select.add(new Option(d.title + (d.active ? "" : " (inactive)"), d.id));
+        });
+        if (!src.designs.some(d => d.id === src.designId)) {
+            select.add(new Option(src.designId + " (not found)", src.designId), 0);
+        }
+        select.value = src.designId;
+
+        select.addEventListener("change", async () => {
+            src.designId = select.value;
+            src.wordingByDesign[src.designId] ??= {};
+            src.wording = src.wordingByDesign[src.designId];
+
+            [...printState.keys()]
+                .filter(k => k.startsWith(src.id + "#"))
+                .forEach(k => printState.delete(k));
+
+            [...overrides.keys()]
+                .filter(k => k.startsWith(src.id + "#"))
+                .forEach(k => overrides.delete(k));
+
+            await renderSource(src);
+            updateCurrentPrice();
+            fillSourceBlock(src);
+            refreshPieces();
+            eventPicker.apply();   // fill the new design's date lines (only if a date is picked)
+        });
+
+        label.append(select);
+        block.append(label);
+    }
+
+    const qtyLabel = el("label", "");
+    qtyLabel.append("Quantity");
+    const qty = document.createElement("input");
+    qty.type = "number";
+    qty.min = "0";
+    qty.step = "1";
+    qty.value = src.quantity;
+    qty.addEventListener("input", () => {
+        src.quantity = Math.max(0, Math.round(Number(qty.value)) || 0);
+        updateCurrentPrice();
+        buildPrintList();
+        renderSheets();
+    });
+    qtyLabel.append(qty);
+    block.append(qtyLabel);
+}
+
+function buildCustomInfo(src, block) {
+    const keys = [...new Set([
+        ...src.customFields.map(f => f.id),
+        ...Object.keys(src.customInfo)
+    ])];
+    if (!keys.length) return;
+
+    block.append(el("p", "source-sub", "Order information (not printed on the card)"));
+
+    keys.forEach(key => {
+        const definition = src.customFields.find(f => f.id === key);
+        const value = src.customInfo[key] ?? "";
+        const multiline = definition?.type === "textarea" || String(value).includes("\n");
+
+        const label = el("label", "");
+        label.append(definition?.label || key);
+
+        const input = document.createElement(multiline ? "textarea" : "input");
+        input.value = value;
+        input.addEventListener("input", () => { src.customInfo[key] = input.value; });
+
+        label.append(input);
+        block.append(label);
+    });
+}
+
+function buildFieldControl(src, f) {
+    const redraw = async () => {
+        updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
+        applyImportedWording(src);
+        await applyOrderFonts(src);
+        drawPageView();
+        scheduleSheets();
+    };
+
+    return createFieldControl(f, {
+        value: src.wording[f.id] ?? f.defaultValue ?? "",
+        onFocus: () => activateField(src, f.id),
+        onInput: (v) => { src.wording[f.id] = v; redraw(); },
+        styles: src.styles,
+                cardFont: src.type === "invitation" ? (field, orig) => {
+            const file = src.rendered.pages[field.occurrences[0]?.pageIndex ?? 0]?.page.file;
+            return chosenFont(src.fontMap || {}, orig, file) || orig;
+        } : null,
+                designOption: src.type === "invitation" ? selection.design : "",
+        palette: src.type === "invitation" ? activePalette(colorState) : null,
+        onStyleChange: async () => {
+            updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
+            applyImportedStyle(src, f.id);
+            await applyOrderFonts(src);
+            drawPageView();
+            scheduleSheets();
+        },
+        // Lines only apply to the invitation itself, not add-ons.
+        lines: src.type === "invitation" ? {
+            isExtra: (src.extraLines || []).some((e) => e.id === f.id),
+            add: (position) => insertLine(src, f.id, position),
+            remove: () => removeLine(src, f.id),
+            removeTemplate: () => removeTemplateLine(src, f.id)
+        } : null
+    });
+}
+
+
+// An imported SVG is a frozen copy, so line changes can't update it.
+function discardImports(src) {
+    const keys = [...overrides.keys()].filter(k => k.startsWith(src.id + "#"));
+    if (!keys.length) return true;
+
+    if (!confirm("This page uses an imported SVG. Adding or removing lines switches it back to the original template. Continue?")) {
+        return false;
+    }
+    keys.forEach(k => overrides.delete(k));
+    return true;
+}
+
+async function rerenderSource(src, focusId = null) {
+    await renderSource(src);
+    fillSourceBlock(src);
+    refreshPieces();
+
+    if (focusId) {
+        const input = src.block.querySelector(`[data-field="${CSS.escape(focusId)}"]`);
+        input?.focus();
+        input?.select();
+    }
+        src.fontsApplied = false;   // fresh pages, nothing applied yet
+    await applyOrderFonts(src);
+}
+
+async function insertLine(src, refId, position) {
+    if (!discardImports(src)) return;
+
+    const entry = createExtraLine(src.extraLines, refId, position);
+    src.extraLines = [...src.extraLines, entry];
+    const copied = copyLineStyle(src.styles[refId]);
+    if (copied) src.styles[entry.id] = copied;
+    activeSourceId = src.id;
+    activeFieldId = entry.id;
+    await rerenderSource(src, entry.id);
+}
+
+async function removeLine(src, id) {
+    if (!discardImports(src)) return;
+
+    src.extraLines = removeExtraLine(src.extraLines, id);
+    delete src.wording[id];
+    delete src.styles[id];
+    getRevealedIds(src).delete(id);
+    if (activeFieldId === id) activeFieldId = null;
+
+    await rerenderSource(src);
+}
+
+async function removeTemplateLine(src, id) {
+    if (!discardImports(src)) return;
+
+    if (!src.removedFields.includes(id)) src.removedFields = [...src.removedFields, id];
+    getRevealedIds(src).delete(id);
+    if (activeFieldId === id) activeFieldId = null;
+
+    await rerenderSource(src);
+}
+
+async function restoreLine(src, id) {
+    if (!discardImports(src)) return;
+
+    src.removedFields = src.removedFields.filter(x => x !== id);
+    await rerenderSource(src);
+}
+function activateField(src, fieldId) {
+    activeSourceId = src.id;
+    activeFieldId = fieldId;
+
+    const f = src.rendered.fields.find(x => x.id === fieldId);
+    if (!f) return;
+
+    const pageIndex = f.occurrences[0]?.pageIndex ?? 0;
+    const idx = pieces.findIndex(p => p.src === src && p.pageIndex === pageIndex);
+    if (idx >= 0) activePiece = idx;
+
+    drawPageView();
+}
+
+// ------------------------------------------------------------
+// Pieces (every page that can be previewed or printed)
+// ------------------------------------------------------------
+
+function refreshPieces() {
+    pieces = [];
+
+    sources.forEach(src => {
+        (src.rendered?.pages || []).forEach((p, pageIndex) => {
+            const addOnName = src.type === "addon"
+                ? `${src.title} (${src.design?.title || src.designId})`
+                : src.title;
+
+            pieces.push({
+                key: `${src.id}#${pageIndex}`,
+                src, pageIndex,
+                page: p.page,
+                element: overrides.get(`${src.id}#${pageIndex}`)?.element ?? p.element,
+                imported: overrides.get(`${src.id}#${pageIndex}`)?.name || "",
+                importedMissing: overrides.get(`${src.id}#${pageIndex}`)?.missing || [],
+                label: `${addOnName} · ${p.page.label}`,
+                shortLabel: src.type === "addon" ? `${src.title}: ${p.page.label}` : p.page.label
+            });
+        });
+    });
+
+    activePiece = Math.max(0, Math.min(activePiece, pieces.length - 1));
+
+    // Keep the user's order for pages that still exist; add new pages at the end.
+    const keys = pieces.map(p => p.key);
+    printOrder = [
+        ...printOrder.filter(k => keys.includes(k)),
+        ...keys.filter(k => !printOrder.includes(k))
+    ];
+
+    buildPrintList();
+    drawPageView();
+    renderSheets();
+}
+
+// ------------------------------------------------------------
+// Page preview (same idea as the editor)
+// ------------------------------------------------------------
+
+
+
+function drawPageView() {
+    applyMonogramEverywhere();
+    const thumbs = $("#pageThumbs");
+    const large = $("#largePreview");
+    thumbs.replaceChildren();
+    large.replaceChildren();
+
+    if (!pieces.length) {
+        $("#pageLabel").textContent = "No pages to preview.";
+        $("#prevPage").disabled = true;
+        $("#nextPage").disabled = true;
+        return;
+    }
+
+    pieces.forEach((p, i) => {
+        const b = el("button", "thumb" + (i === activePiece ? " active" : ""));
+        b.type = "button";
+
+        const frame = el("div", "thumb-frame");
+        frame.append(p.element.cloneNode(true));
+        b.append(frame, el("span", "thumb-label", p.shortLabel));
+
+        b.addEventListener("click", () => { activePiece = i; drawPageView(); });
+        thumbs.append(b);
+        centerAnchoredText(frame);
+        rotateView(frame.firstElementChild, viewRotationFor(p.element));
+    });
+
+    const piece = pieces[activePiece];
+    const clone = piece.element.cloneNode(true);
+    large.append(clone);
+    centerAnchoredText(clone);
+    rotateView(clone, viewRotationFor(piece.element));
+
+    if (activeFieldId && activeSourceId === piece.src.id) {
+        highlightField(clone, activeFieldId);
+    }
+
+    $("#pageLabel").textContent = `${piece.label} · Page ${activePiece + 1} of ${pieces.length}`;
+    $("#prevPage").disabled = activePiece === 0;
+    $("#nextPage").disabled = activePiece === pieces.length - 1;
+    // Keep the full-screen preview synchronized with the selected page.
+    syncZoomPreview();
+    
+    monogramPanel?.attach();
+    fontPanel?.sync();
+}
+
+
+
+// ------------------------------------------------------------
+// Print settings
+// ------------------------------------------------------------
+
+// Response cards on a Letter sheet, placed against the sheet edges so a stack needs the
+// fewest straight cuts. Each cell is in inches from the sheet's top-left corner.
+const LETTER = [8.5, 11];
+
+// Upright cards down a left strip, sideways cards down the strip to their right.
+// Used when two upright cards don't fit across the sheet.
+function stripCells(w, h, upright, sideways) {
+    return [
+        ...Array.from({ length: upright }, (_, i) => ({ x: 0, y: i * h, w, h })),
+        ...Array.from({ length: sideways }, (_, i) => ({ x: w, y: i * w, w: h, h: w }))
+    ];
+}
+
+// A plain grid of upright cards from the top-left corner.
+function gridCells(w, h, cols, rows) {
+    return Array.from({ length: cols * rows }, (_, i) =>
+        ({ x: (i % cols) * w, y: Math.floor(i / cols) * h, w, h }));
+}
+
+// Keyed by the "Cards per sheet" value (print/index.html).
+const RESPONSE_LAYOUTS = {
+    // Standard A1 response card. 5 per sheet, 7 cuts.
+    "resp-4875": {
+        cw: 4.875, ch: 3.5, size: "4⅞ × 3½",
+        cells: stripCells(4.875, 3.5, 3, 2),
+        cutGuide:
+            "Cut order: 1) trim ⅛\" off the right (sheet is now 8⅜\" wide). " +
+            "2) cut 4⅞\" from the left edge. " +
+            "3–5) left strip: cut 3½\" from the top three times, ½\" scrap left over. " +
+            "6–7) right strip: cut 4⅞\" from the top twice, 1¼\" scrap left over. " +
+            "Every measurement is from the edge you just cut."
+    },
+    // 2 across × 3 down fills the width exactly: 6 per sheet, no side trim.
+    "resp-425": {
+        cw: 4.25, ch: 3.5, size: "4¼ × 3½",
+        cells: gridCells(4.25, 3.5, 2, 3),
+        cutGuide:
+            "Cut order: 1–3) cut 3½\" from the top three times, ½\" scrap left over. " +
+            "4) cut each strip in half at 4¼\" (stack the three strips to do it in one cut). " +
+            "Every measurement is from the edge you just cut."
+    }
+};
+const responseLayout = () => RESPONSE_LAYOUTS[$("#upMode").value] || null;
+
+function getSettings() {
+    // Response-card layouts have a fixed sheet, card size and placement: no margin, no gap.
+    const fixed = responseLayout();
+    if (fixed) {
+        const [sw, sh] = LETTER;
+        return {
+            sw, sh, cw: fixed.cw, ch: fixed.ch,
+            layout: { cols: 2, rows: Math.ceil(fixed.cells.length / 2), cells: fixed.cells, response: fixed },
+            fit: $("#cardFit").value,
+            margin: 0,
+            gap: 0,
+            mode: $("#printMode").value,
+            extra: Math.round(num("#extraCopies", 0)),
+            marks: $("#cropMarks").checked,
+            labels: $("#sheetLabels").checked
+        };
+    }
+
+    const sizeKey = $("#sheetSize").value;
+    let [w, h] = sizeKey === "Custom"
+        ? [num("#sheetW", 8.5, 1), num("#sheetH", 11, 1)]
+        : SHEET_SIZES[sizeKey];
+
+    const short = Math.min(w, h), long = Math.max(w, h);
+    const landscape = $("#sheetOrientation").value === "landscape";
+
+    const sw = landscape ? long : short;
+    const sh = landscape ? short : long;
+    const margin = num("#sheetMargin", 0.25);
+    const gap = num("#cardGap", 0.25);
+
+    let cw = num("#cardW", 5, 0.5);
+    let ch = num("#cardH", 7, 0.5);
+    let layout = null;
+
+    // N-up: split the sheet into equal cells and size each card to its cell.
+    const up = Number($("#upMode").value);
+    if (up) {
+        const options = up === 4 ? [[2, 2]] : up === 2 ? [[2, 1], [1, 2]] : [[1, 1]];
+
+        const sized = options.map(([cols, rows]) => {
+            const cellW = Math.max(0.1, (sw - 2 * margin - (cols - 1) * gap) / cols);
+            const cellH = Math.max(0.1, (sh - 2 * margin - (rows - 1) * gap) / rows);
+            
+            const ratio = printArtRatio();
+            // How large the artwork can print in this cell (artwork height = 1).
+            const fitScale = Math.min(cellW / ratio, cellH);
+            return { cols, rows, cellW, cellH, fitScale };
+        });
+
+        // For 2-up, choose side by side or stacked, whichever prints the artwork larger.
+        const best = sized.reduce((a, b) => (b.fitScale > a.fitScale ? b : a));
+
+        cw = best.cellW;
+        ch = best.cellH;
+        layout = { cols: best.cols, rows: best.rows };
+
+        $("#cardW").value = cw.toFixed(2);
+        $("#cardH").value = ch.toFixed(2);
+    }
+
+    return {
+        sw, sh, cw, ch, layout,
+        fit: $("#cardFit").value,
+        margin,
+        gap,
+        mode: $("#printMode").value,
+        extra: Math.round(num("#extraCopies", 0)),
+        marks: $("#cropMarks").checked,
+        labels: $("#sheetLabels").checked
+    };
+}
+
+function computeGrid(s) {
+    if (s.layout?.cells) {
+        return { ...s.layout, perSheet: s.layout.cells.length };
+    }
+    if (s.layout) {
+        return { ...s.layout, perSheet: s.layout.cols * s.layout.rows };
+    }
+
+    const usableW = s.sw - 2 * s.margin;
+    const usableH = s.sh - 2 * s.margin;
+    const cols = Math.max(0, Math.floor((usableW + s.gap) / (s.cw + s.gap) + 1e-9));
+    const rows = Math.max(0, Math.floor((usableH + s.gap) / (s.ch + s.gap) + 1e-9));
+    return { cols, rows, perSheet: cols * rows };
+}
+
+function applyCardSizeFromFormat() {
+    const m = String(selection.format || "").match(/(\d+(?:\.\d+)?)\s*[x×]\s*(\d+(?:\.\d+)?)/i);
+    if (!m) return;
+    const a = parseFloat(m[1]), b = parseFloat(m[2]);
+    $("#cardW").value = Math.min(a, b);
+    $("#cardH").value = Math.max(a, b);
+}
+
+function loadSavedSettings() {
+    try {
+        const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+        SAVED_INPUTS.forEach(id => {
+            if (saved[id] === undefined) return;
+            const input = $("#" + id);
+            const before = input.value;
+            input.value = saved[id];
+            // A choice that no longer exists (e.g. the old Legal 7-up) keeps the default.
+            if (input.tagName === "SELECT" && input.selectedIndex < 0) input.value = before;
+        });
+        SAVED_CHECKS.forEach(id => { if (saved[id] !== undefined) $("#" + id).checked = saved[id]; });
+    } catch (e) { /* storage unavailable */ }
+}
+
+function saveSettings() {
+    try {
+        const data = {};
+        SAVED_INPUTS.forEach(id => { data[id] = $("#" + id).value; });
+        SAVED_CHECKS.forEach(id => { data[id] = $("#" + id).checked; });
+        localStorage.setItem(SETTINGS_KEY, JSON.stringify(data));
+    } catch (e) { /* storage unavailable */ }
+}
+
+// ------------------------------------------------------------
+// Pages-to-print list
+// ------------------------------------------------------------
+
+function getPrintItems() {
+    return printOrder
+        .map(key => pieces.find(p => p.key === key))
+        .filter(Boolean)
+        .map(p => {
+            const st = printState.get(p.key) || {};
+            return { ...p, include: st.include ?? true, copies: st.copies ?? p.src.quantity };
+        });
+}
+
+function movePrintItem(key, delta) {
+    const from = printOrder.indexOf(key);
+    const to = from + delta;
+    if (from < 0 || to < 0 || to >= printOrder.length) return;
+    printOrder.splice(to, 0, printOrder.splice(from, 1)[0]);
+    buildPrintList();
+    renderSheets();
+}
+
+function movePrintItemTo(key, targetKey) {
+    const from = printOrder.indexOf(key);
+    const to = printOrder.indexOf(targetKey);
+    if (from < 0 || to < 0 || from === to) return;
+    printOrder.splice(to, 0, printOrder.splice(from, 1)[0]);
+    buildPrintList();
+    renderSheets();
+}
+
+// ------------------------------------------------------------
+// SVG export / import (edit a page in another program, then print the edited file)
+// ------------------------------------------------------------
+
+function exportPieceSVG(piece) {
+    const svg = piece.element.querySelector("svg");
+    if (!svg) return;
+
+    const clone = svg.cloneNode(true);
+    
+    
+    // Center before serializing. Needs a rendered (not display:none) host.
+    const host = document.createElement("div");
+    host.style.cssText = "position:absolute;left:-99999px;top:0;width:400px;height:600px;visibility:hidden";
+    host.append(clone);
+    document.body.append(host);
+    centerAnchoredText(host);
+    host.remove();
+    
+    clone.querySelectorAll(".field-highlight-box").forEach(n => n.remove());
+    clone.querySelectorAll(".field-highlight").forEach(n => n.classList.remove("field-highlight"));
+
+    // Some programs drop data-* attributes but keep ids, so give every field node an id as well.
+    const seen = new Map();
+    clone.querySelectorAll("[data-field]").forEach(n => {
+        const fieldId = n.getAttribute("data-field");
+        const count = (seen.get(fieldId) || 0) + 1;
+        seen.set(fieldId, count);
+        if (!n.getAttribute("id")) {
+            n.setAttribute("id", count === 1 ? `field-${fieldId}` : `field-${fieldId}-${count}`);
+        }
+    });
+
+    let text = new XMLSerializer().serializeToString(clone);
+
+    // Other programs don't know our CSS variables, so write the chosen values in directly.
+    const color = piece.element.style.getPropertyValue("--invite-color").trim();
+    const font = piece.element.style.getPropertyValue("--invite-font").trim().replace(/"/g, "'");
+    if (color) text = text.replace(/var\(\s*--invite-color\s*(?:,[^)]*)?\)/g, color);
+    if (font) text = text.replace(/var\(\s*--invite-font\s*(?:,[^)]*)?\)/g, font);
+
+    const blob = new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n' + text], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+
+    const name = `${order.reference}_${piece.label}`.replace(/[^\p{L}\p{N}.-]+/gu, "-").replace(/-+/g, "-");
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = name + ".svg";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importPieceSVG(piece, file) {
+    const doc = new DOMParser().parseFromString(await file.text(), "image/svg+xml");
+    if (doc.querySelector("parsererror")) throw new Error("That file isn't valid SVG.");
+
+    const svg = doc.documentElement;
+    if (svg.tagName.toLowerCase() !== "svg") throw new Error("That file isn't an SVG.");
+
+    // Remove anything that could run code.
+    svg.querySelectorAll("script").forEach(n => n.remove());
+    [svg, ...svg.querySelectorAll("*")].forEach(n => {
+        [...n.attributes].forEach(a => {
+            if (/^on/i.test(a.name) ||
+                (/^(xlink:)?href$/i.test(a.name) && /^\s*javascript:/i.test(a.value))) {
+                n.removeAttribute(a.name);
+            }
+        });
+    });
+
+    // Without a viewBox the artwork can't scale to the card, so build one from width and height.
+    if (!svg.getAttribute("viewBox")) {
+        const w = parseFloat(svg.getAttribute("width"));
+        const h = parseFloat(svg.getAttribute("height"));
+        if (w > 0 && h > 0) svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+    }
+
+    // Load any fonts the file declares (works when the renderer exports loadSvgFonts).
+    try {
+        await loadSvgFonts(svg, location.href);
+    } catch (e) {
+        console.warn("Could not load fonts for the imported SVG:", e);
+    }
+
+    const wrapper = el("div", "invitation-page svg-page");
+    wrapper.dataset.pageIndex = piece.pageIndex;
+    wrapper.dataset.pageLabel = piece.page.label;
+    wrapper.appendChild(document.importNode(svg, true));
+    
+        const vb = wrapper.firstElementChild.viewBox?.baseVal;
+    if (vb && vb.width > 0 && vb.height > 0) {
+        wrapper.style.setProperty("--page-ratio", `${vb.width} / ${vb.height}`);
+    }
+
+    // Link the file's text to the wording fields and refill it with the current wording.
+    const { map, missing } = bindImportedFields(piece, wrapper);
+
+    overrides.set(piece.key, { element: wrapper, name: file.name, map, missing });
+    refreshPieces();
+}
+
+function fieldValue(src, f) {
+    return src.wording[f.id] ?? f.defaultValue ?? "";
+}
+
+// Finds a field's text in an imported SVG: by data-field first, then by the id written on export.
+function findImportedFieldNodes(root, fieldId) {
+    const direct = [...root.querySelectorAll("[data-field]")]
+        .filter(n => n.getAttribute("data-field") === fieldId);
+    if (direct.length) return direct;
+
+    const base = ("field-" + fieldId).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const pattern = new RegExp("^" + base + "(?:-\\d+|_\\d+_?)?$");
+
+    return [...root.querySelectorAll("[id]")]
+        .filter(n => pattern.test(n.id.replace(/_x5F_/gi, "_")));
+}
+
+function bindImportedFields(piece, wrapper) {
+    const src = piece.src;
+    const map = new Map();
+    const missing = [];
+
+    src.rendered.fields
+        .filter(f => f.occurrences.some(o => o.pageIndex === piece.pageIndex) &&
+             !(src.removedFields || []).includes(f.id))
+        .forEach(f => {
+            const nodes = findImportedFieldNodes(wrapper, f.id)
+                .map(n => {
+                    const tag = n.tagName.toLowerCase();
+                    return tag === "text" || tag === "tspan" ? n : n.querySelector("text");
+                })
+                .filter(Boolean);
+
+            if (!nodes.length) {
+                missing.push(f.label);
+                return;
+            }
+
+            nodes.forEach(n => {
+                n.setAttribute("data-field", f.id);
+                setImportedFieldValue(n, fieldValue(src, f));
+            });
+            map.set(f.id, nodes);
+        });
+
+    return { map, missing };
+}
+
+// Called after every wording edit so imported pages stay in step.
+function applyImportedWording(src) {
+    overrides.forEach((ov, key) => {
+        if (!key.startsWith(src.id + "#")) return;
+
+        ov.map.forEach((nodes, fieldId) => {
+            const f = src.rendered.fields.find(x => x.id === fieldId);
+            if (!f) return;
+            nodes.forEach(n => setImportedFieldValue(n, fieldValue(src, f)));
+        });
+    });
+}
+
+// Applies one field's style overrides to any imported pages for this source.
+function applyImportedStyle(src, fieldId) {
+    const style = src.styles[fieldId] || {};
+
+    overrides.forEach((ov, key) => {
+        if (!key.startsWith(src.id + "#")) return;
+
+        (ov.map.get(fieldId) || []).forEach(node => {
+            setFieldStyle(node, style);
+            // Programs like Illustrator and Inkscape often put fill and font-size
+            // on each tspan, which would beat a style set only on the <text>.
+            node.querySelectorAll?.("tspan").forEach(t => setFieldStyle(t, style));
+        });
+    });
+}
+
+// Replaces a text element's lines while keeping its position and styling,
+// so layout changes made in another program survive.
+function setImportedFieldValue(node, value) {
+    const text = String(value ?? "");
+
+    if (node.tagName.toLowerCase() !== "text") {
+        node.textContent = text.replace(/\n/g, " ");
+        return;
+    }
+
+    const ns = "http://www.w3.org/2000/svg";
+    const tspans = [...node.querySelectorAll("tspan")];
+    const first = tspans[0] || null;
+
+    // Keep the first line's styling, but not its position or program-specific attributes.
+    const styleAttrs = first
+        ? [...first.attributes].filter(a => !/^(x|y|dx|dy|id)$/i.test(a.name) && !a.name.includes(":"))
+        : [];
+
+    const x = first?.getAttribute("x") ?? node.getAttribute("x");
+    const y = first?.getAttribute("y");
+
+    // Line spacing: copy it from the file if it has two or more lines.
+    let step = "1.2em";
+    if (tspans.length > 1) {
+        const dy = tspans[1].getAttribute("dy");
+        const y2 = parseFloat(tspans[1].getAttribute("y"));
+        const y1 = parseFloat(y);
+        if (dy) step = dy;
+        else if (Number.isFinite(y1) && Number.isFinite(y2) && y2 !== y1) step = String(y2 - y1);
+    }
+
+    while (node.firstChild) node.removeChild(node.firstChild);
+
+    text.split("\n").forEach((line, i) => {
+        const t = document.createElementNS(ns, "tspan");
+        styleAttrs.forEach(a => t.setAttribute(a.name, a.value));
+        if (x != null) t.setAttribute("x", x);
+        if (i === 0) {
+            if (y != null) t.setAttribute("y", y);
+        } else {
+            t.setAttribute("dy", step);
+        }
+        t.textContent = line;
+        node.appendChild(t);
+    });
+}
+
+function buildPrintList() {
+    const box = $("#printItems");
+    box.replaceChildren();
+
+    if (!pieces.length) {
+        box.append(el("p", "source-message", "No pages to print."));
+        return;
+    }
+
+    getPrintItems().forEach((item, index, all) => {
+        const row = el("div", "print-item");
+
+        const label = el("label", "");
+        const check = document.createElement("input");
+        check.type = "checkbox";
+        check.checked = item.include;
+        check.addEventListener("change", () => {
+            printState.set(item.key, { ...printState.get(item.key), include: check.checked });
+            renderSheets();
+        });
+        label.append(check, item.label);
+
+        const copies = document.createElement("input");
+        copies.type = "number";
+        copies.min = "0";
+        copies.step = "1";
+        copies.value = item.copies;
+        copies.dataset.copiesFor = item.key;
+        copies.title = "Copies";
+        copies.addEventListener("input", () => {
+            printState.set(item.key, {
+                ...printState.get(item.key),
+                copies: Math.max(0, Math.round(Number(copies.value)) || 0)
+            });
+            renderSheets();
+        });
+
+        const count = el("span", "sheet-count");
+        count.dataset.sheetsFor = item.key;
+
+        // Drag handle
+        const handle = el("span", "drag-handle", "⠿");
+        handle.draggable = true;
+        handle.title = "Drag to reorder";
+        handle.addEventListener("dragstart", e => {
+            e.dataTransfer.setData("text/plain", item.key);
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setDragImage(row, 0, 0);
+            row.classList.add("dragging");
+        });
+        handle.addEventListener("dragend", () => row.classList.remove("dragging"));
+        row.addEventListener("dragover", e => e.preventDefault());
+        row.addEventListener("drop", e => {
+            e.preventDefault();
+            const draggedKey = e.dataTransfer.getData("text/plain");
+            if (draggedKey) movePrintItemTo(draggedKey, item.key);
+        });
+
+        // Up / down buttons
+        const moves = el("span", "move-buttons");
+        const up = el("button", "move-button", "↑");
+        up.type = "button";
+        up.disabled = index === 0;
+        up.setAttribute("aria-label", "Move up");
+        up.addEventListener("click", () => movePrintItem(item.key, -1));
+
+        const down = el("button", "move-button", "↓");
+        down.type = "button";
+        down.disabled = index === all.length - 1;
+        down.setAttribute("aria-label", "Move down");
+        down.addEventListener("click", () => movePrintItem(item.key, 1));
+
+        moves.append(up, down);
+
+        row.append(handle, label, copies, count, moves);
+
+        // SVG actions
+        const actions = el("div", "print-item-actions");
+
+        if (item.page.type === "svg") {
+            const exportButton = el("button", "text-button", "Export SVG");
+            exportButton.type = "button";
+            exportButton.addEventListener("click", () => exportPieceSVG(item));
+            actions.append(exportButton);
+        } else {
+            actions.append(el("span", "", "Export is only available for SVG pages."));
+        }
+
+        const fileInput = document.createElement("input");
+        fileInput.type = "file";
+        fileInput.accept = ".svg,image/svg+xml";
+        fileInput.hidden = true;
+
+        const importButton = el("button", "text-button", "Import edited SVG");
+        importButton.type = "button";
+        importButton.addEventListener("click", () => fileInput.click());
+        actions.append(importButton);
+
+        const message = el("span", "import-message");
+
+        fileInput.addEventListener("change", async () => {
+            const file = fileInput.files[0];
+            if (!file) return;
+            try {
+                await importPieceSVG(item, file);
+            } catch (e) {
+                message.textContent = e.message;
+            }
+            fileInput.value = "";
+        });
+
+        if (item.imported) {
+            const revert = el("button", "text-button", "Revert to original");
+            revert.type = "button";
+            revert.addEventListener("click", () => {
+                overrides.delete(item.key);
+                refreshPieces();
+            });
+            actions.append(revert);
+            message.textContent = item.importedMissing.length
+                ? `Using imported file: ${item.imported}. Not found in the file, so these won't update: ${item.importedMissing.join(", ")}.`
+                : `Using imported file: ${item.imported}. Wording edits still update this page.`;
+        }
+
+        actions.append(message, fileInput);
+        row.append(actions);
+        box.append(row);
+    });
+}
+
+// ------------------------------------------------------------
+// Sheets
+// ------------------------------------------------------------
+
+const scheduleSheets = debounce(() => renderSheets(), 250);
+
+function chunk(list, size) {
+    const out = [];
+    for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+    return out;
+}
+
+function buildSheetPlan(items, grid, s) {
+    const included = items.filter(i => i.include);
+
+    if (s.mode === "proof") {
+        return chunk(included.map(item => ({ item })), grid.perSheet);
+    }
+
+    return included.flatMap(item => {
+        const n = Math.max(0, Math.round(item.copies)) + s.extra;
+        return chunk(Array.from({ length: n }, () => ({ item })), grid.perSheet);
+    });
+}
+// The page's real proportions from its SVG viewBox, drawn 600 px tall.
+// Falls back to 400 x 600 for HTML pages or SVGs without a viewBox.
+function artSize(element) {
+    const vb = svgOf(element)?.viewBox?.baseVal;
+    if (vb && vb.width > 0 && vb.height > 0) return { w: ART_H * vb.width / vb.height, h: ART_H };
+    return { w: ART_W, h: ART_H };
+}
+
+// Width / height of the first page being printed (used for layout and the warning).
+function printArtRatio() {
+    const first = getPrintItems().find(i => i.include) || pieces[0];
+    if (!first) return ART_W / ART_H;
+    const a = artSize(first.element);
+    return a.w / a.h;
+}
+
+// w, h: the card's size in inches (defaults to the settings' card size).
+// A card that lies the other way from its artwork (a sideways response-card cell) gets the
+// artwork turned a quarter turn, so it fills the card instead of shrinking.
+function makeCardArt(element, s, w = s.cw, h = s.ch) {
+    const art = artSize(element);
+    const turn = w !== h && art.w !== art.h && (w > h) !== (art.w > art.h);
+    if (!turn) return drawCardArt(element, s, w, h);
+
+    // Lay the artwork out on an h × w card, then turn it clockwise into the w × h cell.
+    const box = el("div", "print-card-art");
+    const inner = drawCardArt(element, s, h, w);
+    Object.assign(inner.style, {
+        inset: "auto", left: "0", top: "0",
+        width: h + "in", height: w + "in",
+        transformOrigin: "0 0",
+        transform: `translateX(${w}in) rotate(90deg)`
+    });
+    box.append(inner);
+    return box;
+}
+
+function drawCardArt(element, s, w, h) {
+    const box = el("div", "print-card-art");
+    const clone = element.cloneNode(true);
+    const art = artSize(element);
+
+    const wpx = w * PX_PER_IN, hpx = h * PX_PER_IN;
+    let sx, sy, left = 0, top = 0;
+
+    if (s.fit === "stretch") {
+        sx = wpx / art.w;
+        sy = hpx / art.h;
+    } else {
+        sx = sy = Math.min(wpx / art.w, hpx / art.h);
+        left = (wpx - art.w * sx) / 2;
+        top = (hpx - art.h * sy) / 2;
+    }
+
+    Object.assign(clone.style, {
+        position: "absolute", left: left + "px", top: top + "px",
+        width: art.w + "px", height: art.h + "px",
+        maxWidth: "none", aspectRatio: "auto", margin: "0", boxShadow: "none",
+        transformOrigin: "0 0", transform: `scale(${sx}, ${sy})`
+    });
+
+    box.append(clone);
+    return box;
+}
+
+function makeCropMarks(s, length) {
+    const ns = "http://www.w3.org/2000/svg";
+    const offset = 0.03;
+    const svg = document.createElementNS(ns, "svg");
+
+    svg.setAttribute("class", "crop-marks");
+    svg.setAttribute("viewBox", `0 0 ${s.cw} ${s.ch}`);
+    svg.style.width = s.cw + "in";
+    svg.style.height = s.ch + "in";
+
+    [[0, 0, -1, -1], [s.cw, 0, 1, -1], [0, s.ch, -1, 1], [s.cw, s.ch, 1, 1]].forEach(([x, y, dx, dy]) => {
+        [
+            [x + dx * offset, y, x + dx * (offset + length), y],
+            [x, y + dy * offset, x, y + dy * (offset + length)]
+        ].forEach(([x1, y1, x2, y2]) => {
+            const line = document.createElementNS(ns, "line");
+            line.setAttribute("x1", x1); line.setAttribute("y1", y1);
+            line.setAttribute("x2", x2); line.setAttribute("y2", y2);
+            line.setAttribute("stroke", "#000");
+            line.setAttribute("stroke-width", "0.007");
+            svg.appendChild(line);
+        });
+    });
+
+    return svg;
+}
+
+function updatePreviewScale(s) {
+    const container = $("#sheets");
+    const available = ($(".sheets-scroll").clientWidth || 600) - 34;
+    const scale = Math.min(1, available / (s.sw * PX_PER_IN));
+    container.style.setProperty("--preview-scale", scale.toFixed(3));
+}
+
+function renderSheets() {
+    const s = getSettings();
+    $("#pageSizeStyle").textContent = `@page { size: ${s.sw}in ${s.sh}in; margin: 0; }`;
+
+    // In N-up mode the card size comes from the layout, so the inputs only display it.
+    ["#cardW", "#cardH"].forEach(id => { $(id).disabled = !!s.layout; });
+
+    // Response-card layouts fix the sheet, card size, margin and gap.
+    const fixed = s.layout?.response || null;
+    const isResponse = !!fixed;
+    ["#sheetSize", "#sheetOrientation", "#sheetW", "#sheetH", "#sheetMargin", "#cardGap"]
+        .forEach(id => { $(id).disabled = isResponse; });
+    if (isResponse) {
+        $("#cardW").value = fixed.cw;
+        $("#cardH").value = fixed.ch;
+    }
+
+    const container = $("#sheets");
+    container.replaceChildren();
+
+    const summary = $("#layoutSummary");
+    const warningsBox = $("#layoutWarnings");
+    const warnings = [];
+
+    document.querySelectorAll("[data-copies-for]").forEach(i => { i.disabled = s.mode === "proof"; });
+    document.querySelectorAll("[data-sheets-for]").forEach(c => { c.textContent = ""; });
+
+    if (!pieces.length) {
+        container.append(el("p", "sheets-empty", "Load an order to see the print layout."));
+        summary.textContent = "";
+        warningsBox.textContent = "";
+        return;
+    }
+
+    const grid = computeGrid(s);
+    if (grid.perSheet < 1) {
+        container.append(el("p", "sheets-empty", "The card does not fit on the sheet."));
+        summary.textContent = "";
+        warningsBox.textContent = "The card is larger than the printable area. Use a bigger sheet, a smaller card, or smaller margins.";
+        return;
+    }
+
+    const items = getPrintItems();
+    const plan = buildSheetPlan(items, grid, s);
+
+    // Sheet count per page, shown beside each row.
+    if (s.mode === "production") {
+        items.forEach(item => {
+            const span = document.querySelector(`[data-sheets-for="${CSS.escape(item.key)}"]`);
+            if (!span || !item.include) return;
+            const n = Math.max(0, Math.round(item.copies)) + s.extra;
+            const sheets = Math.ceil(n / grid.perSheet);
+            span.textContent = `${sheets} sheet${sheets === 1 ? "" : "s"}`;
+        });
+    }
+
+    const totalSheets = `${plan.length} sheet${plan.length === 1 ? "" : "s"} total`;
+    summary.textContent = isResponse
+        ? `${fixed.cells.length} response cards (${fixed.size} in) per Letter sheet · ${totalSheets}. ${fixed.cutGuide}`
+        : `${grid.cols} × ${grid.rows} = ${grid.perSheet} per sheet · ${totalSheets}`;
+
+    // Warnings
+    if (isResponse) {
+        warnings.push(
+            `The cards touch the ${fixed.cw === 4.25 ? "top, left and right" : "top and left"} edges of the sheet. ` +
+            "Use a printer that prints borderless (edge to edge), or keep the artwork's important parts away from those edges."
+        );
+    }
+
+    if (!isResponse && s.layout && (s.margin > 0 || s.gap > 0)) {
+        warnings.push(
+            `Each card prints at ${s.cw.toFixed(2)} × ${s.ch.toFixed(2)} in. For full-size cells ` +
+            `(for example 4.25 × 5.5 in for 4-up on Letter), set the margin and gap to 0. Crop marks then won't show.`
+        );
+    }
+
+        const artRatio = printArtRatio();
+    if (isResponse) {
+        // Sideways cells turn the artwork, so only the long-to-short proportion matters.
+        const artLong = Math.max(artRatio, 1 / artRatio);
+        const cardLong = fixed.cw / fixed.ch;
+        if (Math.abs(cardLong - artLong) / artLong > 0.01) {
+            warnings.push(
+                `The artwork's proportions don't match the ${fixed.size} in response card. ` +
+                `"Fit" leaves blank space and "Stretch" distorts it.`
+            );
+        }
+    } else if (Math.abs(s.cw / s.ch - artRatio) / artRatio > 0.01) {
+        const matching = (s.ch * artRatio).toFixed(2);
+        warnings.push(
+            `The artwork's proportions don't match the ${s.cw} × ${s.ch} in card. "Fit" leaves blank space and "Stretch" distorts it. ` +
+            `For this artwork, a card ${s.ch} in tall is ${matching} in wide.`
+        );
+    }
+
+    const room = Math.min(s.gap / 2, s.margin) - 0.03 - 0.01;
+    const markLength = Math.min(0.15, room);
+    if (isResponse) {
+        if (s.marks) warnings.push(`Crop marks aren't used for ${fixed.cells.length}-up: the cards touch each other and the sheet edges. Cut by measuring (see the cut order above).`);
+    } else if (s.marks && markLength < 0.04) {
+        warnings.push("Crop marks need at least 0.1 in of gap between cards and 0.1 in of margin. They are hidden for now.");
+    }
+
+    let sheetsToDraw = plan;
+    if (plan.length > MAX_SHEETS) {
+        sheetsToDraw = plan.slice(0, MAX_SHEETS);
+        warnings.push(`That is ${plan.length} sheets, so only the first ${MAX_SHEETS} are drawn and printed. Lower the copies and print in batches.`);
+    }
+
+    warningsBox.textContent = warnings.join("\n");
+
+    // Draw
+    const gridW = grid.cols * s.cw + (grid.cols - 1) * s.gap;
+    const gridH = grid.rows * s.ch + (grid.rows - 1) * s.gap;
+    const offX = (s.sw - gridW) / 2;
+    const offY = (s.sh - gridH) / 2;
+
+    sheetsToDraw.forEach((cards, sheetIndex) => {
+        const sheet = el("div", "print-sheet");
+        sheet.style.width = s.sw + "in";
+        sheet.style.height = `calc(${s.sh}in - 0.5px)`;
+
+        cards.forEach(({ item }, i) => {
+            const card = el("div", "print-card");
+
+            if (isResponse) {
+                // Fixed cells against the sheet edges; sideways cells turn the artwork.
+                const cell = grid.cells[i];
+                card.style.left = cell.x + "in";
+                card.style.top = cell.y + "in";
+                card.style.width = cell.w + "in";
+                card.style.height = cell.h + "in";
+                card.append(makeCardArt(item.element, s, cell.w, cell.h));
+                sheet.append(card);
+                return;
+            }
+
+            const col = i % grid.cols;
+            const row = Math.floor(i / grid.cols);
+
+            card.style.left = (offX + col * (s.cw + s.gap)) + "in";
+            card.style.top = (offY + row * (s.ch + s.gap)) + "in";
+            card.style.width = s.cw + "in";
+            card.style.height = s.ch + "in";
+
+            card.append(makeCardArt(item.element, s));
+            if (s.marks && markLength >= 0.04) card.append(makeCropMarks(s, markLength));
+            sheet.append(card);
+        });
+
+        if (s.labels) {
+            const names = s.mode === "proof"
+                ? "Proof"
+                : cards[0].item.label;
+            const label = el("div", "sheet-label",
+                `${order.reference} · ${names} · Sheet ${sheetIndex + 1} of ${sheetsToDraw.length}`);
+            // Response cards: keep the label inside the scrap under the left strip.
+            if (isResponse) Object.assign(label.style, {
+                maxWidth: (fixed.cw - 0.35) + "in", overflow: "hidden",
+                whiteSpace: "nowrap", textOverflow: "ellipsis"
+            });
+            sheet.append(label);
+        }
+
+
+
+            container.append(sheet);
+    });
+    // Measuring needs a visible element, so skip while the Sheets tab is hidden.
+    // setView("sheets") calls renderSheets() again once it's shown.
+    if (!$("#sheetsView").hidden) centerAnchoredText(container);
+    updatePreviewScale(s);
+}
+
+function setView(name) {
+    const sheets = name === "sheets";
+    $("#pageView").hidden = sheets;
+    $("#sheetsView").hidden = !sheets;
+    $("#tabPage").classList.toggle("active", !sheets);
+    $("#tabSheets").classList.toggle("active", sheets);
+
+    if (sheets) renderSheets();
+    else drawPageView();
+}
+
+// ------------------------------------------------------------
+// Copy corrected data back out
+// ------------------------------------------------------------
+
+async function copyText(text, button) {
+    const original = button.textContent;
+    try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = "Copied";
+    } catch (e) {
+        window.prompt("Copy this text:", text);
+    }
+    setTimeout(() => { button.textContent = original; }, 1500);
+}
+
+function correctedAddOns() {
+    return sources.filter(s => s.type === "addon").map(src => ({
+        ...src.original,
+        designId: src.designId,
+        designTitle: src.design?.title ?? src.original.designTitle,
+        quantity: src.quantity,
+        wording: src.wording,
+        customInfo: src.customInfo,
+        fieldStyles: src.styles
+    }));
+}
+
+// ------------------------------------------------------------
+// Wiring
+// ------------------------------------------------------------
+
+function onSettingsChange() {
+    // Response-card layouts use one sheet size, portrait: show that in the sheet controls too.
+    const fixed = responseLayout();
+    if (fixed) {
+        $("#sheetSize").value = "Letter";
+        $("#sheetOrientation").value = "portrait";
+    }
+    $$custom();
+    saveSettings();
+    renderSheets();
+}
+
+function $$custom() {
+    const custom = $("#sheetSize").value === "Custom";
+    document.querySelectorAll(".custom-size").forEach(l => { l.hidden = !custom; });
+}
+
+function showOrderPicker() {
+    const wrap = $("#orderPickerWrap");
+    const picker = $("#orderPicker");
+    picker.replaceChildren();
+
+    orders.forEach((o, i) => {
+        picker.add(new Option(`${o.reference || "Row " + (i + 1)} — ${o.raw["Customer"] || ""}`, String(i)));
+    });
+
+    wrap.hidden = orders.length < 2;
+}
+
+$("#loadOrder").addEventListener("click", async () => {
+    const status = $("#loadStatus");
+    try {
+        orders = parseOrders($("#orderPaste").value);
+        showOrderPicker();
+        await loadOrder(orders[0]);
+    } catch (e) {
+        status.textContent = e.message;
+    }
+});
+
+$("#orderPicker").addEventListener("change", async e => {
+    await loadOrder(orders[Number(e.target.value)]);
+});
+
+$("#prevPage").addEventListener("click", () => {
+    activePiece = Math.max(0, activePiece - 1);
+    drawPageView();
+});
+
+$("#nextPage").addEventListener("click", () => {
+    activePiece = Math.min(pieces.length - 1, activePiece + 1);
+    drawPageView();
+});
+
+$("#tabPage").addEventListener("click", () => setView("page"));
+$("#tabSheets").addEventListener("click", () => setView("sheets"));
+
+[...SAVED_INPUTS, ...SAVED_CHECKS, "cardW", "cardH"].forEach(id => {
+    $("#" + id).addEventListener("input", onSettingsChange);
+    $("#" + id).addEventListener("change", onSettingsChange);
+});
+
+$("#printButton").addEventListener("click", () => {
+    if (!pieces.length) return;
+    if ($("#sheetsView").hidden) setView("sheets");
+    renderSheets();
+    window.print();
+});
+
+$("#copyWording").addEventListener("click", e => {
+    if (order) copyText(JSON.stringify(sources[0].wording), e.currentTarget);
+});
+
+$("#copyAddOns").addEventListener("click", e => {
+    if (order) copyText(JSON.stringify(correctedAddOns()), e.currentTarget);
+});
+
+$("#copyStyles").addEventListener("click", e => {
+    if (order) copyText(JSON.stringify(sources[0].styles), e.currentTarget);
+});
+
+function addCopyButton(after, label, getText) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = after.className;
+    b.textContent = label;
+    b.addEventListener("click", e => { if (order) copyText(getText(), e.currentTarget); });
+    after.after(b);
+    return b;
+}
+
+const copyExtra = addCopyButton($("#copyStyles"), "Copy extra lines", () => JSON.stringify(sources[0].extraLines));
+const copyRemoved = addCopyButton(copyExtra, "Copy removed lines", () => JSON.stringify(sources[0].removedFields));
+const copyFontMap = addCopyButton(copyRemoved, "Copy font map", () => JSON.stringify(sources[0].fontMap || {}));
+addCopyButton(copyFontMap, "Copy monogram", () => serializeMonogram(monogram));
+
+window.addEventListener("resize", debounce(() => {
+    if (order) updatePreviewScale(getSettings());
+}, 150));
+
+// Start up
+loadSavedSettings();
+$$custom();
+setupZoomPreview({
+    wrap: $("#largePreview").parentElement,
+    getIndex: () => activePiece,
+    getCount: () => pieces.length,
+    goTo: (i) => { activePiece = i; drawPageView(); }
+});
+
+monogramPanel = mountMonogramPanel($("#monogramPanel"), {
+    getSvg: () => $("#largePreview svg"),
+    getMono: () => monogram,
+    setMono: (m) => { monogram = m; },
+    getPage: () => {
+        const p = pieces[activePiece];
+        return p && p.src.type === "invitation" && !p.imported && p.page.type === "svg" ? p.pageIndex : -1;
+    },
+    getPageLabel: (i) => invitation?.pages[i]?.label || `Page ${i + 1}`,
+    redraw: () => refreshPieces(),
+    onChange: () => { applyMonogramEverywhere(); scheduleSheets(); },
+    allowUpload: false
+});
+// The font picker only touches invitation pages (not add-ons or imported SVGs).
+function invitationPreviewSvgs() {
+    const out = [];
+    const thumbs = document.querySelectorAll("#pageThumbs .thumb-frame");
+    pieces.forEach((p, i) => {
+        if (p.src.type !== "invitation" || p.imported) return;
+        const svg = svgOf(thumbs[i]);
+        if (svg) out.push(svg);
+    });
+    const active = pieces[activePiece];
+    if (active && active.src.type === "invitation" && !active.imported) {
+        const svg = $("#largePreview svg");
+        if (svg) out.push(svg);
+    }
+    return out;
+}
+
+fontSlot = document.createElement("div");
+$("#optionControls").append(fontSlot);
+// The size and spacing controls expect the editor's shape: { rendered, fieldStyles }.
+// This points them at the loaded order's invitation.
+const invitationState = {
+    get rendered() { return sources[0]?.rendered; },
+    get fieldStyles() { return sources[0]?.styles || {}; }
+};
+
+// Redraws the invitation after a size or spacing change from the Fonts menu.
+// final = false while a slider is still being dragged.
+async function redrawFromFonts(final = true) {
+    const src = sources[0];
+    if (!src?.rendered) return;
+    updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
+    await applyOrderFonts(src);
+    drawPageView();
+    if (final) fillSourceBlock(src);   // so each line's Advanced size box shows the new size
+    scheduleSheets();
+}
+fontPanel = createFontPanel({
+    host: fontSlot,
+    layout: "dropdown",
+    label: "Text style",
+        onPageUse: (file) => {
+        const i = pieces.findIndex((p) => p.src.type === "invitation" && p.page.file === file);
+        if (i >= 0 && i !== activePiece) {
+            activePiece = i;
+            drawPageView();
+        }
+    },
+    getSvgs: invitationPreviewSvgs,
+    // Always reads the currently loaded order's font map.
+    state: {
+        get fontMap() { return sources[0]?.fontMap; },
+        set fontMap(v) { if (sources[0]) sources[0].fontMap = v; }
+    },
+    isLocked: (node) => {
+        const id = node.closest("[data-field]")?.dataset.field;
+        return !!(id && sources[0]?.styles?.[id]?.fontFamily);
+    },
+    onChange: async () => {
+        await applyOrderFonts(sources[0]);   // update the pages that get printed
+        drawPageView();
+        scheduleSheets();
+    },
+    sizeControl: fontSizeControl(invitationState, () => redrawFromFonts(true)),
+    spacingControl: fontSpacingControl(invitationState, (final) => redrawFromFonts(final)),
+    roomControl: fontRoomControl(invitationState, (final) => redrawFromFonts(final))
+});
+// ------------------------------------------------------------
+// Date & times picker (the same one customers use).
+// Fills the date and time lines on the invitation and every add-on.
+// ------------------------------------------------------------
+
+const pickerTargets = new Map();   // picker id -> { src, fieldId }
+
+function autofillTargets() {
+    pickerTargets.clear();
+    const out = [];
+    sources.forEach((src) => {
+        if (!src.rendered) return;
+        const removed = src.removedFields || [];
+        const extras = src.extraLines || [];
+        src.rendered.fields.forEach((f) => {
+            if (removed.includes(f.id) || extras.some((e) => e.id === f.id)) return;
+            const template = f.occurrences.map((o) => o.node?.getAttribute?.("data-autofill")).find(Boolean);
+            if (!template) return;
+            const id = src.type === "invitation" ? f.id : `${src.id.replace(/\W/g, "_")}__${f.id}`;
+            pickerTargets.set(id, { src, fieldId: f.id });
+            out.push({
+                id,
+                label: src.type === "invitation" ? f.label : `${src.title}: ${f.label}`,
+                maxLength: f.maxLength,
+                template
+            });
+        });
+    });
+    return out;
+}
+
+const pickerSlot = document.createElement("div");
+$("#fieldControls").before(pickerSlot);
+
+const eventPicker = mountEventPicker({
+    container: pickerSlot,
+    getTargets: autofillTargets,
+    setField: (id, value) => {
+        const t = pickerTargets.get(id);
+        if (!t) return;
+        t.src.wording[t.fieldId] = value;
+        const input = t.src.block?.querySelector(`[data-field="${CSS.escape(t.fieldId)}"]`);
+        if (input) input.value = value;   // only there if its hidden fields are shown
+    },
+    onApplied: async () => {
+        for (const src of sources) {
+            if (!src.rendered) continue;
+            updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
+            applyImportedWording(src);
+            await applyOrderFonts(src);
+        }
+        drawPageView();
+        scheduleSheets();
+    },
+    timeRanges: { shacharis: { start: "06:00", end: "11:45", step: 15 } }
+});
+try {
+    store = await getStoreData();
+
+    try {
+        addOnCatalog = await loadAddOnData();
+    } catch (e) {
+        console.warn("Add-on catalog unavailable:", e);
+    }
+
+    $("#loadOrder").disabled = false;
+    $("#loadStatus").textContent = addOnCatalog
+        ? "Ready. Paste an order row."
+        : "Ready, but the add-on catalog could not be loaded, so add-on pages won't preview.";
+} catch (e) {
+    $("#loadStatus").textContent = "Could not load the catalog: " + e.message;
+}
+
+// Draws the monogram into every invitation page element and thumbnail. Safe to call repeatedly.
+function applyMonogramEverywhere() {
+    const thumbs = document.querySelectorAll("#pageThumbs .thumb-frame");
+    pieces.forEach((p, i) => {
+        if (p.src.type !== "invitation" || p.imported) return;   // add-ons and imported SVGs are left alone
+        const svg = svgOf(p.element);
+        if (svg) renderMonogram(svg, monogram, p.pageIndex);
+        const thumb = svgOf(thumbs[i]);
+        if (thumb) renderMonogram(thumb, monogram, p.pageIndex);
+    });
+}

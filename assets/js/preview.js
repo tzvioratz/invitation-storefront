@@ -6,6 +6,20 @@ import { syncZoomPreview } from "./zoom-preview.js";
 import { detectArtworkRotation, viewRotationFor, rotateView } from "./rotation.js";
 export { detectArtworkRotation };
 
+
+
+// Centers the data-center lines again in everything on screen. Needed after a font changes,
+// since centering measures the letters where they actually land.
+function recenterPreviews() {
+    ["#largePreview", "#pageThumbs"].forEach((s) => {
+        const el = document.querySelector(s);
+        if (el) centerAnchoredText(el);
+    });
+}
+
+// Any font finishing its download: center again.
+document.fonts?.addEventListener?.("loadingdone", recenterPreviews);
+
 export function activateField(fieldId) {
     editor.activeFieldId = fieldId;
 
@@ -88,7 +102,8 @@ export function drawPages() {
 
     document.dispatchEvent(new Event("draft:changed"));
 
-    hooks.syncFonts?.();
+    // Text style fonts are applied after the preview is drawn: center again once they're on.
+    Promise.resolve(hooks.syncFonts?.()).then(recenterPreviews);
 }
 
 

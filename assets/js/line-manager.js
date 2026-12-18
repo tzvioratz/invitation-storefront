@@ -642,7 +642,7 @@ function pinRows(seq, rows) {
     // ...except in a paragraph that lost lines: its lines spread over the paragraph's space.
     const edited = new Set(rows.map((r, i) => (r.removed ? blockOf[i] : -1)).filter((x) => x >= 0));
     edited.forEach((blk) => {
-        if (!pinned(inBlock[0])) return;   // below a removed paragraph: closes up instead
+        const inBlock = rows.map((_, i) => i).filter((i) => blockOf[i] === blk);
         if (!pinned(inBlock[0])) return;   // below a removed paragraph: closes up instead
         const first = rows[inBlock[0]];
         const last = rows[inBlock[inBlock.length - 1]];
@@ -921,31 +921,7 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
         else d.removeAttribute("transform");
     });
     
-        // Decorations tied to a line move up and down with it: <line data-move-with="eng_kallah" …>
-    // (any element works: a rule, an ornament, a <g> of artwork). They aren't scaled.
-    svg.querySelectorAll("[data-move-with]").forEach((d) => {
-        if (!d.hasAttribute("data-orig-transform")) {
-            d.setAttribute("data-orig-transform", d.getAttribute("transform") || "");
-        }
-        const orig = d.getAttribute("data-orig-transform");
-        const dy = recByFieldId.get(d.getAttribute("data-move-with"))?.dy || 0;
-        const t = Math.abs(dy) > EPS ? `translate(0 ${round(dy)}) ${orig}` : orig;
-        if (t.trim()) d.setAttribute("transform", t.trim());
-        else d.removeAttribute("transform");
-    });
-        // Decorations tied to a line move up and down with it: <line data-move-with="eng_kallah" …>
-    // (any element works: a rule, an ornament, a <g> of artwork). They aren't scaled.
-    svg.querySelectorAll("[data-move-with]").forEach((d) => {
-        if (!d.hasAttribute("data-orig-transform")) {
-            d.setAttribute("data-orig-transform", d.getAttribute("transform") || "");
-        }
-        const orig = d.getAttribute("data-orig-transform");
-        const dy = recByFieldId.get(d.getAttribute("data-move-with"))?.dy || 0;
-        const t = Math.abs(dy) > EPS ? `translate(0 ${round(dy)}) ${orig}` : orig;
-        if (t.trim()) d.setAttribute("transform", t.trim());
-        else d.removeAttribute("transform");
-    });
-
+ 
     if (Math.abs(layout.k - 1) > EPS) svg.dataset.flowScale = String(round(layout.k));
     else delete svg.dataset.flowScale;
 

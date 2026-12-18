@@ -1069,8 +1069,13 @@ function drawPageView() {
     syncZoomPreview();
     
     monogramPanel?.attach();
-    fontPanel?.sync();
-}
+    // Fonts are applied after the preview is drawn: center again once they're on.
+    Promise.resolve(fontPanel?.sync()).then(() => {
+        ["#largePreview", "#pageThumbs"].forEach((s) => {
+            const el = document.querySelector(s);
+            if (el) centerAnchoredText(el);
+        });
+    });}
 
 
 
@@ -1078,47 +1083,45 @@ function drawPageView() {
 // Print settings
 // ------------------------------------------------------------
 
-// Response cards (4⅝ × 3⅜) placed against the top and left edges of the sheet so a stack
-// needs the fewest straight cuts. Both layouts work the same way:
-//   left strip  (4⅝" wide): upright cards stacked from the top
-//   right strip (3⅜" wide): sideways cards stacked from the top
-//   ½" scrap down the right side (8½ − 4⅝ − 3⅜)
-// Each cell is in inches from the sheet's top-left corner.
-const RESPONSE_W = 4.625, RESPONSE_H = 3.375;
+// Response cards on a Letter sheet, placed against the sheet edges so a stack needs the
+// fewest straight cuts. Each cell is in inches from the sheet's top-left corner.
+const LETTER = [8.5, 11];
 
-function responseCells(upright, sideways) {
+// Upright cards down a left strip, sideways cards down the strip to their right.
+// Used when two upright cards don't fit across the sheet.
+function stripCells(w, h, upright, sideways) {
     return [
-        ...Array.from({ length: upright }, (_, i) => ({ x: 0, y: i * RESPONSE_H, w: RESPONSE_W, h: RESPONSE_H })),
-        ...Array.from({ length: sideways }, (_, i) => ({ x: RESPONSE_W, y: i * RESPONSE_W, w: RESPONSE_H, h: RESPONSE_W }))
+        ...Array.from({ length: upright }, (_, i) => ({ x: 0, y: i * h, w, h })),
+        ...Array.from({ length: sideways }, (_, i) => ({ x: w, y: i * w, w: h, h: w }))
     ];
 }
 
-// Keyed by the "Cards per sheet" value.
+// A plain grid of upright cards from the top-left corner.
+function gridCells(w, h, cols, rows) {
+    return Array.from({ length: cols * rows }, (_, i) =>
+        ({ x: (i % cols) * w, y: Math.floor(i / cols) * h, w, h }));
+}
+
+// Keyed by the "Cards per sheet" value (print/index.html).
 const RESPONSE_LAYOUTS = {
-    // Letter: 3 upright + 2 sideways, 7 cuts.
-    "5": {
-        sheetKey: "Letter",
-        sheetName: "Letter",
-        sheet: [8.5, 11],
-        cells: responseCells(3, 2),
+    // Standard A1 response card. 5 per sheet, 7 cuts.
+    "resp-4875": {
+        cw: 4.875, ch: 3.5, size: "4⅞ × 3½",
+        cells: stripCells(4.875, 3.5, 3, 2),
         cutGuide:
-            "Cut order: 1) trim ½\" off the right (sheet is now 8\" wide). " +
-            "2) cut 4⅝\" from the left edge. " +
-            "3–5) left strip: cut 3⅜\" from the top three times, ⅞\" scrap left over. " +
-            "6–7) right strip: cut 4⅝\" from the top twice, 1¾\" scrap left over. " +
+            "Cut order: 1) trim ⅛\" off the right (sheet is now 8⅜\" wide). " +
+            "2) cut 4⅞\" from the left edge. " +
+            "3–5) left strip: cut 3½\" from the top three times, ½\" scrap left over. " +
+            "6–7) right strip: cut 4⅞\" from the top twice, 1¼\" scrap left over. " +
             "Every measurement is from the edge you just cut."
     },
-    // Legal: 4 upright + 3 sideways, 9 cuts.
-    "7": {
-        sheetKey: "Legal",
-        sheetName: "Legal",
-        sheet: [8.5, 14],
-        cells: responseCells(4, 3),
+    // 2 across × 3 down fills the width exactly: 6 per sheet, no side trim.
+    "resp-425": {
+        cw: 4.25, ch: 3.5, size: "4¼ × 3½",
+        cells: gridCells(4.25, 3.5, 2, 3),
         cutGuide:
-            "Cut order: 1) trim ½\" off the right (sheet is now 8\" wide). " +
-            "2) cut 4⅝\" from the left edge. " +
-            "3–6) left strip: cut 3⅜\" from the top four times, ½\" scrap left over. " +
-            "7–9) right strip: cut 4⅝\" from the top three times, ⅛\" scrap left over. " +
+            "Cut order: 1–3) cut 3½\" from the top three times, ½\" scrap left over. " +
+            "4) cut each strip in half at 4¼\" (stack the three strips to do it in one cut). " +
             "Every measurement is from the edge you just cut."
     }
 };
@@ -1128,9 +1131,9 @@ function getSettings() {
     // Response-card layouts have a fixed sheet, card size and placement: no margin, no gap.
     const fixed = responseLayout();
     if (fixed) {
-        const [sw, sh] = fixed.sheet;
+        const [sw, sh] = LETTER;
         return {
-            sw, sh, cw: RESPONSE_W, ch: RESPONSE_H,
+            sw, sh, cw: fixed.cw, ch: fixed.ch,
             layout: { cols: 2, rows: Math.ceil(fixed.cells.length / 2), cells: fixed.cells, response: fixed },
             fit: $("#cardFit").value,
             margin: 0,
@@ -1223,7 +1226,14 @@ function applyCardSizeFromFormat() {
 function loadSavedSettings() {
     try {
         const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
-        SAVED_INPUTS.forEach(id => { if (saved[id] !== undefined) $("#" + id).value = saved[id]; });
+        SAVED_INPUTS.forEach(id => {
+            if (saved[id] === undefined) return;
+            const input = $("#" + id);
+            const before = input.value;
+            input.value = saved[id];
+            // A choice that no longer exists (e.g. the old Legal 7-up) keeps the default.
+            if (input.tagName === "SELECT" && input.selectedIndex < 0) input.value = before;
+        });
         SAVED_CHECKS.forEach(id => { if (saved[id] !== undefined) $("#" + id).checked = saved[id]; });
     } catch (e) { /* storage unavailable */ }
 }
@@ -1757,14 +1767,14 @@ function renderSheets() {
     // In N-up mode the card size comes from the layout, so the inputs only display it.
     ["#cardW", "#cardH"].forEach(id => { $(id).disabled = !!s.layout; });
 
-    // Response-card layouts (5-up / 7-up) fix the sheet, card size, margin and gap.
+    // Response-card layouts fix the sheet, card size, margin and gap.
     const fixed = s.layout?.response || null;
-    const seven = !!fixed;
+    const isResponse = !!fixed;
     ["#sheetSize", "#sheetOrientation", "#sheetW", "#sheetH", "#sheetMargin", "#cardGap"]
-        .forEach(id => { $(id).disabled = seven; });
-    if (seven) {
-        $("#cardW").value = RESPONSE_W;
-        $("#cardH").value = RESPONSE_H;
+        .forEach(id => { $(id).disabled = isResponse; });
+    if (isResponse) {
+        $("#cardW").value = fixed.cw;
+        $("#cardH").value = fixed.ch;
     }
 
     const container = $("#sheets");
@@ -1807,19 +1817,19 @@ function renderSheets() {
     }
 
     const totalSheets = `${plan.length} sheet${plan.length === 1 ? "" : "s"} total`;
-    summary.textContent = seven
-        ? `${fixed.cells.length} response cards (4⅝ × 3⅜ in) per ${fixed.sheetName} sheet · ${totalSheets}. ${fixed.cutGuide}`
+    summary.textContent = isResponse
+        ? `${fixed.cells.length} response cards (${fixed.size} in) per Letter sheet · ${totalSheets}. ${fixed.cutGuide}`
         : `${grid.cols} × ${grid.rows} = ${grid.perSheet} per sheet · ${totalSheets}`;
 
     // Warnings
-    if (seven) {
+    if (isResponse) {
         warnings.push(
-            "The cards touch the top and left edges of the sheet. Use a printer that prints borderless (edge to edge), " +
-            "or keep the artwork's important parts away from those edges."
+            `The cards touch the ${fixed.cw === 4.25 ? "top, left and right" : "top and left"} edges of the sheet. ` +
+            "Use a printer that prints borderless (edge to edge), or keep the artwork's important parts away from those edges."
         );
     }
 
-    if (!seven && s.layout && (s.margin > 0 || s.gap > 0)) {
+    if (!isResponse && s.layout && (s.margin > 0 || s.gap > 0)) {
         warnings.push(
             `Each card prints at ${s.cw.toFixed(2)} × ${s.ch.toFixed(2)} in. For full-size cells ` +
             `(for example 4.25 × 5.5 in for 4-up on Letter), set the margin and gap to 0. Crop marks then won't show.`
@@ -1827,13 +1837,13 @@ function renderSheets() {
     }
 
         const artRatio = printArtRatio();
-    if (seven) {
+    if (isResponse) {
         // Sideways cells turn the artwork, so only the long-to-short proportion matters.
         const artLong = Math.max(artRatio, 1 / artRatio);
-        const cardLong = RESPONSE_W / RESPONSE_H;
+        const cardLong = fixed.cw / fixed.ch;
         if (Math.abs(cardLong - artLong) / artLong > 0.01) {
             warnings.push(
-                `The artwork's proportions don't match the 4⅝ × 3⅜ in response card. ` +
+                `The artwork's proportions don't match the ${fixed.size} in response card. ` +
                 `"Fit" leaves blank space and "Stretch" distorts it.`
             );
         }
@@ -1847,7 +1857,7 @@ function renderSheets() {
 
     const room = Math.min(s.gap / 2, s.margin) - 0.03 - 0.01;
     const markLength = Math.min(0.15, room);
-    if (seven) {
+    if (isResponse) {
         if (s.marks) warnings.push(`Crop marks aren't used for ${fixed.cells.length}-up: the cards touch each other and the sheet edges. Cut by measuring (see the cut order above).`);
     } else if (s.marks && markLength < 0.04) {
         warnings.push("Crop marks need at least 0.1 in of gap between cards and 0.1 in of margin. They are hidden for now.");
@@ -1875,7 +1885,7 @@ function renderSheets() {
         cards.forEach(({ item }, i) => {
             const card = el("div", "print-card");
 
-            if (seven) {
+            if (isResponse) {
                 // Fixed cells against the sheet edges; sideways cells turn the artwork.
                 const cell = grid.cells[i];
                 card.style.left = cell.x + "in";
@@ -1907,8 +1917,8 @@ function renderSheets() {
             const label = el("div", "sheet-label",
                 `${order.reference} · ${names} · Sheet ${sheetIndex + 1} of ${sheetsToDraw.length}`);
             // Response cards: keep the label inside the scrap under the left strip.
-            if (seven) Object.assign(label.style, {
-                maxWidth: (RESPONSE_W - 0.35) + "in", overflow: "hidden",
+            if (isResponse) Object.assign(label.style, {
+                maxWidth: (fixed.cw - 0.35) + "in", overflow: "hidden",
                 whiteSpace: "nowrap", textOverflow: "ellipsis"
             });
             sheet.append(label);
@@ -1970,7 +1980,7 @@ function onSettingsChange() {
     // Response-card layouts use one sheet size, portrait: show that in the sheet controls too.
     const fixed = responseLayout();
     if (fixed) {
-        $("#sheetSize").value = fixed.sheetKey;
+        $("#sheetSize").value = "Letter";
         $("#sheetOrientation").value = "portrait";
     }
     $$custom();
@@ -2155,6 +2165,13 @@ fontPanel = createFontPanel({
     sizeControl: fontSizeControl(invitationState, () => redrawFromFonts(true)),
     spacingControl: fontSpacingControl(invitationState, (final) => redrawFromFonts(final)),
     roomControl: fontRoomControl(invitationState, (final) => redrawFromFonts(final))
+});
+
+document.fonts?.addEventListener?.("loadingdone", () => {
+    ["#largePreview", "#pageThumbs"].forEach((s) => {
+        const el = document.querySelector(s);
+        if (el) centerAnchoredText(el);
+    });
 });
 // ------------------------------------------------------------
 // Date & times picker (the same one customers use).

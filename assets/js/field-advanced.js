@@ -397,6 +397,41 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     );
 
     row("Size", sizeStepper, "div");
+    
+        // Case (lines with English text). Unset = as typed; name lines still start each word
+    // with a capital (see text-case.js).
+    const CASES = [
+        ["", "As typed", "As typed"],
+        ["upper", "ABC", "ALL CAPS"],
+        ["title", "Abc", "Title Case"],
+        ["lower", "abc", "lowercase"]
+    ];
+    let showCase = () => {};
+    if (textLanguage(field.defaultValue || "") !== "he") {
+        const caseBox = document.createElement("div");
+        caseBox.className = "case-choices";
+        caseBox.setAttribute("role", "group");
+        caseBox.setAttribute("aria-label", `Letter case for ${field.label}`);
+
+        const caseButtons = CASES.map(([value, text, title]) => {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.textContent = text;
+            b.title = title;
+            b.setAttribute("aria-label", title);
+            b.addEventListener("click", () => {
+                clearPageProps(styles, field.id, ["textCase"]);
+                update({ textCase: value });   // "" removes it
+                showCase(value);
+            });
+            caseBox.append(b);
+            return [b, value];
+        });
+
+        showCase = (v) => caseButtons.forEach(([b, value]) =>
+            b.setAttribute("aria-pressed", String(value === (v || ""))));
+        row("Case", caseBox, "div");
+    }
 
     // Spacing (letter + word). Untouched = follows the card's spacing.
     const spacing = buildLineSpacingControls(field, styles, () => {
@@ -472,6 +507,8 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
     if (savedGoogle) fontInput.value = saved.fontFamily;
     if (saved.fontSize) size.value = saved.fontSize;
  
+        showCase(saved.textCase);
+    
     toggle.classList.toggle("has-overrides", field.id in styles);
  
     // Reset
@@ -490,7 +527,8 @@ export function createAdvancedControls(field, styles, onChange, designOption = "
         size.value = "";
  
         delete styles[field.id];
-        clearPageProps(styles, field.id, ["fontSize", "letterSpacing", "wordSpacing", "spaceBefore", "spaceAfter"]);
+        clearPageProps(styles, field.id, ["fontSize", "letterSpacing", "wordSpacing", "spaceBefore", "spaceAfter", "textCase"]);
+        showCase("");
         spacing.show();
         gaps?.show();
  

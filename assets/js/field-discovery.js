@@ -1,3 +1,5 @@
+import { applyCase, isCapitalizedLine } from "./text-case.js";
+
 const SVG_NS = "http://www.w3.org/2000/svg";
 
 export function discoverFields(pageElements) {
@@ -184,12 +186,16 @@ export function clearPageProps(styles, fieldId, props) {
 export const clearPageSizes = (styles, fieldId) => clearPageProps(styles, fieldId, ["fontSize"]);
 
 export function applyWording(fields, values, styles = {}) {
-    fields.forEach(f =>
+    fields.forEach(f => {
+        const isName = isCapitalizedLine(f);
         f.occurrences.forEach(o => {
-            setFieldValue(o.node, values[f.id] ?? f.defaultValue ?? "");
-            setFieldStyle(o.node, styleFor(styles, f.id, o.pageIndex));
-        })
-    );
+            const style = styleFor(styles, f.id, o.pageIndex);
+            // The line's own case, else names start each word with a capital.
+            const mode = style?.textCase || (isName ? "name" : "");
+            setFieldValue(o.node, applyCase(values[f.id] ?? f.defaultValue ?? "", mode));
+            setFieldStyle(o.node, style);
+        });
+    });
 }
 
 export function sanitizeFieldStyles(raw) {
@@ -247,6 +253,8 @@ export function sanitizeFieldStyles(raw) {
             if (Number.isFinite(n) && n && n >= -50 && n <= 200) clean[key] = Math.round(n * 10) / 10;
 
         }
+        
+        if (["upper", "lower", "title"].includes(s.textCase)) clean.textCase = s.textCase;
 
 
 
