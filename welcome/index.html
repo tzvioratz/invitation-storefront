@@ -26,10 +26,15 @@
             /* The video, 16:9 */
             .watch-video {
                 position: relative;
-                aspect-ratio: 16 / 9;
+                aspect-ratio: var(--video-ratio, 16 / 9);
                 overflow: hidden;
                 background: var(--navy);
                 box-shadow: 0 18px 50px #1d2b382e;
+            }
+            /* A tall (vertical) video: don't let it get taller than the screen. */
+            .watch-video.is-tall {
+                width: min(100%, 420px, calc(85vh * 9 / 16));
+                margin: 0 auto;
             }
             .watch-video iframe {
                 position: absolute;
@@ -101,31 +106,63 @@
 
         <footer>SIMCHATATIONS</footer>
 
-        <script>
+                <script>
             // ─────────────────────────────────────────────────────────────
-            // Fill these in. Leave one as "" if you only have the video on one site.
+            // Fill these in. Each screen size has its own video on each site.
+            // Leave any of them as they are if you don't have that version: the page
+            // then uses the other size's video instead.
             //
             //   youtube: the part after "v=" in youtube.com/watch?v=dQw4w9WgXcQ
-            //            (or after youtu.be/)
+            //            (or after youtu.be/ or youtube.com/shorts/)
             //   vimeo:   the number in vimeo.com/123456789
-            //            For an UNLISTED Vimeo video, use the number and the hash
-            //            from its share link: "123456789?h=abc123def4"
+            //            (an unlisted video on a paid plan: "123456789?h=abc123def4")
+            //   ratio:   the video's shape: "16 / 9" wide, "9 / 16" vertical, "1 / 1" square
             // ─────────────────────────────────────────────────────────────
-            const VIDEO = {
-                youtube: "abTjIsY7MsY",
-                vimeo: "1256792623",
-                title: "How Simchatations works"
+            const VIDEOS = {
+                desktop: {
+                    youtube: "YsadYKUaDKY",
+                    vimeo: "1256793739",
+                    ratio: "16 / 9"
+                },
+                mobile: {
+                    youtube: "abTjIsY7MsY",
+                    vimeo: "1256792623",
+                    ratio: "9 / 16"
+                },
+                title: "How Simchatations works",
+                mobileMaxWidth: 700   // screens this wide or narrower get the mobile video
             };
 
-            // Testing: add ?video=vimeo or ?video=youtube to the address to force one player.
-            const forced = new URLSearchParams(location.search).get("video");
+            // Testing: add to the address
+            //   ?video=vimeo or ?video=youtube    force one player
+            //   ?device=mobile or ?device=desktop force one version
+            const params = new URLSearchParams(location.search);
+            const forcedPlayer = params.get("video");
+            const forcedDevice = params.get("device");
 
             const box = document.getElementById("watchVideo");
             const status = document.getElementById("watchStatus");
             const help = document.getElementById("watchHelp");
             let current = "";
 
-            const has = (id) => id && !/^(YOUTUBE|VIMEO)_VIDEO_ID$/.test(id);
+            const has = (id) => !!id && !/_ID$/.test(id);
+
+            // Phone or computer, decided once when the page opens (turning a phone sideways
+            // doesn't swap the video mid-play).
+            const device = forcedDevice === "mobile" || forcedDevice === "desktop"
+                ? forcedDevice
+                : matchMedia(`(max-width: ${VIDEOS.mobileMaxWidth}px)`).matches ? "mobile" : "desktop";
+            const other = device === "mobile" ? "desktop" : "mobile";
+
+            // The video to use on one site: this device's version, else the other one's.
+            function source(provider) {
+                for (const d of [device, other]) {
+                    const id = VIDEOS[d][provider];
+                    if (has(id)) return { id, ratio: VIDEOS[d].ratio || "16 / 9" };
+                }
+                return null;
+            }
+            const sources = { youtube: source("youtube"), vimeo: source("vimeo") };
 
             function youtubeUrl(id) {
                 return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}` +
@@ -159,17 +196,27 @@
 
             async function youtubeReachable() {
                 const results = await Promise.all([
-                    canLoad(`https://i.ytimg.com/vi/${encodeURIComponent(VIDEO.youtube)}/mqdefault.jpg`),
+                    canLoad(`https://i.ytimg.com/vi/${encodeURIComponent(sources.youtube.id)}/mqdefault.jpg`),
                     canLoad(`https://www.youtube.com/favicon.ico?t=${Date.now()}`)
                 ]);
                 return results.every(Boolean);
             }
 
+            // The player box takes the video's shape.
+            function setShape(ratio) {
+                box.style.setProperty("--video-ratio", ratio);
+                const [w, h] = ratio.split("/").map(Number);
+                box.classList.toggle("is-tall", h > w);
+            }
+
             function show(provider) {
                 current = provider;
+                const { id, ratio } = sources[provider];
+                setShape(ratio);
+
                 const iframe = document.createElement("iframe");
-                iframe.src = provider === "youtube" ? youtubeUrl(VIDEO.youtube) : vimeoUrl(VIDEO.vimeo);
-                iframe.title = VIDEO.title;
+                iframe.src = provider === "youtube" ? youtubeUrl(id) : vimeoUrl(id);
+                iframe.title = VIDEOS.title;
                 iframe.loading = "lazy";
                 iframe.allow = "autoplay; fullscreen; picture-in-picture; encrypted-media";
                 iframe.allowFullscreen = true;
@@ -180,7 +227,7 @@
                 status.hidden = true;
 
                 // Offer the other player only when there is one.
-                help.hidden = !(has(VIDEO.youtube) && has(VIDEO.vimeo));
+                help.hidden = !(sources.youtube && sources.vimeo);
             }
 
             function unavailable() {
@@ -195,11 +242,11 @@
             });
 
             (async () => {
-                if (forced === "vimeo" && has(VIDEO.vimeo)) return show("vimeo");
-                if (forced === "youtube" && has(VIDEO.youtube)) return show("youtube");
+                if (forcedPlayer === "vimeo" && sources.vimeo) return show("vimeo");
+                if (forcedPlayer === "youtube" && sources.youtube) return show("youtube");
 
-                if (has(VIDEO.youtube) && await youtubeReachable()) return show("youtube");
-                if (has(VIDEO.vimeo)) return show("vimeo");
+                if (sources.youtube && await youtubeReachable()) return show("youtube");
+                if (sources.vimeo) return show("vimeo");
                 unavailable();
             })();
         </script>
