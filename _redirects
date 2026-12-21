@@ -1,0 +1,3 @@
+# Online RSVP: /rsvp/oratzsmith shows the RSVP page (rsvp/index.html); the address stays the same.
+/rsvp/:slug/  /rsvp/  200
+/rsvp/:slug   /rsvp/  200
