@@ -1,0 +1,108 @@
+/* RSVP page (rsvp/index.html) and the host's list (rsvp-host/index.html). Loaded after site.css. */
+
+.rsvp-body { background: #f0ece4; }
+
+.rsvp-wrap {
+    display: flex;
+    justify-content: center;
+    padding: clamp(28px, 6vw, 70px) 18px clamp(50px, 8vw, 90px);
+}
+
+.rsvp-card {
+    width: min(520px, 100%);
+    padding: clamp(28px, 6vw, 48px) clamp(22px, 6vw, 46px);
+    background: var(--paper);
+    border: 1px solid #e8e0d2;
+    outline: 1px solid #d6c6a9;
+    outline-offset: -10px;
+    box-shadow: 0 18px 50px #1d2b381c;
+    text-align: center;
+}
+
+.rsvp-loading { color: var(--muted); margin: 40px 0; }
+
+.rsvp-eyebrow { margin: 0; }
+.rsvp-card h1 {
+    font-size: clamp(36px, 8vw, 52px);
+    margin: 12px 0 8px;
+    overflow-wrap: anywhere;
+}
+.rsvp-date { margin: 0; font: italic 19px "Cormorant Garamond", serif; color: #6e604b; }
+
+.rsvp-rule { display: flex; justify-content: center; align-items: center; margin: 20px 0; }
+.rsvp-rule::before, .rsvp-rule::after { content: ""; width: 44px; height: 1px; background: var(--gold); opacity: .7; }
+.rsvp-rule span { width: 6px; height: 6px; margin: 0 10px; border: 1px solid var(--gold); transform: rotate(45deg); }
+
+.rsvp-message { margin: 0 0 12px; color: var(--ink); white-space: pre-line; }
+.rsvp-deadline { margin: 0 0 26px; font-size: 12px; letter-spacing: .06em; color: var(--muted); }
+
+.rsvp-form { text-align: left; }
+.rsvp-form label { font-size: 13px; }
+.rsvp-form input, .rsvp-form select, .rsvp-form textarea { font-size: 16px; }   /* 16px: no zoom on iPhone */
+.rsvp-optional { color: var(--muted); }
+
+.rsvp-choice { border: 0; padding: 0; margin: 0 0 16px; }
+.rsvp-choice legend { font-size: 13px; color: #555; margin-bottom: 8px; padding: 0; }
+.rsvp-choice label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0 0 8px;
+    padding: 13px 14px;
+    border: 1px solid var(--line);
+    background: #fff;
+    cursor: pointer;
+    font-size: 15px;
+    color: var(--ink);
+}
+.rsvp-choice input { display: inline-block; width: auto; margin: 0; accent-color: var(--navy); }
+.rsvp-choice label:has(input:checked) { border-color: var(--gold); background: #faf7f2; }
+
+.rsvp-hp { position: absolute !important; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+
+.rsvp-error { color: #a33; font-size: 13px; min-height: 1em; margin: 4px 0 10px; }
+.rsvp-submit { width: 100%; padding: 16px; }
+.rsvp-submit:disabled { opacity: .6; cursor: wait; }
+.rsvp-small { font-size: 11px; color: var(--muted); text-align: center; margin: 12px 0 0; }
+
+.rsvp-done h2 { font-size: 34px; margin: 10px 0 12px; }
+.rsvp-done p { color: #65645e; }
+.rsvp-done .text-button {
+    background: none; border: 0; color: #7b6745; text-decoration: underline;
+    cursor: pointer; font: 12px "DM Sans"; padding: 12px;
+}
+
+/* Host list */
+.rsvp-host h1 { overflow-wrap: anywhere; }
+.rsvp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 24px 0 12px; }
+.rsvp-stat { padding: 16px; background: var(--paper); border: 1px solid var(--line); }
+.rsvp-stat strong { display: block; font: 500 38px/1 "Cormorant Garamond", serif; color: var(--navy); }
+.rsvp-stat span { font-size: 12px; color: var(--muted); }
+.rsvp-meals { font-size: 13px; margin: 0 0 12px; }
+
+.rsvp-host-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 18px 0; }
+.rsvp-host-actions .button-light { border: 1px solid var(--navy); }
+.rsvp-host-actions .text-button {
+    background: none; border: 0; color: #7b6745; text-decoration: underline;
+    cursor: pointer; font: 12px "DM Sans"; padding: 4px 0;
+}
+.rsvp-search { max-width: 320px; }
+
+.rsvp-table-wrap { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); }
+.rsvp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.rsvp-table th, .rsvp-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.rsvp-table th { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; white-space: nowrap; }
+.rsvp-table td:last-child { white-space: nowrap; color: var(--muted); }
+.rsvp-table .is-yes { color: #16803c; }
+.rsvp-table .is-no { color: #a33; }
+.rsvp-table tr.is-replaced td { opacity: .45; text-decoration: line-through; }
+.rsvp-table tr.is-replaced td:last-child { text-decoration: none; }
+
+/* Print page: RSVP panel */
+.rsvp-panel-status { font-size: 12px; }
+.rsvp-panel-status.is-error { color: #a33; }
+.rsvp-panel-status.is-ok { color: #16803c; }
+.rsvp-links { display: grid; gap: 6px; margin: 10px 0; font-size: 12px; }
+.rsvp-links a { overflow-wrap: anywhere; color: var(--navy); }
+.rsvp-links .text-button { justify-self: start; }
+.rsvp-host .field-help { font-size: 11px; color: var(--muted); margin-top: 10px; }

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>RSVP</title>
+<!-- Absolute paths: this page is also served at /rsvp/<name>, where "../" would point to the wrong folder. -->
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/rsvp.css">
+</head>
+<body class="rsvp-body">
+<header class="site-header">
+  <a class="brand" href="/"><img src="/assets/images/logo2(small).png" alt="Simchatations"></a>
+</header>
+
+<main class="rsvp-wrap">
+  <article class="rsvp-card" id="rsvpCard" aria-live="polite">
+    <p class="rsvp-loading" id="rsvpLoading">Loading…</p>
+
+    <div id="rsvpEvent" hidden>
+      <p class="eyebrow rsvp-eyebrow">KINDLY RESPOND</p>
+      <h1 id="rsvpTitle" dir="auto"></h1>
+      <p id="rsvpDate" class="rsvp-date" dir="auto"></p>
+      <div class="rsvp-rule"><span></span></div>
+      <p id="rsvpMessage" class="rsvp-message" dir="auto" hidden></p>
+      <p id="rsvpDeadline" class="rsvp-deadline"></p>
+    </div>
+
+    <form id="rsvpForm" class="rsvp-form" hidden novalidate>
+      <label>Your name
+        <input id="fName" name="name" type="text" autocomplete="name" maxlength="120" dir="auto" required>
+      </label>
+
+      <fieldset class="rsvp-choice">
+        <legend>Will you attend?</legend>
+        <label><input type="radio" name="attending" value="yes"> <span>Joyfully accepts</span></label>
+        <label><input type="radio" name="attending" value="no"> <span>Regretfully declines</span></label>
+      </fieldset>
+
+      <div id="attendingFields" hidden>
+        <label id="guestsWrap">Number attending
+          <select id="fGuests" name="guests"></select>
+        </label>
+        <label id="mealWrap" hidden>Meal choice
+          <select id="fMeal" name="meal"></select>
+        </label>
+      </div>
+
+      <label id="emailWrap" hidden>Email
+        <input id="fEmail" name="email" type="email" autocomplete="email" maxlength="200">
+      </label>
+      <label id="phoneWrap" hidden>Phone
+        <input id="fPhone" name="phone" type="tel" autocomplete="tel" maxlength="40">
+      </label>
+      <label id="noteWrap" hidden>A note for the hosts <span class="rsvp-optional">(optional)</span>
+        <textarea id="fNote" name="note" rows="3" maxlength="1000" dir="auto"></textarea>
+      </label>
+
+      <!-- Left empty by people; robots fill it in and their reply is dropped. -->
+      <label class="rsvp-hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+
+      <p id="rsvpError" class="rsvp-error" role="alert"></p>
+      <button id="rsvpSubmit" class="button rsvp-submit" type="submit">Send reply</button>
+      <p class="rsvp-small">Need to change your reply? Just send it again. The newest one counts.</p>
+    </form>
+
+    <div id="rsvpDone" class="rsvp-done" hidden>
+      <h2 id="doneTitle">Thank you!</h2>
+      <p id="doneText"></p>
+      <button id="rsvpAgain" class="text-button" type="button">Send another reply</button>
+    </div>
+
+    <div id="rsvpClosed" class="rsvp-done" hidden>
+      <h2 id="closedTitle"></h2>
+      <p id="closedText"></p>
+    </div>
+  </article>
+</main>
+
+<footer>SIMCHATATIONS</footer>
+<script type="module" src="/assets/js/rsvp-page.js"></script>
+</body>
+</html>

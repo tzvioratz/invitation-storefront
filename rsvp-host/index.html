@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<!-- The address holds the host's private key: never send it to other sites. -->
+<meta name="referrer" content="no-referrer">
+<title>Your RSVPs</title>
+<link rel="stylesheet" href="/assets/css/site.css">
+<link rel="stylesheet" href="/assets/css/rsvp.css">
+</head>
+<body class="rsvp-body">
+<header class="site-header">
+  <a class="brand" href="/"><img src="/assets/images/logo2(small).png" alt="Simchatations"></a>
+</header>
+
+<main class="page-wrap rsvp-host">
+  <p class="eyebrow">YOUR RSVPS</p>
+  <h1 id="hostTitle" dir="auto">Loading…</h1>
+  <p id="hostMeta" class="muted"></p>
+  <p id="hostError" class="rsvp-error" role="alert"></p>
+
+  <section id="hostBody" hidden>
+    <div class="rsvp-stats" id="hostStats"></div>
+    <div id="hostMeals" class="rsvp-meals"></div>
+
+    <div class="rsvp-host-actions">
+      <button id="hostRefresh" class="button" type="button">Refresh</button>
+      <button id="hostCsv" class="button button-light" type="button">Download spreadsheet (CSV)</button>
+      <button id="hostCopy" class="text-button" type="button">Copy guest link</button>
+      <button id="hostQr" class="text-button" type="button">Download QR code</button>
+    </div>
+
+    <label class="rsvp-search">Search
+      <input id="hostSearch" type="search" placeholder="Name or note" dir="auto">
+    </label>
+
+    <div class="rsvp-table-wrap">
+      <table class="rsvp-table">
+        <thead>
+          <tr><th>Name</th><th>Reply</th><th>Attending</th><th id="mealHead">Meal</th><th>Contact</th><th>Note</th><th>Received</th></tr>
+        </thead>
+        <tbody id="hostRows"></tbody>
+      </table>
+    </div>
+    <p class="field-help">When someone replies more than once, only their newest reply is counted. Older ones are shown faded.</p>
+  </section>
+</main>
+
+<footer>SIMCHATATIONS</footer>
+<script type="module" src="/assets/js/rsvp-host.js"></script>
+</body>
+</html>
