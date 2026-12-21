@@ -29,6 +29,8 @@ import { showIpadNotice } from "./ipad-notice.js";
 import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
 import { onCatalogUpdate } from "./csv-loader.js";
 import { invitationFromUrl, mixPageUrl } from "./mix.js";
+import { readSharedDesign, applySharedDesign } from "./share-link.js";
+import { addShareButton, liveIdFromUrl, joinLive } from "./live-share.js";
 
 initTour({ steps });
 showIpadNotice();
@@ -81,6 +83,7 @@ try {
     buildFields();
     setupZoomPreview();
     addResetButton();
+    addShareButton();   
     setupRotateButton();
     drawPages();
 
@@ -216,13 +219,22 @@ try {
 
     updatePrice();
 
+    // Opened from a live link or a snapshot link? Then load that design instead of
+    // offering the saved draft.
+    const liveId = liveIdFromUrl();
+    const shared = liveId ? null : await readSharedDesign();
+    
     editor.draft = initDraft({
         templateId: editor.invitation.draftKey || editor.invitation.id,   // a pairing has its own draft
         root: document,
         bannerHost: $("#fieldControls").parentElement,
         getState: getDraftState,
-        applyState: applyDraftState
+        applyState: applyDraftState,
+        skipPrompt: !!(liveId || shared)
+        
     });
+    if (liveId) await joinLive(liveId);
+    else if (shared) await applySharedDesign(shared);
     if (catalogUpdatePending) applyCatalogUpdate();
 } catch (e) {
     console.error(e);

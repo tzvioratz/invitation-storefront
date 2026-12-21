@@ -175,11 +175,19 @@ export function restoreControls(el, values = {}, { clear = false } = {}) {
 }
 
 export function initDraft({
+
   templateId,
+
   root,
+
   getState,
+
   applyState,
-  bannerHost
+
+  bannerHost,
+
+  skipPrompt = false   // opened from a share link: load that, don't offer the saved draft
+
 }) {
   const ownKey = 'tpl.' + templateId;
 
@@ -342,6 +350,12 @@ export function initDraft({
   }
 
   (async () => {
+
+    if (skipPrompt) {
+      armed = true;
+      return;
+    }
+
     if (own) {
       showModal({
         title: 'Welcome back!',

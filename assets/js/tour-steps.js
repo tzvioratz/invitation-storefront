@@ -59,6 +59,12 @@ export default [
     title: 'Start over',
     body: 'Resets the wording, fonts, colors, lines and monogram back to the original design. You will be asked to confirm first.',
   },
+    {
+    target: '.preview-share-button',
+    waitFor: '.preview-share-button',
+    title: 'Share your design',
+    body: 'Send a link to family or friends. It opens your design exactly as it is, and any changes they make stay on their own device.',
+  },
   {
     target: '#mainQuantityDropdown',
     title: '1. Quantity',
@@ -147,6 +153,11 @@ export default [
     target: '#liveOrderTotal',
     title: 'Current order total',
     body: 'This stays on screen and updates with every change, including add-ons.',
+  },
+    {
+    target: '#liveOrderTotal .live-status',
+    title: 'Live sharing',
+    body: 'When your design is shared live, this shows "Live" and keeps you updated while changes are saved. Click it to copy the live link again, or to stop sharing on this device.',
   },
   {
     target: '#reviewButton',

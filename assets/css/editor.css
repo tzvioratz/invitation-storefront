@@ -1865,3 +1865,71 @@ body.order-overlay-open { overflow: hidden; }
     border-bottom: 1px solid var(--line);
 }
 .preset-case-label { font-size: 12px; color: var(--muted); }
+/* Share button: next to Reset (Reset sits at right: 56px) */
+.preview-share-button { right: 102px; }
+
+/* Share menu */
+.share-menu {
+    position: fixed;
+    z-index: 1000;
+    width: min(300px, calc(100vw - 16px));
+    padding: 4px;
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .16);
+}
+.share-menu-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: 100%;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+.share-menu-item:hover, .share-menu-item:focus-visible { background: #f7f5f0; outline: none; }
+.share-menu-item strong { font-size: 14px; color: var(--navy); }
+.share-menu-item small { font-size: 12px; color: var(--muted); line-height: 1.4; }
+.share-menu-item.is-quiet strong { color: #9a4a1c; }
+
+/* Live status, at the bottom of the Current Order Total box */
+.live-status {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 6px;
+    padding: 5px 0 1px;
+    border: 0;
+    border-top: 1px solid #eee;
+    background: none;
+    color: #16803c;
+    font: 600 11px "DM Sans", sans-serif;
+    letter-spacing: .04em;
+    cursor: pointer;
+}
+.live-status[hidden] { display: none; }
+.live-status::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    animation: live-dot 2s ease-in-out infinite;
+}
+.live-status[data-state="saving"] { color: #8a6d1f; }
+.live-status[data-state="offline"] { color: #a33; }
+.live-status:not([data-state="live"])::before { animation: none; }
+
+@keyframes live-dot {
+    0%, 100% { opacity: 1; }
+    50% { opacity: .35; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .live-status::before { animation: none; }
+}
