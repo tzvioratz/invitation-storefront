@@ -555,12 +555,14 @@ export function mountEventPicker({
   // ----- Time dropdowns, one per time name the templates use -----
   const slots = new Map();   // time name -> <select>
   let anchorKey = null;      // the time that decides sunset (null = none needed)
+    const rememberedTimes = new Map();   // picks kept even while their dropdown is hidden
+  const rememberedDates = new Map();
 
   function buildSlots(keys) {
     const current = [...slots.keys()];
     if (keys.length === current.length && keys.every((k, i) => k === current[i])) return;
 
-    const previous = new Map([...slots].map(([k, s]) => [k, s.value])); // keep picks across rebuilds
+    slots.forEach((s, k) => rememberedTimes.set(k, s.value));   // keep picks across rebuilds
     slots.clear();
     timeRow.replaceChildren();
 
@@ -571,7 +573,7 @@ export function mountEventPicker({
       sel.name = `ep-time-${key}`;   // stable name, so drafts restore the right dropdown
       sel.dataset.timeKey = key;
       sel.innerHTML = timeOpts(ranges[key]);
-      if (previous.has(key)) sel.value = previous.get(key);
+      if (rememberedTimes.has(key)) sel.value = rememberedTimes.get(key);
       sel.addEventListener('change', apply);
       label.append(`${labelOf(key)} `, sel);
       timeRow.append(label);
@@ -590,7 +592,7 @@ export function mountEventPicker({
     const current = [...extraDates.keys()];
     if (names.length === current.length && names.every((n, i) => n === current[i])) return;
 
-    const previous = new Map([...extraDates].map(([n, i]) => [n, i.value]));
+    extraDates.forEach((input, n) => rememberedDates.set(n, input.value));
     extraDates.clear();
     datesRow.replaceChildren();
 
@@ -601,7 +603,7 @@ export function mountEventPicker({
       input.className = 'ep-date-extra';
       input.name = `ep-date-${name}`;   // stable name, so drafts restore it
       input.min = dateIn.min;
-      if (previous.has(name)) input.value = previous.get(name);
+      if (rememberedDates.has(name)) input.value = rememberedDates.get(name);
       input.addEventListener('change', apply);
       label.append(`${dateLabelOf(name)} `, input);
       datesRow.append(label);

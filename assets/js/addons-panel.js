@@ -140,6 +140,9 @@ export async function buildAddOnControls(previous = {}) {
             if (enabled) centerAnchoredText(configuration);
 
             hooks.updatePrice();
+            
+            hooks.autofill?.();   // add (or take away) this add-on's dates and times in the picker
+            
         }
 
         yesButton.addEventListener("click", () => setEnabled(true));
@@ -682,7 +685,7 @@ export function addOnAutofillTargets() {
     const out = [];
     for (const addOn of editor.availableAddOns) {
         const state = editor.selectedAddOns[addOn.id];
-        if (!state?.rendered) continue;
+        if (!state?.rendered || !state.enabled) continue;   // only add-ons the customer added
         state.rendered.fields.forEach((f) => {
             const template = autofillOf(f);
             if (!template) return;
