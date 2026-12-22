@@ -19,7 +19,8 @@ function prettyDate(iso) {
 }
 
 // The choice the guest picked ("Dinner", "Chuppah only"…), or Accepts / Declines.
-const replyText = (r) => r.reply || (r.attending ? "Accepts" : "Declines");
+const replyText = (r) => r.reply || (r.attending ? "Accepts" : r.other ? "Other" : "Declines");
+const replyTone = (r) => (r.attending ? "is-yes" : r.other ? "is-other" : "is-no");
 
 const nameKey = (n) => String(n).trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -81,10 +82,21 @@ function draw() {
 
     const stats = $("#hostStats");
     stats.replaceChildren();
+    // One box per reply choice (Dinner / Chuppah only / Can't attend…): coming first, then other, then not.
+    const kind = (r) => (r.attending ? 0 : r.other ? 1 : 2);
+    const choices = new Map();
+    current.forEach((r) => {
+        const t = replyText(r);
+        const c = choices.get(t) || { n: 0, kind: kind(r) };
+        c.n++;
+        choices.set(t, c);
+    });
+    const replyBoxes = [...choices]
+        .sort((a, b) => a[1].kind - b[1].kind || b[1].n - a[1].n)
+        .map(([t, c]) => [t, c.n, c.n === 1 ? "reply" : "replies"]);
     [
         ["Attending", people, people === 1 ? "guest coming" : "guests coming", true],
-        ["Accepted", yes.length, yes.length === 1 ? "reply" : "replies"],
-        ["Declined", current.length - yes.length, current.length - yes.length === 1 ? "reply" : "replies"],
+        ...replyBoxes,
         ["Replies", current.length, "in all"]
     ].forEach(([label, n, small, main]) => {
         const box = el("div", null, "host-stat" + (main ? " is-main" : ""));
@@ -149,7 +161,7 @@ function makeColumns() {
         { key: "name", label: "Name", text: (r) => r.name, dir: "auto", cls: "host-cell-name",
           render: (r, td) => { td.append(r.name); if (r.replaced) td.append(el("span", "Older reply", "host-old-tag")); } },
         { key: "reply", label: "Reply", text: replyText, list: true,
-          render: (r, td) => td.append(el("span", replyText(r), "host-badge " + (r.attending ? "is-yes" : "is-no"))) },
+          render: (r, td) => td.append(el("span", replyText(r), "host-badge " + replyTone(r))) },
         { key: "guests", label: headcountQuestions(questions).length ? "Total" : "Guests", text: (r) => (r.attending ? String(r.guests || 1) : "—"),
           sortBy: (r) => (r.attending ? r.guests || 1 : 0), list: true, cls: "host-cell-num", sum: true },
         ...(anyMeal ? [{ key: "meal", label: "Meal", text: (r) => r.meal, list: true }] : []),

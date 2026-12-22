@@ -2501,7 +2501,10 @@ function handleRsvpSubmit_(o) {
     const name = String(o.name || "").trim().replace(/\s+/g, " ").slice(0, 120);
     if (!name) throw new Error("Please enter your name.");
 
+    // "yes" = coming (counted, asked the "if attending" questions); "no" = not coming;
+    // "other" = a choice that isn't a meal yes or a no, e.g. "Chuppah only": not counted, no questions.
     const attending = o.attending === true || o.attending === "yes";
+    const other = !attending && o.attending === "other";
     const reply = String(o.reply || "").trim().replace(/\s+/g, " ").slice(0, 80);
     const questions = rsvpEventQuestions_(s, rsvpDefaults_());
     const answers = rsvpAnswers_(o.answers, questions, attending);
@@ -2532,14 +2535,14 @@ function handleRsvpSubmit_(o) {
     // Stops double-clicks and resends of the same reply within a minute.
     const cache = CacheService.getScriptCache();
     const dupKey = "rsvpdup:" + slug + ":" + Utilities.base64EncodeWebSafe(
-      Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [name.toLowerCase(), attending, reply, guests, meal].join("|")));
+      Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [name.toLowerCase(), attending, other, reply, guests, meal].join("|")));
     if (cache.get(dupKey)) return json_({ ok: true });
     cache.put(dupKey, "1", 60);
 
     // A leading = + - @ would make the sheet treat a guest's text as a formula.
     const safe = v => /^[=+\-@]/.test(String(v)) ? "'" + v : v;
     rsvpRepliesSheet_().appendRow([
-      new Date(), slug, safe(name), attending ? "Yes" : "No", guests, safe(meal),
+      new Date(), slug, safe(name), attending ? "Yes" : other ? "Other" : "No", guests, safe(meal),
       safe(email), safe(phone), safe(note), Utilities.getUuid().slice(0, 8),
       Object.keys(answers).length ? JSON.stringify(answers) : "",
       safe(reply)
@@ -2558,7 +2561,7 @@ function rsvpReplies_(slug) {
     .filter(r => String(r[1]) === slug)
     .map(r => ({
       created: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "yyyy-MM-dd HH:mm") : String(r[0]),
-      name: String(r[2]), attending: String(r[3]) === "Yes", guests: Number(r[4]) || 0,
+      name: String(r[2]), attending: String(r[3]) === "Yes", other: String(r[3]) === "Other", guests: Number(r[4]) || 0,
       meal: String(r[5]), email: String(r[6]), phone: String(r[7]), note: String(r[8]),
       answers: rsvpParseAnswers_(r[10]),
       reply: String(r[11] == null ? "" : r[11])

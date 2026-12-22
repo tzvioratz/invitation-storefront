@@ -222,7 +222,8 @@ function fillEvent(ev, defaults) {
     $("#rsvpForm").hidden = false;
 }
 
-// The attend choices are in rsvp/index.html. Each is value="yes" (counts as coming) or value="no",
+// The attend choices are in rsvp/index.html. Each is value="yes" (counts as coming), value="no", or
+// value="other" (e.g. "Chuppah only": not counted and not asked the "if attending" questions),
 // and can have a short name for the host's list: data-reply="Chuppah only". So a page can offer
 // more than two choices, e.g. Dinner / Chuppah only / Can't attend.
 function attendingChoice() {
@@ -289,9 +290,10 @@ $("#rsvpForm").addEventListener("submit", async (e) => {
 
         $("#rsvpForm").hidden = true;
         $("#rsvpDone").hidden = false;
-        $("#doneTitle").textContent = attending === "yes" ? "Thank you!" : "Thank you for letting us know";
-        $("#doneText").textContent = attending === "yes"
-            ? `Your reply has been sent. We look forward to celebrating with you${body.guests > 1 ? " (" + body.guests + " attending)" : ""}.`
+        $("#doneTitle").textContent = attending === "no" ? "Thank you for letting us know" : "Thank you!";
+        $("#doneText").textContent =
+            attending === "yes" ? `Your reply has been sent. We look forward to celebrating with you${body.guests > 1 ? " (" + body.guests + " attending)" : ""}.`
+            : attending === "other" ? "Your reply has been sent. We look forward to seeing you."
             : "Your reply has been sent. You'll be missed.";
         $("#rsvpCard").scrollIntoView({ behavior: "smooth", block: "start" });
     } catch (ex) {

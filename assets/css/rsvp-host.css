@@ -76,13 +76,14 @@
 /* ---- Totals ---- */
 .host-stats {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     margin: 28px 0 16px;
+    overflow: hidden;
     background: var(--paper);
     border: 1px solid var(--line);
 }
 .host-stat { padding: 20px 22px 18px; }
-.host-stat + .host-stat { border-left: 1px solid var(--line); }
+.host-stat { border-left: 1px solid var(--line); margin-left: -1px; }   /* the first one's line hides under the panel's border */
 .host-stat-label {
     display: block;
     margin-bottom: 8px;
@@ -208,6 +209,7 @@
 }
 .host-badge.is-yes { color: var(--host-green); background: var(--host-green-bg); }
 .host-badge.is-no { color: var(--host-rose); background: var(--host-rose-bg); }
+.host-badge.is-other { color: #8a6a24; background: #f5edd9; }
 
 .host-table tr.is-replaced td { opacity: .5; }
 .host-old-tag {
@@ -235,8 +237,7 @@
     .host-actions { width: 100%; }
     .host-btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
     .host-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .host-stat:nth-child(3) { border-left: 0; }
-    .host-stat:nth-child(n + 3) { border-top: 1px solid var(--line); }
+    .host-stat { border-top: 1px solid var(--line); margin-top: -1px; }
     .host-stat strong, .host-stat.is-main strong { font-size: 40px; }
     .host-search { flex: 1 1 100%; }
     .host-toolbar-end { margin-left: 0; }
