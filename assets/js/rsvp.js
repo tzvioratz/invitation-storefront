@@ -204,7 +204,7 @@ export const DEFAULT_SETTINGS = {
 // Two kinds, same shape:
 //   - every-event questions: rows of the RsvpQuestions tab (catalog spreadsheet)
 //   - one event's own questions: added on the print page, kept in the event's settings
-// { id, label, type, options, required, onlyIfAttending }
+// { id, label, type, options, required, onlyIfAttending, countsGuests }
 //   type: "text" (one line), "long" (paragraph), "choice" (pick one), "multi" (pick any),
 //         "yesno", "number"
 // Same rules as rsvpQuestion_() in Code.gs. Keep the two in step.
@@ -241,7 +241,10 @@ export function cleanQuestion(q) {
     const type = TYPE_IDS.includes(String(q.type).trim().toLowerCase()) ? String(q.type).trim().toLowerCase() : "text";
     const options = type === "choice" || type === "multi" ? optionList(q.options) : [];
     if (options.length === 0 && (type === "choice" || type === "multi")) return null;
-    return { id, label, type, options, required: truthy(q.required), onlyIfAttending: truthy(q.onlyIfAttending) };
+    return {
+        id, label, type, options, required: truthy(q.required), onlyIfAttending: truthy(q.onlyIfAttending),
+        countsGuests: type === "number" && truthy(q.countsGuests)   // adds to the reply's guest count
+    };
 }
 
 // Rows of the RsvpQuestions tab (or its published CSV) -> questions, in sortOrder.
@@ -268,6 +271,9 @@ export function eventQuestions(settings, defaults = []) {
     });
     return list;
 }
+
+// The headcount questions (e.g. males + females) whose answers make up the guest count.
+export const headcountQuestions = (questions) => questions.filter((q) => q.countsGuests);
 
 // A question's answer as text (for the host's list, the CSV and emails).
 export function answerText(value) {

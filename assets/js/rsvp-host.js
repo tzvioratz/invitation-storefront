@@ -2,7 +2,7 @@
 // One backend call each time it's opened or refreshed.
 
 import { CONFIG } from "./config.js";
-import { normalizeSlug, rsvpUrl, qrSvgString, answerText } from "./rsvp.js";
+import { normalizeSlug, rsvpUrl, qrSvgString, answerText, headcountQuestions } from "./rsvp.js";
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -144,8 +144,8 @@ function makeColumns() {
           render: (r, td) => { td.append(r.name); if (r.replaced) td.append(el("span", "Older reply", "host-old-tag")); } },
         { key: "reply", label: "Reply", text: (r) => (r.attending ? "Accepts" : "Declines"), list: true,
           render: (r, td) => td.append(el("span", r.attending ? "Accepts" : "Declines", "host-badge " + (r.attending ? "is-yes" : "is-no"))) },
-        { key: "guests", label: "Guests", text: (r) => (r.attending ? String(r.guests || 1) : "—"),
-          sortBy: (r) => (r.attending ? r.guests || 1 : 0), list: true, cls: "host-cell-num" },
+        { key: "guests", label: headcountQuestions(questions).length ? "Total" : "Guests", text: (r) => (r.attending ? String(r.guests || 1) : "—"),
+          sortBy: (r) => (r.attending ? r.guests || 1 : 0), list: true, cls: "host-cell-num", sum: true },
         ...(anyMeal ? [{ key: "meal", label: "Meal", text: (r) => r.meal, list: true }] : []),
         ...questions.map((q) => ({
             key: "q:" + q.id, label: q.label, dir: "auto",
@@ -153,6 +153,7 @@ function makeColumns() {
             values: (r) => { const v = r.answers?.[q.id]; return Array.isArray(v) ? v : v ? [String(v)] : []; },
             sortBy: q.type === "number" ? (r) => Number(r.answers?.[q.id] ?? -Infinity) : null,
             cls: q.type === "number" ? "host-cell-num" : "",
+            sum: q.type === "number",
             // Set answers: a dropdown. Typed answers: a "contains" box. Numbers: decided by how many there are.
             list: ["choice", "multi", "yesno"].includes(q.type) ? true : q.type === "number" ? undefined : false,
             options: q.options
@@ -161,6 +162,14 @@ function makeColumns() {
         { key: "note", label: "Note", text: (r) => r.note, dir: "auto", cls: "host-cell-note" },
         { key: "created", label: "Received", text: (r) => r.created, cls: "host-cell-muted" }
     ];
+    // With headcount questions (males + females), their total sits right after them.
+    const heads = headcountQuestions(questions);
+    if (heads.length) {
+        const total = cols.splice(cols.findIndex((c) => c.key === "guests"), 1)[0];
+        const after = Math.max(...heads.map((q) => cols.findIndex((c) => c.key === "q:" + q.id)));
+        cols.splice(after + 1, 0, total);
+    }
+
     // Columns nobody has answered yet are left out (Name, Reply and Guests always show).
     const keep = new Set(["name", "reply", "guests"]);
     const used = cols.filter((c) => keep.has(c.key) || replies.some((r) => {
@@ -299,9 +308,48 @@ function drawRows() {
         rows.append(tr);
     }
 
+    drawTotals(list.filter((r) => !r.replaced));
+
     const filtering = Object.keys(filters).length || $("#hostSearch").value.trim() || $("#hostNewestOnly").checked;
     $("#hostShowing").textContent = filtering ? `${list.length} of ${replies.length} shown` : `${replies.length} repl${replies.length === 1 ? "y" : "ies"}`;
     $("#hostClear").hidden = !Object.keys(filters).length && !$("#hostSearch").value.trim() && !sort.key;
+}
+
+// A totals row under the table, for the rows shown (older duplicate replies left out).
+function drawTotals(rows) {
+    const foot = $("#hostFoot");
+    foot.replaceChildren();
+    if (!rows.length) return;
+    const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString();
+    const tr = el("tr");
+    tr.title = "Totals for the replies shown (older duplicate replies aren't counted)";
+    columns.forEach((c) => {
+        const td = el("td", null, c.cls === "host-cell-num" ? "host-cell-num" : "");
+        if (c.key === "name") {
+            td.append(el("span", "Total", "host-foot-label"), el("small", `${rows.length} repl${rows.length === 1 ? "y" : "ies"}`));
+        } else if (c.key === "reply") {
+            const yes = rows.filter((r) => r.attending).length;
+            td.append(el("small", `${yes} accept`), el("small", `${rows.length - yes} decline`));
+        } else if (c.sum) {
+            const by = c.sortBy || ((r) => Number(c.text(r)));
+            const total = rows.reduce((n, r) => { const v = by(r); return n + (Number.isFinite(v) ? v : 0); }, 0);
+            td.append(el("strong", fmt(total)));
+        } else if (c.list) {
+            const counts = {};
+            rows.forEach((r) => c.values(r).forEach((v) => { counts[v] = (counts[v] || 0) + 1; }));
+            Object.entries(counts).sort((a, b) => b[1] - a[1]).forEach(([v, n]) => {
+                const line = el("small");
+                line.dir = "auto";
+                line.append(v + " ", el("b", String(n)));
+                td.append(line);
+            });
+        } else if (c.key !== "created") {
+            const n = rows.filter((r) => c.text(r)).length;
+            if (n) td.append(el("small", `${n} answered`));
+        }
+        tr.append(td);
+    });
+    foot.append(tr);
 }
 
 function download(name, text, type) {
@@ -330,13 +378,12 @@ $("#hostClear").addEventListener("click", () => {
 });
 
 $("#hostCsv").addEventListener("click", () => {
-    const head = ["Name", "Reply", "Attending", "Meal", ...questions.map((q) => q.label),
-        "Email", "Phone", "Note", "Received", "Counted"];
-    const lines = [head, ...shown.map((r) => [
-        r.name, r.attending ? "Accepts" : "Declines", r.attending ? r.guests || 1 : 0, r.meal,
-        ...questions.map((q) => answerText(r.answers?.[q.id])),
-        r.email, r.phone, r.note, r.created, r.replaced ? "No (newer reply)" : "Yes"
-    ])].map((row) => row.map(csvCell).join(","));
+    // The table's columns, in its order, for the rows it shows (plus whether each reply counts).
+    const cell = (c, r) => (c.key === "guests" ? (r.attending ? r.guests || 1 : 0) : c.text(r));
+    const lines = [
+        [...columns.map((c) => c.label), "Counted"],
+        ...shown.map((r) => [...columns.map((c) => cell(c, r)), r.replaced ? "No (newer reply)" : "Yes"])
+    ].map((row) => row.map(csvCell).join(","));
     // The BOM makes Excel read Hebrew names correctly.
     download(`rsvps-${slug}.csv`, "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");
 });

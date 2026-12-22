@@ -4,7 +4,7 @@
 
 import { CONFIG } from "./config.js";
 import { parseCSV } from "./csv-loader.js";
-import { normalizeSlug, cleanSettings, questionsFromRows, cleanQuestion, eventQuestions } from "./rsvp.js";
+import { normalizeSlug, cleanSettings, questionsFromRows, cleanQuestion, eventQuestions, headcountQuestions } from "./rsvp.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -113,7 +113,9 @@ function questionControl(q) {
     } else if (q.type === "long") {
         input = el("textarea", { name: "q_" + q.id, rows: 3, maxlength: 2000, dir: "auto" });
     } else if (q.type === "number") {
-        input = el("input", { name: "q_" + q.id, type: "number", min: 0, max: 9999, step: "any", inputmode: "decimal" });
+        input = q.countsGuests
+            ? el("input", { name: "q_" + q.id, type: "number", min: 0, max: 999, step: 1, inputmode: "numeric" })
+            : el("input", { name: "q_" + q.id, type: "number", min: 0, max: 9999, step: "any", inputmode: "decimal" });
     } else {
         input = el("input", { name: "q_" + q.id, type: "text", maxlength: 500, dir: "auto" });
     }
@@ -191,7 +193,8 @@ function fillEvent(ev, defaults) {
     const guests = $("#fGuests");
     guests.replaceChildren();
     for (let n = 1; n <= Math.max(1, s.maxGuests); n++) guests.add(new Option(String(n), String(n)));
-    $("#guestsWrap").hidden = s.maxGuests <= 1;
+    // Headcount questions (e.g. males + females) take the place of "Number attending".
+    $("#guestsWrap").hidden = s.maxGuests <= 1 || headcountQuestions(questions).length > 0;
 
     $("#mealWrap").hidden = !s.meals.length;
     $("#fMeal").replaceChildren(new Option("Choose…", ""), ...s.meals.map((m) => new Option(m, m)));
@@ -223,13 +226,21 @@ $("#rsvpForm").addEventListener("submit", async (e) => {
     if (attending === "yes" && s.meals.length && !$("#fMeal").value) { err.textContent = "Please choose a meal."; return; }
     let answers;
     try { answers = collectAnswers(); } catch (ex) { err.textContent = ex.message; return; }
+    const heads = headcountQuestions(questions).filter((q) => !(q.onlyIfAttending && attending !== "yes"));
+    const headTotal = heads.reduce((n, q) => n + (Number(answers[q.id]) || 0), 0);
+    if (attending === "yes" && heads.length) {
+        if (heads.some((q) => answers[q.id] && !Number.isInteger(Number(answers[q.id])))) {
+            err.textContent = "Please enter whole numbers for how many are coming."; return;
+        }
+        if (headTotal < 1) { err.textContent = "Please enter how many will attend."; return; }
+    }
 
     const body = {
         action: "rsvpSubmit",
         slug,
         name,
         attending,
-        guests: attending === "yes" ? Number($("#fGuests").value) || 1 : 0,
+        guests: attending !== "yes" ? 0 : heads.length ? headTotal : Number($("#fGuests").value) || 1,
         meal: attending === "yes" ? $("#fMeal").value : "",
         email: $("#fEmail").value.trim(),
         phone: $("#fPhone").value.trim(),

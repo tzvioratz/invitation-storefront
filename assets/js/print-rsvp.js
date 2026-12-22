@@ -40,7 +40,7 @@ export function mountRsvpPanel(opts) {
             label.className = "check";
             const input = Object.assign(document.createElement("input"), { type: "checkbox", checked: !skip.has(q.id) });
             input.addEventListener("change", () => { input.checked ? skip.delete(q.id) : skip.add(q.id); });
-            label.append(input, " " + q.label + (q.onlyIfAttending ? " (if attending)" : ""));
+            label.append(input, " " + q.label + (q.onlyIfAttending ? " (if attending)" : "") + (q.countsGuests ? " (counts guests)" : ""));
             box.append(label);
         });
     }
@@ -68,7 +68,11 @@ export function mountRsvpPanel(opts) {
             options.dir = "auto";
             options.hidden = !["choice", "multi"].includes(q.type);
             options.addEventListener("input", () => { q.options = options.value; });
-            type.addEventListener("change", () => { q.type = type.value; options.hidden = !["choice", "multi"].includes(q.type); });
+            type.addEventListener("change", () => {
+                q.type = type.value;
+                options.hidden = !["choice", "multi"].includes(q.type);
+                counts.hidden = q.type !== "number";
+            });
 
             const tick = (name, key) => {
                 const l = document.createElement("label");
@@ -95,7 +99,11 @@ export function mountRsvpPanel(opts) {
 
             const row = document.createElement("div");
             row.className = "rsvp-q-row";
-            row.append(type, tick("Required", "required"), tick("Only if attending", "onlyIfAttending"), tools);
+            // Number questions can add up to the guest count (e.g. males + females).
+            const counts = tick("Counts toward guests", "countsGuests");
+            counts.hidden = q.type !== "number";
+            counts.title = "Answers to this add up to the reply's guest count, instead of asking \u201CNumber attending\u201D";
+            row.append(type, tick("Required", "required"), tick("Only if attending", "onlyIfAttending"), counts, tools);
 
             card.append(text, row, options);
             box.append(card);
@@ -103,7 +111,7 @@ export function mountRsvpPanel(opts) {
     }
 
     $("#rsvpAddQuestion").addEventListener("click", () => {
-        extra.push({ id: newId(), label: "", type: "text", options: "", required: false, onlyIfAttending: false });
+        extra.push({ id: newId(), label: "", type: "text", options: "", required: false, onlyIfAttending: false, countsGuests: false });
         drawExtra();
         $("#rsvpQuestions").lastElementChild?.querySelector("input")?.focus();
     });

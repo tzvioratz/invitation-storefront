@@ -2221,7 +2221,9 @@ const RSVP_EVENT_HEADERS = ["Slug", "Token", "Created", "Updated", "Order Refere
   "Title", "Date Text", "Deadline", "Status", "Settings JSON"];
 const RSVP_REPLY_HEADERS = ["Created", "Slug", "Name", "Attending", "Guests", "Meal", "Email", "Phone", "Note", "ID", "Answers JSON"];
 const RSVP_QUESTIONS_TAB = "RsvpQuestions";   // catalog spreadsheet: questions every RSVP page asks
-const RSVP_QUESTION_HEADERS = ["id", "label", "type", "options", "required", "onlyIfAttending", "active", "sortOrder"];
+// countsGuests: TRUE on number questions whose answers add up to the reply's guest count
+// (e.g. "How many males?" + "How many females?"). Then the page doesn't ask "Number attending".
+const RSVP_QUESTION_HEADERS = ["id", "label", "type", "options", "required", "onlyIfAttending", "active", "sortOrder", "countsGuests"];
 const RSVP_QUESTION_TYPES = ["text", "long", "choice", "multi", "yesno", "number"];
 const RSVP_PUBLIC_HEADERS = ["slug", "title", "dateText", "deadline", "status", "settings"];
 const RSVP_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -2299,7 +2301,8 @@ function rsvpQuestion_(q) {
     if (!options.length) return null;
   }
   return { id: id, label: label, type: type, options: options,
-    required: rsvpTruthy_(q.required), onlyIfAttending: rsvpTruthy_(q.onlyIfAttending) };
+    required: rsvpTruthy_(q.required), onlyIfAttending: rsvpTruthy_(q.onlyIfAttending),
+    countsGuests: type === "number" && rsvpTruthy_(q.countsGuests) };
 }
 
 // The every-event questions (RsvpQuestions tab), active ones in sortOrder. Cached 5 minutes.
@@ -2311,11 +2314,11 @@ function rsvpDefaults_() {
   } catch (err) { /* read the sheet */ }
 
   const ss = SpreadsheetApp.openById(requiredProp_("CATALOG_SPREADSHEET_ID"));
-  let sheet = ss.getSheetByName(RSVP_QUESTIONS_TAB);
-  if (!sheet) {
-    sheet = rsvpTab_(ss, RSVP_QUESTIONS_TAB, RSVP_QUESTION_HEADERS);
+  const isNew = !ss.getSheetByName(RSVP_QUESTIONS_TAB);
+  const sheet = rsvpTab_(ss, RSVP_QUESTIONS_TAB, RSVP_QUESTION_HEADERS);   // also adds new columns to an older tab
+  if (isNew) {
     // An example to copy (not active, so guests don't see it).
-    sheet.appendRow(["dietary", "Any food allergies or dietary needs?", "text", "", "FALSE", "TRUE", "FALSE", 1]);
+    sheet.appendRow(["dietary", "Any food allergies or dietary needs?", "text", "", "FALSE", "TRUE", "FALSE", 1, "FALSE"]);
   }
   const list = getCatalogRecords_(ss, RSVP_QUESTIONS_TAB)
     .filter(r => r.active === "" || r.active == null || rsvpTruthy_(r.active))
@@ -2366,6 +2369,7 @@ function rsvpAnswers_(raw, questions, attending) {
     if (q.type === "number") {
       const n = Number(v);
       if (!isFinite(n) || n < 0 || n > 9999) throw new Error("Please enter a number for: " + q.label);
+      if (q.countsGuests && n !== Math.floor(n)) throw new Error("Please enter a whole number for: " + q.label);
       v = String(Math.round(n * 100) / 100);
     }
     out[q.id] = v.slice(0, q.type === "long" ? 2000 : 500);
@@ -2496,11 +2500,20 @@ function handleRsvpSubmit_(o) {
     if (!name) throw new Error("Please enter your name.");
 
     const attending = o.attending === true || o.attending === "yes";
+    const questions = rsvpEventQuestions_(s, rsvpDefaults_());
+    const answers = rsvpAnswers_(o.answers, questions, attending);
+    // Headcount questions (countsGuests) replace "Number attending": their answers add up to it.
+    const heads = questions.filter(q => q.countsGuests && !(q.onlyIfAttending && !attending));
     let guests = 0, meal = "";
     if (attending) {
-      guests = s.maxGuests ? Math.round(Number(o.guests)) : 1;
-      if (!isFinite(guests) || guests < 1 || (s.maxGuests && guests > s.maxGuests)) {
-        throw new Error("Please choose how many will attend.");
+      if (heads.length) {
+        guests = heads.reduce((n, q) => n + (Number(answers[q.id]) || 0), 0);
+        if (guests < 1) throw new Error("Please enter how many will attend.");
+      } else {
+        guests = s.maxGuests ? Math.round(Number(o.guests)) : 1;
+        if (!isFinite(guests) || guests < 1 || (s.maxGuests && guests > s.maxGuests)) {
+          throw new Error("Please choose how many will attend.");
+        }
       }
       if (s.meals.length) {
         meal = String(o.meal || "");
@@ -2512,7 +2525,6 @@ function handleRsvpSubmit_(o) {
     if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Please check the email address.");
     const phone = s.askPhone ? String(o.phone || "").trim().slice(0, 40) : "";
     const note = s.askNote ? String(o.note || "").trim().slice(0, 1000) : "";
-    const answers = rsvpAnswers_(o.answers, rsvpEventQuestions_(s, rsvpDefaults_()), attending);
 
     // Stops double-clicks and resends of the same reply within a minute.
     const cache = CacheService.getScriptCache();

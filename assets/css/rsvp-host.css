@@ -176,7 +176,8 @@
 
 .host-sort {
     display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; cursor: pointer;
-    font: 700 10px "DM Sans", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); white-space: nowrap;
+    font: 700 10px "DM Sans", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
+    max-width: 190px; text-align: start; line-height: 1.4;   /* long question titles wrap */
 }
 .host-sort:hover, th[aria-sort="ascending"] .host-sort, th[aria-sort="descending"] .host-sort { color: var(--navy); }
 .host-sort-mark { display: inline-block; width: 8px; font-size: 8px; color: var(--gold); }
@@ -212,6 +213,16 @@
 .host-old-tag {
     display: inline-block; margin-left: 6px; padding: 1px 6px; border: 1px solid #d8d0c3; border-radius: 4px;
     font-size: 9px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); vertical-align: 1px;
+}
+
+/* Totals row */
+.host-table tfoot tr { border-top: 2px solid var(--line); background: #fbf8f2; }
+.host-table tfoot td { padding-top: 12px; padding-bottom: 14px; vertical-align: top; }
+.host-table tfoot strong { font: 600 18px/1.1 "Cormorant Garamond", serif; color: var(--navy); }
+.host-table tfoot small { display: block; font-size: 11px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
+.host-table tfoot small b { color: var(--navy); font-weight: 600; }
+.host-foot-label {
+    display: block; font-size: 10px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--gold);
 }
 
 .host-empty td { padding: 40px 14px !important; text-align: center !important; color: var(--muted); }
