@@ -100,3 +100,4 @@
 
 /* site.css gives label/textarea a display, which would beat the hidden attribute. */
 .rsvp-form [hidden], .rsvp-card [hidden], .rsvp-q [hidden], #rsvpSection [hidden] { display: none !important; }
+.rsvp-detail { margin-top: 18px; color: #9a8f80; overflow-wrap: anywhere; }

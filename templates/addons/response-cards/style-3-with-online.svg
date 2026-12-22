@@ -5,7 +5,7 @@
   ]]></style>
 </defs>
     <rect x="0" y="0" width="333" height="243" fill="#ffffff"/>
-    <text x="166.5" y="44" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a" text-anchor="middle"
+    <text x="166.5" y="44" data-editor-hidden="true" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a" text-anchor="middle"
           data-field="reply_heading" data-label="Heading" data-maxlength="48">YOUR PRESENCE WILL ENHANCE OUR SIMCHA</text>
 
     <!-- Name line -->
@@ -13,13 +13,13 @@
 
     <!-- Choices, moved left to make room for the code -->
     <line x1="28" y1="150" x2="50" y2="150" stroke="#1a1a1a" stroke-width="0.6"/>
-    <text x="56" y="149" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a"
+    <text x="56" y="149" data-editor-hidden="true" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a"
           data-field="reply_option1" data-label="First choice" data-maxlength="32">WILL ATTEND DINNER</text>
     <line x1="28" y1="174" x2="50" y2="174" stroke="#1a1a1a" stroke-width="0.6"/>
-    <text x="56" y="173" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a"
+    <text x="56" y="173" data-editor-hidden="true" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a"
           data-field="reply_option2" data-label="Second choice" data-maxlength="32">CHUPAH/SIMCHAS CHOSSON V’KALLAH</text>
     <line x1="28" y1="198" x2="50" y2="198" stroke="#1a1a1a" stroke-width="0.6"/>
-    <text x="56" y="197" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a"
+    <text x="56" y="197" data-editor-hidden="true" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a"
           data-field="reply_option3" data-label="Third choice" data-maxlength="32">WILL BE UNABLE TO ATTEND</text>
 
     <!-- RSVP code (drawn by rsvp.js; 0.7in square including its white border), beside the choices -->

@@ -50,7 +50,19 @@ async function fromCsv() {
 // { event, defaults } from the backend; event is null if there's no such page.
 async function fromBackend() {
     const url = `${CONFIG.backendUrl}?action=rsvpEvent&slug=${encodeURIComponent(slug)}`;
-    const j = await (await fetch(url, { cache: "no-store" })).json();
+    const res = await fetch(url, { cache: "no-store" });
+    const text = await res.text();
+    let j;
+    try {
+        j = JSON.parse(text);
+    } catch {
+        // Apps Script sent a page instead of data (not deployed, needs authorizing, or crashed).
+        const title = text
+            .replace(/<(head|script|style)[\s\S]*?<\/\1>/gi, " ")
+            .replace(/<[^>]+>/g, " ").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ")
+            .trim().slice(0, 200) || "no details";
+        throw new Error(`The RSVP service sent back a page instead of data (HTTP ${res.status}): ${title}`);
+    }
     if (j.ok) return { event: j.event, defaults: (j.defaults || []).map(cleanQuestion).filter(Boolean) };
     if (j.missing) return { event: null, defaults: [] };
     throw new Error(j.error || "Could not load this RSVP page.");
@@ -308,4 +320,12 @@ try {
     showClosed(e.missing ? "Page not found" : "Something went wrong",
         e.missing ? "There's no RSVP page at this address. Please check the link on your invitation."
                   : "This page couldn't be loaded. Please try again in a moment.");
+    if (!e.missing) {
+        console.error("RSVP page failed to load:", e);
+        // The reason, small, so it can be passed on to whoever runs the site.
+        const detail = document.createElement("p");
+        detail.className = "rsvp-small rsvp-detail";
+        detail.textContent = "Details: " + (e.message || String(e));
+        $("#rsvpClosed").append(detail);
+    }
 }
