@@ -106,3 +106,25 @@
 .rsvp-links a { overflow-wrap: anywhere; color: var(--navy); }
 .rsvp-links .text-button { justify-self: start; }
 .rsvp-host .field-help { font-size: 11px; color: var(--muted); margin-top: 10px; }
+
+/* Extra questions */
+.rsvp-question { margin-bottom: 14px; }
+.rsvp-meals p { margin: 0 0 4px; }
+
+/* Print page: question editor */
+.rsvp-q-block { margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.rsvp-q-block .palette-heading { margin: 10px 0 6px; font-size: 13px; }
+.rsvp-q-block .check { margin-bottom: 6px; }
+.rsvp-q { display: grid; gap: 6px; margin: 0 0 10px; padding: 10px; background: #f7f5f0; border: 1px solid var(--line); border-radius: 6px; }
+.rsvp-q input, .rsvp-q select, .rsvp-q textarea { margin-top: 0; }
+.rsvp-q-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; }
+.rsvp-q-row .check { margin: 0; }
+.rsvp-q-row select { width: auto; flex: 1 1 140px; }
+.rsvp-q-tools { margin-left: auto; display: flex; gap: 4px; }
+.rsvp-q-tools button { width: 28px; height: 28px; border: 1px solid #cbd1d8; border-radius: 6px; background: #fff; cursor: pointer; }
+.rsvp-q-tools button:disabled { opacity: .35; cursor: default; }
+.rsvp-q-tools .danger { color: #a33; }
+.rsvp-q-empty { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+
+/* site.css gives label/textarea a display, which would beat the hidden attribute. */
+.rsvp-form [hidden], .rsvp-card [hidden], .rsvp-host [hidden], .rsvp-q [hidden], #rsvpSection [hidden] { display: none !important; }

@@ -10,6 +10,8 @@ import { applyArtworkColors, recordTemplateColors } from "./artwork-color.js";
 
 import { applyTextSpacing } from "./text-spacing.js";
 
+import { applyRsvp } from "./rsvp.js";
+
 
 
 const cache = new Map();
@@ -940,6 +942,8 @@ const pages = await Promise.all(
 
     applyWording(fields, wording, styles);
 
+    applyRsvp(pages, fields, wording);   // RSVP link name and QR code (rsvp.js)
+
     applyTextSpacing(pages, styles);
 
     reflowPages(pages, fields, extraLines, styles);
@@ -1159,6 +1163,8 @@ function fontValue(v) {
 export function updateRenderedWording(rendered, values, styles = {}, extraLines = []) {
 
     applyWording(rendered.fields, values, styles);
+
+    applyRsvp(rendered.pages, rendered.fields, values);
 
     applyTextSpacing(rendered.pages, styles);
 
@@ -1883,4 +1889,3 @@ export function centerAnchoredText(root) {
     updateFollowLines(root);
 
 }
-

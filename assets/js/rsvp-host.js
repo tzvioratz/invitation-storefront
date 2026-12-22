@@ -2,7 +2,7 @@
 // One backend call each time it's opened or refreshed.
 
 import { CONFIG } from "./config.js";
-import { normalizeSlug, rsvpUrl, qrSvgString } from "./rsvp.js";
+import { normalizeSlug, rsvpUrl, qrSvgString, answerText } from "./rsvp.js";
 
 const $ = (s) => document.querySelector(s);
 const params = new URLSearchParams(location.search);
@@ -11,6 +11,7 @@ const token = String(params.get("t") || "");
 
 let replies = [];   // newest first, each with .replaced when a newer reply has the same name
 let event = null;
+let questions = [];   // extra questions: the event's, plus any answered ones no longer asked
 
 function prettyDate(iso) {
     const [y, m, d] = String(iso).split("-").map(Number);
@@ -40,6 +41,10 @@ async function load() {
         if (!j.ok) throw new Error(j.error || "Could not load the replies.");
 
         event = j.event;
+        questions = (j.questions || []).slice();
+        j.replies.forEach((r) => Object.keys(r.answers || {}).forEach((id) => {
+            if (!questions.some((q) => q.id === id)) questions.push({ id, label: id, type: "text", options: [] });
+        }));
         const seen = new Set();
         replies = j.replies.slice().reverse().map((r) => {
             const key = nameKey(r.name);
@@ -93,11 +98,38 @@ function draw() {
     const anyMeal = replies.some((r) => r.meal);
     $("#mealHead").hidden = !anyMeal;
 
+    // Counts for pick-one / pick-any / yes-no questions (newest replies only).
+    const tallies = $("#hostTallies");
+    tallies.replaceChildren();
+    questions.filter((q) => ["choice", "multi", "yesno"].includes(q.type)).forEach((q) => {
+        const counts = {};
+        current.forEach((r) => {
+            const v = r.answers?.[q.id];
+            (Array.isArray(v) ? v : v ? [v] : []).forEach((x) => { counts[x] = (counts[x] || 0) + 1; });
+        });
+        const list = Object.entries(counts);
+        if (!list.length) return;
+        const p = el("p");
+        p.append(el("strong", q.label + ": "), list.map(([a, n]) => `${a} ${n}`).join(" · "));
+        tallies.append(p);
+    });
+
+    // A column per extra question, after Meal.
+    document.querySelectorAll("th.q-col").forEach((th) => th.remove());
+    const contactHead = $("#contactHead");
+    questions.forEach((q) => {
+        const th = el("th", q.label, "q-col");
+        th.dir = "auto";
+        contactHead.before(th);
+    });
+
     const words = $("#hostSearch").value.toLowerCase().split(/\s+/).filter(Boolean);
     const rows = $("#hostRows");
     rows.replaceChildren();
     replies
-        .filter((r) => words.every((w) => `${r.name} ${r.note} ${r.email} ${r.phone}`.toLowerCase().includes(w)))
+        .filter((r) => words.every((w) =>
+            `${r.name} ${r.note} ${r.email} ${r.phone} ${Object.values(r.answers || {}).map(answerText).join(" ")}`
+                .toLowerCase().includes(w)))
         .forEach((r) => {
             const tr = el("tr", null, r.replaced ? "is-replaced" : "");
             const name = el("td", r.name);
@@ -112,6 +144,11 @@ function draw() {
                 el("td", r.attending ? "Accepts" : "Declines", r.attending ? "is-yes" : "is-no"),
                 el("td", r.attending ? String(r.guests || 1) : "—"),
                 meal,
+                ...questions.map((q) => {
+                    const td = el("td", answerText(r.answers?.[q.id]));
+                    td.dir = "auto";
+                    return td;
+                }),
                 el("td", [r.email, r.phone].filter(Boolean).join(" · ")),
                 note,
                 el("td", r.created)
@@ -121,7 +158,7 @@ function draw() {
     if (!rows.children.length) {
         const tr = el("tr");
         const td = el("td", replies.length ? "No replies match." : "No replies yet.");
-        td.colSpan = 7;
+        td.colSpan = 7 + questions.length;
         tr.append(td);
         rows.append(tr);
     }
@@ -145,9 +182,11 @@ $("#hostRefresh").addEventListener("click", load);
 $("#hostSearch").addEventListener("input", draw);
 
 $("#hostCsv").addEventListener("click", () => {
-    const head = ["Name", "Reply", "Attending", "Meal", "Email", "Phone", "Note", "Received", "Counted"];
+    const head = ["Name", "Reply", "Attending", "Meal", ...questions.map((q) => q.label),
+        "Email", "Phone", "Note", "Received", "Counted"];
     const lines = [head, ...replies.map((r) => [
         r.name, r.attending ? "Accepts" : "Declines", r.attending ? r.guests || 1 : 0, r.meal,
+        ...questions.map((q) => answerText(r.answers?.[q.id])),
         r.email, r.phone, r.note, r.created, r.replaced ? "No (newer reply)" : "Yes"
     ])].map((row) => row.map(csvCell).join(","));
     // The BOM makes Excel read Hebrew names correctly.

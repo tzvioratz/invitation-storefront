@@ -193,18 +193,100 @@ export const DEFAULT_SETTINGS = {
     askPhone: false,
     askEmail: false,
     askNote: true,
-    message: ""            // optional line shown above the form
+    message: "",           // optional line shown above the form
+    questions: [],         // this event's own extra questions (see cleanQuestion)
+    skipDefaults: []       // ids of every-event questions this event doesn't ask
 };
+
+// ---------------------------------------------------------------------------
+// Extra questions
+//
+// Two kinds, same shape:
+//   - every-event questions: rows of the RsvpQuestions tab (catalog spreadsheet)
+//   - one event's own questions: added on the print page, kept in the event's settings
+// { id, label, type, options, required, onlyIfAttending }
+//   type: "text" (one line), "long" (paragraph), "choice" (pick one), "multi" (pick any),
+//         "yesno", "number"
+// Same rules as rsvpQuestion_() in Code.gs. Keep the two in step.
+// ---------------------------------------------------------------------------
+
+export const QUESTION_TYPES = [
+    ["text", "Short answer"],
+    ["long", "Paragraph"],
+    ["choice", "Pick one"],
+    ["multi", "Pick any (checkboxes)"],
+    ["yesno", "Yes / No"],
+    ["number", "Number"]
+];
+const TYPE_IDS = QUESTION_TYPES.map(([t]) => t);
+
+const truthy = (v) => v === true || /^(true|yes|1|y)$/i.test(String(v ?? "").trim());
+
+// options: an array, or text with one option per line or separated by ";".
+function optionList(v) {
+    const list = Array.isArray(v) ? v : String(v ?? "").split(/[;\n]/);
+    return [...new Set(list.map((o) => String(o).trim().slice(0, 100)).filter(Boolean))].slice(0, 20);
+}
+
+export function questionId(text) {
+    return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+}
+
+// A clean question, or null if it can't be used.
+export function cleanQuestion(q) {
+    if (!q || typeof q !== "object") return null;
+    const label = String(q.label || "").trim().slice(0, 300);
+    const id = questionId(q.id) || questionId(label);
+    if (!label || !id) return null;
+    const type = TYPE_IDS.includes(String(q.type).trim().toLowerCase()) ? String(q.type).trim().toLowerCase() : "text";
+    const options = type === "choice" || type === "multi" ? optionList(q.options) : [];
+    if (options.length === 0 && (type === "choice" || type === "multi")) return null;
+    return { id, label, type, options, required: truthy(q.required), onlyIfAttending: truthy(q.onlyIfAttending) };
+}
+
+// Rows of the RsvpQuestions tab (or its published CSV) -> questions, in sortOrder.
+export function questionsFromRows(rows) {
+    return (rows || [])
+        .filter((r) => r.active === undefined || r.active === "" || truthy(r.active))
+        .map((r, i) => ({ q: cleanQuestion(r), order: Number(r.sortOrder) || i + 1000 }))
+        .filter((x) => x.q)
+        .sort((a, b) => a.order - b.order)
+        .map((x) => x.q);
+}
+
+// The questions an event asks: every-event ones it hasn't switched off, then its own.
+// Ids are kept unique (an event question with a taken id gets "_2" and so on).
+export function eventQuestions(settings, defaults = []) {
+    const skip = new Set(settings?.skipDefaults || []);
+    const list = defaults.filter((q) => !skip.has(q.id)).map((q) => ({ ...q, everyEvent: true }));
+    const used = new Set(list.map((q) => q.id));
+    (settings?.questions || []).forEach((q) => {
+        let id = q.id, n = 2;
+        while (used.has(id)) id = `${q.id}_${n++}`;
+        used.add(id);
+        list.push({ ...q, id });
+    });
+    return list;
+}
+
+// A question's answer as text (for the host's list, the CSV and emails).
+export function answerText(value) {
+    if (Array.isArray(value)) return value.join(", ");
+    return value == null ? "" : String(value);
+}
 
 export function cleanSettings(s) {
     const o = s && typeof s === "object" ? s : {};
     const max = Math.round(Number(o.maxGuests));
+    const questions = (Array.isArray(o.questions) ? o.questions : []).map(cleanQuestion).filter(Boolean).slice(0, 20);
     return {
         maxGuests: Number.isFinite(max) ? Math.min(20, Math.max(0, max)) : DEFAULT_SETTINGS.maxGuests,
         meals: Array.isArray(o.meals) ? o.meals.map((m) => String(m).trim()).filter(Boolean).slice(0, 8) : [],
         askPhone: !!o.askPhone,
         askEmail: !!o.askEmail,
         askNote: o.askNote !== false,
-        message: String(o.message || "").slice(0, 500)
+        message: String(o.message || "").slice(0, 500),
+        questions,
+        skipDefaults: (Array.isArray(o.skipDefaults) ? o.skipDefaults : []).map(questionId).filter(Boolean).slice(0, 50)
     };
 }

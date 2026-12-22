@@ -24,6 +24,7 @@
   <section id="hostBody" hidden>
     <div class="rsvp-stats" id="hostStats"></div>
     <div id="hostMeals" class="rsvp-meals"></div>
+    <div id="hostTallies" class="rsvp-meals"></div>
 
     <div class="rsvp-host-actions">
       <button id="hostRefresh" class="button" type="button">Refresh</button>
@@ -33,13 +34,13 @@
     </div>
 
     <label class="rsvp-search">Search
-      <input id="hostSearch" type="search" placeholder="Name or note" dir="auto">
+      <input id="hostSearch" type="search" placeholder="Name, note or answer" dir="auto">
     </label>
 
     <div class="rsvp-table-wrap">
       <table class="rsvp-table">
         <thead>
-          <tr><th>Name</th><th>Reply</th><th>Attending</th><th id="mealHead">Meal</th><th>Contact</th><th>Note</th><th>Received</th></tr>
+          <tr><th>Name</th><th>Reply</th><th>Attending</th><th id="mealHead">Meal</th><th id="contactHead">Contact</th><th>Note</th><th>Received</th></tr>
         </thead>
         <tbody id="hostRows"></tbody>
       </table>

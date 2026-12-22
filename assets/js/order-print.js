@@ -19,6 +19,8 @@ import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPa
 import { mountEventPicker } from "./event-autofill.js";
 import { restoreControls } from "./draft-store.js";
 import { mixInvitation } from "./mix.js";
+import { mountRsvpPanel } from "./print-rsvp.js";
+import { SLUG_FIELD } from "./rsvp.js";
 
 
 // Shown at the top of every invoice. Fill these in.
@@ -363,6 +365,7 @@ async function loadOrder(o) {
     status.textContent = o.warnings.length
         ? "Loaded " + o.reference + ". " + o.warnings.join(" ")
         : "Loaded " + o.reference + ".";
+    rsvpPanel.onOrderLoaded();
 }
 
 // ------------------------------------------------------------
@@ -2243,6 +2246,22 @@ $("#copyRow").addEventListener("click", e => {
 });
 
 $("#saveRow").addEventListener("click", e => saveToSheet(e.currentTarget));
+
+// Online RSVP panel (print-rsvp.js). Changing the link name there changes the card's wording.
+const rsvpPanel = mountRsvpPanel({
+    backend,
+    getOrder: () => order,
+    getSources: () => sources,
+    setSlug: async (src, slug) => {
+        src.wording[SLUG_FIELD] = slug;
+        updateRenderedWording(src.rendered, src.wording, src.styles || {}, src.extraLines || []);
+        applyImportedWording(src);
+        await applyOrderFonts(src);
+        fillSourceBlock(src);   // so the line's box shows the new name
+        drawPageView();
+        scheduleSheets();
+    }
+});
 
 function onSettingsChange() {
     // Response-card layouts use one sheet size, portrait: show that in the sheet controls too.

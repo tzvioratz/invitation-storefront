@@ -7,6 +7,12 @@ export const CONFIG = {
 addonDesignsCsvUrl: "https://docs.google.com/spreadsheets/d/e/2PACX-1vSDzdqgLF9rKHuxMvYk_CUTq-Z3mvgoUfYOFUCHtceVa5WSOlu3leM4SuiL9C7wxj5iUqlWO4gUIdig/pub?gid=1452825439&single=true&output=csv"
   },
   backendUrl: "https://script.google.com/macros/s/AKfycbzy7cewMuYTAjsxLIhBpJc9rOcbDPM10JlAWML5eCt59cEMVyeuam_vFysliF5mnZfr/exec",
+  // The site's address, used for RSVP links and QR codes. Once cards are printed, don't change it.
+  siteUrl: "https://simchatations.com",
+  // Published CSV of the RsvpPublic tab (see backend). Leave "" until it's published; the backend is used instead.
+  rsvpEventsCsvUrl: "",
+  // Published CSV of the RsvpQuestions tab (questions every RSVP page asks). Optional, like the above.
+  rsvpQuestionsCsvUrl: "",
   currency: "USD",
   sampleMode: false
 };

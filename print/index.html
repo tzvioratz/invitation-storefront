@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="../assets/css/editor.css">
 <link rel="stylesheet" href="../assets/css/print-order.css">
   <link rel="stylesheet" href="../assets/css/font-picker.css">
+<link rel="stylesheet" href="../assets/css/rsvp.css">
 <style id="pageSizeStyle"></style>
   <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -103,6 +104,46 @@
             <button id="copyStyles" class="text-button" type="button">Copy corrected Field Styles JSON</button>
           </div>
           <p class="field-help">Paste these back into the Orders sheet to keep it in sync. Add-on prices are not recalculated.</p>
+        </div>
+
+        <div class="control-section" id="rsvpSection">
+          <h2>Online RSVP</h2>
+          <p class="muted" id="rsvpIntro">Guests reply at the link on the card. Set the page up here.</p>
+          <label>Link name
+            <input id="rsvpSlug" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="e.g. oratz-smith">
+          </label>
+          <p id="rsvpSlugHelp" class="field-help"></p>
+          <div class="settings-grid">
+            <label>Title on the page <input id="rsvpTitle" type="text" maxlength="200" dir="auto" placeholder="Sarah &amp; David's Wedding"></label>
+            <label>Date line <input id="rsvpDateText" type="text" maxlength="200" dir="auto" placeholder="Sunday, June 6, 2027"></label>
+            <label>Reply by <input id="rsvpDeadline" type="date"></label>
+            <label>Most people per reply <input id="rsvpMaxGuests" type="number" min="0" max="20" step="1" value="2"></label>
+            <label>Host email <input id="rsvpHostEmail" type="email" maxlength="200"></label>
+            <label>Status
+              <select id="rsvpStatus"><option value="open">Open</option><option value="closed">Closed</option></select>
+            </label>
+          </div>
+          <label>Meal choices (comma separated; blank = don't ask)
+            <input id="rsvpMeals" type="text" placeholder="Meat, Fish, Vegetarian" dir="auto">
+          </label>
+          <label>Message above the form (optional)
+            <textarea id="rsvpMessageText" rows="2" maxlength="500" dir="auto"></textarea>
+          </label>
+          <div class="rsvp-q-block">
+            <p class="palette-heading">Questions every RSVP asks</p>
+            <p class="field-help">From the RsvpQuestions tab in the catalog sheet. Untick any this event shouldn't ask.</p>
+            <div id="rsvpDefaults"></div>
+            <p class="palette-heading">Extra questions for this event</p>
+            <div id="rsvpQuestions"></div>
+            <button id="rsvpAddQuestion" class="text-button" type="button">+ Add a question</button>
+          </div>
+          <label class="check"><input type="checkbox" id="rsvpAskNote" checked> Ask for a note</label>
+          <label class="check"><input type="checkbox" id="rsvpAskEmail"> Ask for email</label>
+          <label class="check"><input type="checkbox" id="rsvpAskPhone"> Ask for phone</label>
+          <label class="check"><input type="checkbox" id="rsvpDigest"> Email the host a daily summary of new replies</label>
+          <button id="rsvpSave" class="button" type="button">Create RSVP page</button>
+          <p id="rsvpStatusLine" class="rsvp-panel-status" role="status"></p>
+          <div id="rsvpLinks" class="rsvp-links" hidden></div>
         </div>
 
         <div class="control-section">

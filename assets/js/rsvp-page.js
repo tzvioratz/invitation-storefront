@@ -1,10 +1,10 @@
 // The guest RSVP page: /rsvp/<slug> (rsvp/index.html, via the _redirects rewrite).
-// Reads the event from the published RsvpPublic CSV (no script time), or asks the
-// backend if the CSV isn't set up or doesn't have the event yet. A reply is one POST.
+// Reads the event and the every-event questions from their published CSVs (no script time),
+// or asks the backend if they aren't set up or don't have the event yet. A reply is one POST.
 
 import { CONFIG } from "./config.js";
 import { parseCSV } from "./csv-loader.js";
-import { normalizeSlug, cleanSettings } from "./rsvp.js";
+import { normalizeSlug, cleanSettings, questionsFromRows, cleanQuestion, eventQuestions } from "./rsvp.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -16,6 +16,7 @@ function slugFromUrl() {
 
 const slug = slugFromUrl();
 let event = null;
+let questions = [];   // the extra questions this event asks
 
 function todayISO() {
     const d = new Date();
@@ -46,12 +47,118 @@ async function fromCsv() {
     }
 }
 
+// { event, defaults } from the backend; event is null if there's no such page.
 async function fromBackend() {
     const url = `${CONFIG.backendUrl}?action=rsvpEvent&slug=${encodeURIComponent(slug)}`;
     const j = await (await fetch(url, { cache: "no-store" })).json();
-    if (j.ok) return j.event;
-    if (j.missing) return null;
+    if (j.ok) return { event: j.event, defaults: (j.defaults || []).map(cleanQuestion).filter(Boolean) };
+    if (j.missing) return { event: null, defaults: [] };
     throw new Error(j.error || "Could not load this RSVP page.");
+}
+
+// The every-event questions from their published CSV, or null if that isn't set up.
+async function defaultsFromCsv() {
+    if (!CONFIG.rsvpQuestionsCsvUrl) return null;
+    try {
+        const res = await fetch(CONFIG.rsvpQuestionsCsvUrl, { cache: "no-store" });
+        return res.ok ? questionsFromRows(parseCSV(await res.text())) : null;
+    } catch {
+        return null;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Extra questions
+// ---------------------------------------------------------------------------
+
+function el(tag, attrs = {}, text) {
+    const n = document.createElement(tag);
+    Object.entries(attrs).forEach(([k, v]) => { if (v !== undefined && v !== false) n.setAttribute(k, v === true ? "" : v); });
+    if (text !== undefined) n.textContent = text;
+    return n;
+}
+
+function questionLabel(q) {
+    const frag = document.createDocumentFragment();
+    frag.append(q.label);
+    if (!q.required) frag.append(" ", el("span", { class: "rsvp-optional" }, "(optional)"));
+    return frag;
+}
+
+// Radio buttons or checkboxes, styled like the attend choice.
+function choiceGroup(q, options, multiple) {
+    const set = el("fieldset", { class: "rsvp-choice rsvp-question", "data-q": q.id });
+    const legend = el("legend");
+    legend.append(questionLabel(q));
+    set.append(legend);
+    options.forEach((o) => {
+        const label = el("label");
+        label.append(el("input", { type: multiple ? "checkbox" : "radio", name: "q_" + q.id, value: o }), " ", el("span", { dir: "auto" }, o));
+        set.append(label);
+    });
+    return set;
+}
+
+function questionControl(q) {
+    if (q.type === "yesno") return choiceGroup(q, ["Yes", "No"], false);
+    if (q.type === "multi") return choiceGroup(q, q.options, true);
+    if (q.type === "choice" && q.options.length <= 5) return choiceGroup(q, q.options, false);
+
+    const label = el("label", { class: "rsvp-question", "data-q": q.id });
+    label.append(questionLabel(q));
+    let input;
+    if (q.type === "choice") {
+        input = el("select", { name: "q_" + q.id });
+        input.append(new Option("Choose…", ""), ...q.options.map((o) => new Option(o, o)));
+    } else if (q.type === "long") {
+        input = el("textarea", { name: "q_" + q.id, rows: 3, maxlength: 2000, dir: "auto" });
+    } else if (q.type === "number") {
+        input = el("input", { name: "q_" + q.id, type: "number", min: 0, max: 9999, step: "any", inputmode: "decimal" });
+    } else {
+        input = el("input", { name: "q_" + q.id, type: "text", maxlength: 500, dir: "auto" });
+    }
+    label.append(input);
+    return label;
+}
+
+function buildQuestions() {
+    const box = $("#extraQuestions");
+    box.replaceChildren(...questions.map(questionControl));
+    showQuestions();
+}
+
+// Questions only for guests who are coming show once they say yes.
+function showQuestions() {
+    const yes = attendingChoice() === "yes";
+    questions.forEach((q) => {
+        const node = document.querySelector(`[data-q="${q.id}"]`);
+        if (node) node.hidden = q.onlyIfAttending && !yes;
+    });
+}
+
+// { id: answer } for the questions showing. Throws with a message if a required one is blank.
+function collectAnswers() {
+    const form = $("#rsvpForm");
+    const out = {};
+    for (const q of questions) {
+        const node = document.querySelector(`[data-q="${q.id}"]`);
+        if (!node || node.hidden) continue;
+        let v;
+        if (q.type === "multi") {
+            v = [...form.querySelectorAll(`input[name="q_${q.id}"]:checked`)].map((i) => i.value);
+        } else if (node.tagName === "FIELDSET") {
+            v = form.querySelector(`input[name="q_${q.id}"]:checked`)?.value || "";
+        } else {
+            v = node.querySelector("input, select, textarea").value.trim();
+        }
+        const empty = Array.isArray(v) ? !v.length : !v;
+        if (empty && q.required) {
+            node.scrollIntoView({ behavior: "smooth", block: "center" });
+            throw new Error("Please answer: " + q.label);
+        }
+        if (!empty) out[q.id] = v;
+    }
+    return out;
 }
 
 function showClosed(title, text) {
@@ -61,9 +168,10 @@ function showClosed(title, text) {
     $("#closedText").textContent = text;
 }
 
-function fillEvent(ev) {
+function fillEvent(ev, defaults) {
     event = { ...ev, settings: cleanSettings(ev.settings) };
     const s = event.settings;
+    questions = eventQuestions(s, defaults);
 
     document.title = `RSVP · ${ev.title || slug}`;
     $("#rsvpEvent").hidden = false;
@@ -91,6 +199,7 @@ function fillEvent(ev) {
     $("#emailWrap").hidden = !s.askEmail;
     $("#phoneWrap").hidden = !s.askPhone;
     $("#noteWrap").hidden = !s.askNote;
+    buildQuestions();
     $("#rsvpForm").hidden = false;
 }
 
@@ -99,7 +208,7 @@ function attendingChoice() {
 }
 
 document.querySelectorAll("input[name='attending']").forEach((r) =>
-    r.addEventListener("change", () => { $("#attendingFields").hidden = attendingChoice() !== "yes"; }));
+    r.addEventListener("change", () => { $("#attendingFields").hidden = attendingChoice() !== "yes"; showQuestions(); }));
 
 $("#rsvpForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -112,6 +221,8 @@ $("#rsvpForm").addEventListener("submit", async (e) => {
     if (!name) { err.textContent = "Please enter your name."; $("#fName").focus(); return; }
     if (!attending) { err.textContent = "Please let the hosts know whether you'll attend."; return; }
     if (attending === "yes" && s.meals.length && !$("#fMeal").value) { err.textContent = "Please choose a meal."; return; }
+    let answers;
+    try { answers = collectAnswers(); } catch (ex) { err.textContent = ex.message; return; }
 
     const body = {
         action: "rsvpSubmit",
@@ -123,6 +234,7 @@ $("#rsvpForm").addEventListener("submit", async (e) => {
         email: $("#fEmail").value.trim(),
         phone: $("#fPhone").value.trim(),
         note: $("#fNote").value.trim(),
+        answers,
         website: e.target.elements.website.value
     };
 
@@ -158,6 +270,7 @@ $("#rsvpForm").addEventListener("submit", async (e) => {
 $("#rsvpAgain").addEventListener("click", () => {
     $("#rsvpForm").reset();
     $("#attendingFields").hidden = true;
+    showQuestions();
     $("#rsvpDone").hidden = true;
     $("#rsvpForm").hidden = false;
     $("#fName").focus();
@@ -166,12 +279,18 @@ $("#rsvpAgain").addEventListener("click", () => {
 // Start
 try {
     if (!slug) throw Object.assign(new Error(), { missing: true });
-    const ev = (await fromCsv()) || (await fromBackend());
+    // Both from published CSVs when they're set up (no script time); otherwise one backend call.
+    let [ev, defaults] = await Promise.all([fromCsv(), defaultsFromCsv()]);
+    if (!ev || !defaults) {
+        const b = await fromBackend();
+        ev ||= b.event;
+        defaults ||= b.defaults;
+    }
     $("#rsvpLoading").hidden = true;
     if (!ev) {
         showClosed("Page not found", "There's no RSVP page at this address. Please check the link on your invitation.");
     } else {
-        fillEvent(ev);
+        fillEvent(ev, defaults);
     }
 } catch (e) {
     $("#rsvpLoading").hidden = true;

@@ -8,6 +8,7 @@
  */
 const ORDERS_TAB = "Orders";
 const INVITATIONS_TAB = "Invitations";
+const NOTIFY_EMAIL = "tzvioratz@gmail.com";   // where new-order emails go
 
 const ORDER_HEADERS = [
   "Reference",
@@ -40,7 +41,13 @@ const ORDER_HEADERS = [
   "Add-ons JSON",
   "Add-on Total",
   "customFields",
-  "Field Styles JSON"
+  "Field Styles JSON",
+  "DesignBaseFees",
+  "Extra Lines JSON",
+  "Removed Fields JSON",
+  "Monogram JSON",
+  "Font Map JSON",
+  "Mix JSON"
 ];
 
 
@@ -74,11 +81,28 @@ const ADDON_DESIGN_HEADERS = [
   "sortOrder"
 ];
 
+function doGet(e) {
+  if (e && e.parameter && e.parameter.action === 'monogram') return handleMonogramGet_(e);
+  if (e && e.parameter && e.parameter.action === 'live') return handleLiveGet_(e);
+  if (e && e.parameter && e.parameter.action === 'rsvpEvent') return handleRsvpEventGet_(e);
+  if (e && e.parameter && e.parameter.action === 'rsvpCheck') return handleRsvpCheck_(e);
+}
+
 function doPost(e) {
   try {
     const order = JSON.parse(
       (e && e.postData && e.postData.contents) || "{}"
     );
+
+    if (order.action === 'monogramUpload') return handleMonogramUpload_(order);
+    if (order.action === 'liveCreate') return handleLiveCreate_(order);
+    if (order.action === 'liveSave') return handleLiveSave_(order);
+    if (order.action === 'orderList') return handleOrderList_(order);
+    if (order.action === 'orderSave') return handleOrderSave_(order);
+    if (order.action === 'rsvpSubmit') return handleRsvpSubmit_(order);
+    if (order.action === 'rsvpList') return handleRsvpList_(order);
+    if (order.action === 'rsvpAdminGet') return handleRsvpAdminGet_(order);
+    if (order.action === 'rsvpAdminSave') return handleRsvpAdminSave_(order);
 
     const validated = validateOrder_(order);
 
@@ -104,7 +128,9 @@ function doPost(e) {
 
     const p = validated.pricing;
 
-    sheet.appendRow([
+    var monogramJson = validateMonogram_(order.monogram);   // '' when there is none
+
+    const row = [
       reference,
       new Date(),
       validated.invitation.id,
@@ -115,8 +141,8 @@ function doPost(e) {
       validated.quantity,
       validated.selection.format,
       validated.selection.paper,
-      validated.selection.font,
-      validated.selection.color,
+      "",//validated.selection.font,
+      "",//validated.selection.color,
       validated.selection.design,
       JSON.stringify(validated.wording),
       validated.customer.notes,
@@ -132,13 +158,31 @@ function doPost(e) {
       p.adjustedUnitPrice,
       p.effectiveUnitPrice,
       JSON.stringify(validated.addOns),
-      p.addOnTotal,
-      JSON.stringify(validated.addOns),
-      p.addOnTotal,
-      "",                                       // customFields (not used yet)
-      JSON.stringify(validated.fieldStyles) 
-    ]);
+      p.addOnTotal,                       // 26 Add-on Total
+      "",                                 // 27 customFields
+      JSON.stringify(validated.addOns),   // 28 Add-ons JSON
+      p.addOnTotal,                       // 29 Add-on Total
+      "",                                 // 30 customFields
+      JSON.stringify(validated.fieldStyles), // 31 Field Styles JSON
+       p.designBaseFee,                          // 32 DesignBaseFees
+      JSON.stringify(validated.extraLines),     // 33 Extra Lines JSON
+      JSON.stringify(validated.removedFields),   // 34 Removed Fields JSON
+      monogramJson,
+      JSON.stringify(order.fontMap || {}),
+      validated.mix ? JSON.stringify(validated.mix) : ""     // Mix JSON
+    ];
 
+    const created = new Date();
+    
+
+    sheet.appendRow(row);
+
+    // The order is already saved; a mail problem must not fail it.
+    try {
+      sendOrderEmail_(sheet, row, { reference, validated, p, order, monogramJson });
+    } catch (err) {
+      console.error("Order email failed:", err);
+    }
     SpreadsheetApp.flush();
 
     const savedRow = sheet.getLastRow();
@@ -169,7 +213,77 @@ function doPost(e) {
 }
 }
 
+function sendOrderEmail_(sheet, row, info) {
+  const { reference, validated, p, order, monogramJson } = info;
+  const tz = Session.getScriptTimeZone();
 
+  // Header + this order, tab-separated: paste straight into the print page.
+  const header = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
+  const tsv = [header, row]
+    .map(r => r.map(c => tsvCell_(c, tz)).join("\t"))
+    .join("\n");
+
+  const money = n => "$" + Number(n || 0).toFixed(2);
+  const fontMap = order.fontMap || {};
+  const fonts = Object.keys(fontMap).map(k => k + " → " + fontMap[k]).join(", ") || "Original";
+  const addOns = (validated.addOns || [])
+    .map(a => (a.title || a.addOnId) + " — " + (a.designTitle || a.designId || "") + " × " + a.quantity)
+    .join("\n") || "None";
+
+  const details = [
+    ["Reference", reference],
+    ["Customer", validated.customer.name],
+    ["Email", validated.customer.email],
+    ["Phone", validated.customer.phone],
+    ["Invitation", validated.invitation.title],
+    ["Quantity", validated.quantity],
+    ["Format", validated.selection.format],
+    ["Paper", validated.selection.paper],
+    ["Design", validated.selection.design],
+    ["Fonts", fonts],
+    ["Monogram", monogramJson ? "Yes" : "None"],
+    ["Add-ons", addOns],
+    ["Add-on total", money(p.addOnTotal)],
+    ["Order total", money(p.orderTotal)],
+    ["Notes", validated.customer.notes || ""]
+  ];
+
+  const rowsHtml = details.map(([k, v]) =>
+    '<tr><td style="padding:4px 12px 4px 0;color:#777;vertical-align:top">' + escapeHtml_(k) +
+    '</td><td style="padding:4px 0;white-space:pre-line">' + escapeHtml_(v) + "</td></tr>"
+  ).join("");
+
+  const htmlBody =
+    "<h2>New order " + escapeHtml_(reference) + "</h2>" +
+    '<table style="border-collapse:collapse;font:14px Arial,sans-serif">' + rowsHtml + "</table>" +
+    "<h3>Paste into the print page</h3>" +
+    "<p>Copy everything in the box (or open the attached file if the paste doesn't line up):</p>" +
+    '<pre style="white-space:pre;overflow:auto;background:#f5f5f5;padding:10px;font:12px monospace">' +
+    escapeHtml_(tsv) + "</pre>";
+
+  MailApp.sendEmail({
+    to: NOTIFY_EMAIL,
+    replyTo: validated.customer.email,   // "Reply" goes to the customer
+    subject: "New order " + reference + " — " + validated.customer.name + " (" + validated.invitation.title + ")",
+    body: details.map(([k, v]) => k + ": " + v).join("\n") + "\n\nPrint page line:\n" + tsv,
+    htmlBody: htmlBody,
+    attachments: [Utilities.newBlob(tsv, "text/plain", reference + ".txt")]
+  });
+}
+
+// One cell for the print page's TSV parser: quote it if it holds tabs, newlines or starts with a quote.
+function tsvCell_(value, tz) {
+  if (value instanceof Date) value = Utilities.formatDate(value, tz, "yyyy-MM-dd HH:mm");
+  const s = value == null ? "" : String(value);
+  return /[\t\r\n]/.test(s) || s.charAt(0) === '"'
+    ? '"' + s.replace(/"/g, '""') + '"'
+    : s;
+}
+
+function escapeHtml_(s) {
+  return String(s == null ? "" : s).replace(/[&<>"']/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+}
 function validateOrder_(o) {
   if (!o || typeof o !== "object") {
     throw new Error("Invalid order.");
@@ -193,6 +307,17 @@ function validateOrder_(o) {
     Object.fromEntries(headers.map((h, i) => [h, row[i]]))
   );
 
+  // Mix & Match: the English side of one design with the Hebrew side of another.
+  // It's priced (and its options checked) as the pricier of the two, which the site
+  // sends as invitationId. Check that it really is.
+  const mix = validateMix_(o.mix, records);
+
+  if (mix && String(o.invitationId) !== mix.baseId) {
+    throw new Error(
+      "This Mix & Match is now priced as a different design. Please reload the page and try again."
+    );
+  }
+
   const inv = records.find(r =>
     String(r.id) === String(o.invitationId) &&
     /^(true|1|yes)$/i.test(String(r.active))
@@ -206,13 +331,13 @@ function validateOrder_(o) {
   const pages = parseCatalog_(inv.pages, []);
   const formats = parseCatalog_(inv.formats, []);
   const papers = parseCatalog_(inv.papers, []);
-  const fonts = parseCatalog_(inv.fonts, []);
-  const colors = parseCatalog_(inv.colors, []);
   const designs = parseCatalog_(inv.designOptions, []);
 
+  const formatPapers = parseCatalog_(inv.formatPapers, {}, "formatPapers");
   const formatAdjustments = parseCatalog_(inv.formatAdjustments, {});
   const paperAdjustments = parseCatalog_(inv.paperAdjustments, {});
   const customizationFees = parseCatalog_(inv.customizationFees, {});
+  const designBaseFees = parseCatalog_(inv.designBaseFees, {});
 
   const standardQuantities = parseCatalog_(
     inv.standardQuantities,
@@ -229,9 +354,7 @@ function validateOrder_(o) {
   // Validate selected options
   [
     ["format", formats],
-    ["paper", papers],
-    ["font", fonts],
-    ["color", colors],
+    ["paper", papersForFormat_(formatPapers, papers, selection.format)],
     ["design", designs]
   ].forEach(([key, allowed]) => {
     if (!allowed.length || !allowed.includes(selection[key])) {
@@ -288,7 +411,7 @@ function validateOrder_(o) {
   );
 
   const paperAdjustment = catalogNumber_(
-    paperAdjustments[selection.paper] ?? 0,
+    paperPriceFor_(formatPapers, paperAdjustments, selection.format, selection.paper),
     "Paper Adjustment"
   );
 
@@ -296,6 +419,12 @@ function validateOrder_(o) {
     customizationFees[selection.design] ?? 0,
     "Customization Fee"
   );
+
+    const designBaseFee = catalogNumber_(
+    designBaseFees[selection.design] ?? 0,
+    "Design Base Fee"
+  );
+
 
   const adjustedUnitPrice =
     unitPrice +
@@ -341,6 +470,7 @@ function validateOrder_(o) {
 const invitationTotal = Math.max(
   0,
   baseCharge +
+  designBaseFee +
   quantity * adjustedUnitPrice +
   appliedIntermediatePremium
 );
@@ -379,12 +509,12 @@ const effectiveUnitPrice = orderTotal / quantity;
     throw new Error("Invitation has no page definitions.");
   }
 
-  pages.forEach(page => {
+  // Every page that will be used: the design's own, plus a pairing's swapped-in sides.
+  pages.concat(mix ? mix.pages : []).forEach(page => {
     const file = String(page.file || "");
 
-    if (
-      !/^templates\/[A-Za-z0-9_-]+\/[A-Za-z0-9_.-]+\.(html|svg)$/i.test(file)
-    ) {
+    // templates/<folder>/<file> or deeper, e.g. templates/wedding/style-2/english.svg
+    if (!/^templates\/(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9_.-]+\.(html|svg)$/i.test(file)) {
       throw new Error("Invalid template path.");
     }
 
@@ -406,15 +536,21 @@ const effectiveUnitPrice = orderTotal / quantity;
     }
   });
   const fieldStyles = validateFieldStyles_(o.fieldStyles);
+  const extraLines = validateExtraLines_(o.extraLines);
+  const removedFields = validateRemovedFields_(o.removedFields);
   return {
     invitation: {
       id: inv.id,
-      title: inv.title
+      title: mix ? mix.title : inv.title
     },
+
+    mix: mix ? { english: mix.english, hebrew: mix.hebrew } : null,
 
     selection: selection,
     wording: wording,
     fieldStyles: fieldStyles,
+    extraLines: extraLines,
+    removedFields: removedFields,
     quantity: quantity,
 
     customer: {
@@ -432,6 +568,7 @@ const effectiveUnitPrice = orderTotal / quantity;
   formatAdjustment: formatAdjustment,
   paperAdjustment: paperAdjustment,
   customizationFee: customizationFee,
+  designBaseFee: designBaseFee,
   intermediatePremium: appliedIntermediatePremium,
   adjustedUnitPrice: adjustedUnitPrice,
   invitationTotal: invitationTotal,
@@ -461,6 +598,8 @@ sheet.getRange("P:X")
   .setNumberFormat("$#,##0.00");
 
 sheet.getRange("Z:Z").setNumberFormat("$#,##0.00");
+
+sheet.getRange("AF:AF").setNumberFormat("$#,##0.00");
 }
 
 
@@ -489,6 +628,24 @@ function parseCatalog_(value, fallback, fieldName = "Unknown field") {
   }
 }
 
+// The papers a format offers (first = default). Same rules as papersFor() in pricing.js.
+function papersForFormat_(formatPapers, papers, format) {
+  const entry = formatPapers && formatPapers[format];
+  const names = Array.isArray(entry) ? entry
+    : entry && typeof entry === "object" ? Object.keys(entry)
+    : [];
+  return names.length ? names.map(String) : papers;
+}
+
+// A paper's price in a format. Same rules as paperAdjustmentFor() in pricing.js.
+function paperPriceFor_(formatPapers, paperAdjustments, format, paper) {
+  const entry = formatPapers && formatPapers[format];
+  if (entry && !Array.isArray(entry) && typeof entry === "object" &&
+      Object.prototype.hasOwnProperty.call(entry, paper)) {
+    return entry[paper];
+  }
+  return paperAdjustments[paper] ?? 0;
+}
 
 // Read a numeric catalog price safely.
 function catalogNumber_(value, label) {
@@ -513,7 +670,7 @@ function validateFieldStyles_(raw) {
 
   const ids = Object.keys(raw);
 
-  if (ids.length > 100) {
+  if (ids.length > 400) {
     throw new Error("Too many styled fields.");
   }
 
@@ -561,12 +718,106 @@ function validateFieldStyles_(raw) {
       out.fontSize = Math.round(size * 10) / 10;
     }
 
+    ["letterSpacing", "wordSpacing"].forEach(key => {
+      if (s[key] == null || s[key] === "") return;
+      const n = Number(s[key]);
+      if (!Number.isFinite(n) || n < -0.5 || n > 2) {
+        throw new Error("Invalid spacing for field " + id + ".");
+      }
+      out[key] = Math.round(n * 1000) / 1000;
+    });
+    
+        if (s.lineSpacing != null && s.lineSpacing !== "") {
+      const ls = Number(s.lineSpacing);
+      if (!Number.isFinite(ls) || ls < 0.5 || ls > 2) throw new Error("Invalid line spacing.");
+      out.lineSpacing = Math.round(ls * 100) / 100;
+    }
+    
+    // Room above / below the line (Advanced → Room, and the Text style menu).
+    ["spaceBefore", "spaceAfter"].forEach(key => {
+      if (s[key] == null || s[key] === "") return;
+      const n = Number(s[key]);
+      if (!Number.isFinite(n) || n < -50 || n > 200) {
+        throw new Error("Invalid line spacing for field " + id + ".");
+      }
+      if (n) out[key] = Math.round(n * 10) / 10;
+    });
+
+    // Letter case (Advanced → Case, and the wording pop-up).
+    if (s.textCase != null && s.textCase !== "") {
+      if (!["upper", "lower", "title"].includes(s.textCase)) {
+        throw new Error("Invalid letter case for field " + id + ".");
+      }
+      out.textCase = s.textCase;
+    }
+
     if (Object.keys(out).length) clean[id] = out;
   });
 
   return clean;
 }
+// Lines the customer added: [{ id: "card2_extra1", ref: "card2_date", position: "below" }]
+function validateExtraLines_(raw) {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new Error("Invalid added lines.");
+  if (raw.length > 60) throw new Error("Too many added lines.");
 
+  const ID = /^[A-Za-z0-9_-]{1,80}$/;
+  const EXTRA = /_extra\d+$/;
+  const seen = new Set();
+
+  return raw.map(line => {
+    if (!line || typeof line !== "object" || Array.isArray(line)) {
+      throw new Error("Invalid added line.");
+    }
+
+    const id = String(line.id || "");
+    const ref = String(line.ref || "");
+
+    // Added line IDs must look like card2_extra1 so they can never
+    // overwrite a template field.
+    if (!ID.test(id) || !EXTRA.test(id) || seen.has(id)) {
+      throw new Error("Invalid added line ID.");
+    }
+
+    if (!ID.test(ref)) throw new Error("Invalid added line anchor.");
+
+    // An added line may be anchored to a template line, or to an
+    // EARLIER added line.
+    if (EXTRA.test(ref) && !seen.has(ref)) {
+      throw new Error("Invalid added line anchor.");
+    }
+
+    if (line.position !== "above" && line.position !== "below") {
+      throw new Error("Invalid added line position.");
+    }
+
+    seen.add(id);
+    return { id: id, ref: ref, position: line.position };
+  });
+}
+
+// Template lines the customer removed: ["card2_venue", "card2_cityState"]
+function validateRemovedFields_(raw) {
+  if (raw == null) return [];
+  if (!Array.isArray(raw)) throw new Error("Invalid removed lines.");
+  if (raw.length > 200) throw new Error("Too many removed lines.");
+
+  const seen = new Set();
+
+  raw.forEach(id => {
+    if (
+      typeof id !== "string" ||
+      !/^[A-Za-z0-9_-]{1,80}$/.test(id) ||
+      /_extra\d+$/.test(id)          // removed added lines are deleted, not listed
+    ) {
+      throw new Error("Invalid removed line ID.");
+    }
+    seen.add(id);
+  });
+
+  return Array.from(seen);
+}
 
 /*******************************************************
  * INVITATION STUDIO - BACKEND INITIALIZATION
@@ -1610,3 +1861,840 @@ const tiers = parseCatalog_(
   };
 }
 
+function authorizeMonogram() {
+  Logger.log('Monogram folder: ' + monoFolder_().getUrl());
+}
+
+// ───────────────────────── Mix & Match ─────────────────────────
+// Same rules as assets/js/mix.js on the site. Keep the two in step.
+
+// A design's page for one side: labeled "English"/"Hebrew", else english.svg / hebrew.svg.
+function mixSidePage_(pages, side) {
+  const list = Array.isArray(pages) ? pages : [];
+  return list.find(p => String(p.label || "").trim().toLowerCase() === side) ||
+    list.find(p => new RegExp("(^|/)" + side + "\\.(svg|html)$", "i").test(String(p.file || ""))) ||
+    null;
+}
+
+function mixNumber_(value) {
+  const n = Number(String(value == null ? "" : value).replace(/[$,\s]/g, ""));
+  return Number.isFinite(n) ? n : 0;
+}
+
+// A design's price at its first format, paper and design option, at its smallest
+// standard quantity. Used only to decide which design a pairing is priced as.
+function mixReferencePrice_(inv) {
+  const quantities = parseCatalog_(inv.standardQuantities, []).map(Number).filter(q => q > 0);
+  if (!quantities.length) return 0;
+
+  const formats = parseCatalog_(inv.formats, []);
+  const papers = parseCatalog_(inv.papers, []);
+  const designs = parseCatalog_(inv.designOptions, []);
+  const formatPapers = parseCatalog_(inv.formatPapers, {});
+  const formatAdjustments = parseCatalog_(inv.formatAdjustments, {});
+  const paperAdjustments = parseCatalog_(inv.paperAdjustments, {});
+  const customizationFees = parseCatalog_(inv.customizationFees, {});
+  const designBaseFees = parseCatalog_(inv.designBaseFees, {});
+
+  const format = formats[0];
+  const paper = papersForFormat_(formatPapers, papers, format)[0];
+  const design = designs[0];
+
+  const unit = mixNumber_(inv.unitPrice) +
+    mixNumber_(formatAdjustments[format]) +
+    mixNumber_(paperPriceFor_(formatPapers, paperAdjustments, format, paper)) +
+    mixNumber_(customizationFees[design]);
+
+  const quantity = Math.min.apply(null, quantities);
+  return Math.max(0, mixNumber_(inv.baseCharge) + mixNumber_(designBaseFees[design]) + quantity * unit);
+}
+
+// Checks a Mix & Match selection { english, hebrew }. Returns null when the order isn't one.
+function validateMix_(raw, records) {
+  if (raw == null || raw === "") return null;
+
+  if (typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("Invalid Mix & Match selection.");
+  }
+
+  const find = id => records.find(r => String(r.id) === String(id) && isActive_(r.active));
+  const english = find(raw.english);
+  const hebrew = find(raw.hebrew);
+
+  if (!english || !hebrew) {
+    throw new Error("A design in this Mix & Match is unavailable.");
+  }
+  if (String(english.id) === String(hebrew.id)) {
+    throw new Error("Invalid Mix & Match selection.");
+  }
+
+  const occasions = r => String(r.occasion || "").split(";").map(s => s.trim()).filter(Boolean);
+  const enPage = mixSidePage_(parseCatalog_(english.pages, []), "english");
+  const hePage = mixSidePage_(parseCatalog_(hebrew.pages, []), "hebrew");
+
+  if (!enPage || !hePage || !occasions(english).some(o => occasions(hebrew).includes(o))) {
+    throw new Error("These designs can't be mixed.");
+  }
+
+  // Equal prices: the English side's design (same as the site).
+  const base = mixReferencePrice_(hebrew) > mixReferencePrice_(english) ? hebrew : english;
+
+  return {
+    english: String(english.id),
+    hebrew: String(hebrew.id),
+    baseId: String(base.id),
+    title: "Mix & Match: " + english.title + " (English) + " + hebrew.title + " (Hebrew)",
+    pages: [enPage, hePage]
+  };
+}
+
+// ───────────────────────── Live designs (live share links) ─────────────────────────
+// Kept in the PRIVATE Orders spreadsheet, tab "LiveDesigns" (made automatically).
+// The design itself is the editor's packed design text; the backend only stores it.
+// Checks are answered from the script cache, so most of them never read the sheet.
+
+const LIVE_TAB = "LiveDesigns";
+const LIVE_HEADERS = ["ID", "Created", "Updated", "Version", "Data"];
+const LIVE_DAYS = 30;          // a design is removed this long after its last change
+const LIVE_MAX = 45000;        // characters (a sheet cell holds 50,000)
+const LIVE_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const LIVE_DATA_RE = /^1[zj][A-Za-z0-9_-]+$/;
+
+function liveSheet_() {
+  const ss = SpreadsheetApp.openById(requiredProp_("ORDERS_SPREADSHEET_ID"));
+  let sheet = ss.getSheetByName(LIVE_TAB);
+  if (!sheet) {
+    sheet = ss.insertSheet(LIVE_TAB);
+    sheet.appendRow(LIVE_HEADERS);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function liveFind_(sheet, id) {
+  const cell = sheet.getRange("A:A").createTextFinder(id).matchEntireCell(true).findNext();
+  if (!cell) return null;
+  const row = cell.getRow();
+  const values = sheet.getRange(row, 1, 1, 5).getValues()[0];
+  return { row: row, updated: new Date(values[2]), version: Number(values[3]), data: String(values[4]) };
+}
+
+function liveExpired_(updated) {
+  return Date.now() - new Date(updated).getTime() > LIVE_DAYS * 24 * 60 * 60 * 1000;
+}
+
+function liveData_(data) {
+  data = String(data || "");
+  if (data.length > LIVE_MAX || !LIVE_DATA_RE.test(data)) {
+    throw new Error("This design is too large to share live.");
+  }
+  return data;
+}
+
+function liveCachePut_(id, rec) {
+  try {
+    CacheService.getScriptCache().put("live:" + id, JSON.stringify({
+      version: rec.version, data: rec.data, updated: new Date(rec.updated).getTime()
+    }), 21600);
+  } catch (err) { /* too big for the cache: the sheet is read instead */ }
+}
+
+function liveCacheGet_(id) {
+  try {
+    const text = CacheService.getScriptCache().get("live:" + id);
+    return text ? JSON.parse(text) : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+// GET ?action=live&id=…&since=<version>: the design if it changed since that version.
+function handleLiveGet_(e) {
+  const id = String(e.parameter.id || "");
+  if (!LIVE_ID_RE.test(id)) return json_({ ok: false, error: "Invalid link." });
+  const since = Number(e.parameter.since) || 0;
+
+  let rec = liveCacheGet_(id);
+  if (!rec) {
+    rec = liveFind_(liveSheet_(), id);
+    if (!rec) return json_({ ok: false, expired: true });
+    liveCachePut_(id, rec);
+  }
+  if (liveExpired_(rec.updated)) return json_({ ok: false, expired: true });
+  if (rec.version === since) return json_({ ok: true, changed: false, version: rec.version });
+  return json_({ ok: true, changed: true, version: rec.version, data: rec.data });
+}
+
+// POST { action: "liveCreate", data }: a new live design. Returns its id.
+function handleLiveCreate_(o) {
+  const data = liveData_(o.data);
+  const sheet = liveSheet_();
+  const id = Utilities.getUuid();
+  const now = new Date();
+  sheet.appendRow([id, now, now, 1, data]);
+  liveCachePut_(id, { version: 1, data: data, updated: now });
+  if (Math.random() < 0.05) liveCleanup_(sheet);   // now and then: remove expired designs
+  return json_({ ok: true, id: id, version: 1 });
+}
+
+// POST { action: "liveSave", id, baseVersion, data }. If someone else saved in between,
+// nothing is written and their version comes back, so the editor can merge and try again.
+function handleLiveSave_(o) {
+  const id = String(o.id || "");
+  if (!LIVE_ID_RE.test(id)) return json_({ ok: false, error: "Invalid link." });
+  const data = liveData_(o.data);
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = liveSheet_();
+    const rec = liveFind_(sheet, id);
+    if (!rec || liveExpired_(rec.updated)) return json_({ ok: false, expired: true });
+
+    if (rec.version !== Number(o.baseVersion)) {
+      liveCachePut_(id, rec);
+      return json_({ ok: false, conflict: true, version: rec.version, data: rec.data });
+    }
+
+    const now = new Date();
+    const version = rec.version + 1;
+    sheet.getRange(rec.row, 3, 1, 3).setValues([[now, version, data]]);
+    liveCachePut_(id, { version: version, data: data, updated: now });
+    return json_({ ok: true, version: version });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function liveCleanup_(sheet) {
+  const count = sheet.getLastRow() - 1;
+  if (count < 1) return;
+  const updated = sheet.getRange(2, 3, count, 1).getValues();
+  for (let i = updated.length - 1; i >= 0; i--) {
+    if (liveExpired_(updated[i][0])) sheet.deleteRow(i + 2);
+  }
+}
+// ───────────────────────── Print page: open and save orders ─────────────────────────
+// Used by the print page's "Load orders from sheet" and "Save changes to sheet" buttons.
+// Needs the admin key: Script Property ADMIN_KEY, or MONOGRAM_READ_KEY if ADMIN_KEY isn't set
+// (the print page already keeps that key in your browser for monograms).
+
+const ORDER_LIST_MAX = 500;   // newest orders sent to the print page
+
+function checkAdminKey_(key) {
+  const props = PropertiesService.getScriptProperties();
+  const expected = props.getProperty("ADMIN_KEY") || props.getProperty("MONOGRAM_READ_KEY");
+  if (!expected || String(key || "") !== expected) throw new Error("Not authorised.");
+}
+
+function ordersSheet_() {
+  const ss = SpreadsheetApp.openById(requiredProp_("ORDERS_SPREADSHEET_ID"));
+  const sheet = ss.getSheetByName(ORDERS_TAB);
+  if (!sheet) throw new Error("The Orders tab was not found.");
+  return sheet;
+}
+
+// POST { action: "orderList", key } -> { ok, header, rows } (rows oldest first, as shown in the sheet)
+function handleOrderList_(o) {
+  try {
+    checkAdminKey_(o.key);
+    const sheet = ordersSheet_();
+    const last = sheet.getLastRow(), cols = sheet.getLastColumn();
+    if (last < 1) return json_({ ok: true, header: [], rows: [] });
+
+    const header = sheet.getRange(1, 1, 1, cols).getDisplayValues()[0];
+    const first = Math.max(2, last - ORDER_LIST_MAX + 1);
+    const rows = last >= 2
+      ? sheet.getRange(first, 1, last - first + 1, cols).getDisplayValues()
+          .filter(r => String(r[0]).trim() !== "")
+      : [];
+    return json_({ ok: true, header: header, rows: rows });
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// Same value? Money and numbers compare as numbers ("$1,234.50" = 1234.5); everything else as trimmed text.
+function sameCell_(a, b) {
+  const sa = String(a == null ? "" : a).trim(), sb = String(b == null ? "" : b).trim();
+  if (sa === sb) return true;
+  const na = Number(sa.replace(/[$,\s]/g, "")), nb = Number(sb.replace(/[$,\s]/g, ""));
+  return sa !== "" && sb !== "" && Number.isFinite(na) && Number.isFinite(nb) && Math.abs(na - nb) < 0.005;
+}
+
+// POST { action: "orderSave", key, reference, values: { header: value }, expected: { header: value }, force }
+// Writes only the given columns of the row with that Reference, and only cells that changed.
+// A header that appears twice (Add-ons JSON, Add-on Total) is written in both places.
+// If a cell no longer matches "expected" (someone edited the sheet after the order was loaded),
+// nothing is written and the changed columns come back, unless force is true.
+function handleOrderSave_(o) {
+  try {
+    checkAdminKey_(o.key);
+    const reference = String(o.reference || "").trim();
+    if (!reference) throw new Error("This order has no Reference, so it can't be found in the sheet.");
+    const values = o.values;
+    if (!values || typeof values !== "object" || Array.isArray(values)) throw new Error("Nothing to save.");
+    const expected = (o.expected && typeof o.expected === "object") ? o.expected : {};
+
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const sheet = ordersSheet_();
+      const cols = sheet.getLastColumn();
+      const header = sheet.getRange(1, 1, 1, cols).getDisplayValues()[0].map(h => String(h).trim());
+      const refCol = header.indexOf("Reference");
+      if (refCol < 0) throw new Error("The Orders tab has no Reference column.");
+
+      const cell = sheet.getRange(2, refCol + 1, Math.max(1, sheet.getLastRow() - 1), 1)
+        .createTextFinder(reference).matchEntireCell(true).findNext();
+      if (!cell) throw new Error("Order " + reference + " was not found in the sheet.");
+      const row = cell.getRow();
+      const current = sheet.getRange(row, 1, 1, cols).getDisplayValues()[0];
+
+      const writes = [], unknown = [], conflicts = [];
+      Object.keys(values).forEach(name => {
+        const indexes = [];
+        header.forEach((h, i) => { if (h === name) indexes.push(i); });
+        if (!indexes.length) { unknown.push(name); return; }
+
+        const v = values[name];
+        if (v !== null && typeof v === "object") throw new Error("Invalid value for " + name + ".");
+        if (typeof v === "string" && v.length > 49000) throw new Error(name + " is too long for one cell.");
+
+        indexes.forEach(i => {
+          if (Object.prototype.hasOwnProperty.call(expected, name) &&
+              !sameCell_(current[i], expected[name]) && conflicts.indexOf(name) < 0) {
+            conflicts.push(name);
+          }
+          if (!sameCell_(current[i], v)) writes.push({ col: i + 1, value: v, name: name });
+        });
+      });
+
+      if (conflicts.length && !o.force) {
+        return json_({ ok: false, conflict: true, columns: conflicts });
+      }
+
+      writes.forEach(w => {
+        const range = sheet.getRange(row, w.col);
+        // Text that could be read as a formula or number is stored as plain text.
+        if (typeof w.value === "string" && /^[=+\-@]/.test(w.value)) range.setNumberFormat("@");
+        range.setValue(w.value);
+      });
+      SpreadsheetApp.flush();
+
+      const written = [];
+      writes.forEach(w => { if (written.indexOf(w.name) < 0) written.push(w.name); });
+      return json_({
+        ok: true,
+        written: written,
+        unknown: unknown,
+        header: header,
+        row:sheet.getRange(row, 1, 1, cols).getDisplayValues()[0]
+      });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// ───────────────────────── Online RSVP ─────────────────────────
+// Guests reply at <site>/rsvp/<slug>. Same rules as assets/js/rsvp.js on the site.
+//
+// PRIVATE Orders spreadsheet:
+//   RsvpEvents  one row per event (slug, host link token, settings…)   made automatically
+//   Rsvps       one row per reply                                      made automatically
+// Catalog spreadsheet:
+//   RsvpPublic  what the RSVP page shows (no guest data, no tokens). Publish it to the web as CSV
+//               and put its link in config.js (rsvpEventsCsvUrl): opening an RSVP page then
+//               uses no script time at all. Until then, pages ask the script instead.
+//
+// Quotas: page loads use the published CSV, each reply is one short call, and there is no
+// email per reply. Run setupRsvpDigest() once for one summary email a day to hosts who
+// asked for it (only when there are new replies, and never using the last 20 emails of the day).
+
+const RSVP_EVENTS_TAB = "RsvpEvents";
+const RSVP_REPLIES_TAB = "Rsvps";
+const RSVP_PUBLIC_TAB = "RsvpPublic";
+const RSVP_EVENT_HEADERS = ["Slug", "Token", "Created", "Updated", "Order Reference", "Customer",
+  "Host Email", "Title", "Date Text", "Deadline", "Status", "Settings JSON", "Digest", "Last Digest"];
+const RSVP_REPLY_HEADERS = ["Created", "Slug", "Name", "Attending", "Guests", "Meal", "Email", "Phone", "Note", "ID", "Answers JSON"];
+const RSVP_QUESTIONS_TAB = "RsvpQuestions";   // catalog spreadsheet: questions every RSVP page asks
+const RSVP_QUESTION_HEADERS = ["id", "label", "type", "options", "required", "onlyIfAttending", "active", "sortOrder"];
+const RSVP_QUESTION_TYPES = ["text", "long", "choice", "multi", "yesno", "number"];
+const RSVP_PUBLIC_HEADERS = ["slug", "title", "dateText", "deadline", "status", "settings"];
+const RSVP_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const RSVP_RESERVED = ["admin", "manage", "host", "api", "assets", "rsvp", "new", "edit", "test",
+  "index", "www", "help", "login", "settings", "yournames", "yourname", "sample", "example"];
+const RSVP_EMAIL_RESERVE = 20;                        // emails a day always left for order emails
+const RSVP_SITE_URL = "https://simchatations.com";   // same as siteUrl in config.js
+
+function rsvpTab_(ss, name, headers) {
+  let sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    formatHeader_(sheet, headers.length);
+    sheet.setFrozenRows(1);
+  } else if (sheet.getLastColumn() < headers.length) {
+    // An older tab: add the new columns' headers (existing rows are kept).
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    formatHeader_(sheet, headers.length);
+  }
+  return sheet;
+}
+
+const rsvpPrivate_ = () => SpreadsheetApp.openById(requiredProp_("ORDERS_SPREADSHEET_ID"));
+const rsvpEventsSheet_ = () => rsvpTab_(rsvpPrivate_(), RSVP_EVENTS_TAB, RSVP_EVENT_HEADERS);
+const rsvpRepliesSheet_ = () => rsvpTab_(rsvpPrivate_(), RSVP_REPLIES_TAB, RSVP_REPLY_HEADERS);
+const rsvpPublicSheet_ = () => rsvpTab_(
+  SpreadsheetApp.openById(requiredProp_("CATALOG_SPREADSHEET_ID")), RSVP_PUBLIC_TAB, RSVP_PUBLIC_HEADERS);
+
+function rsvpSlug_(value) {
+  const slug = String(value || "").trim().toLowerCase();
+  if (slug.length < 3 || slug.length > 40 || !RSVP_SLUG_RE.test(slug) || RSVP_RESERVED.indexOf(slug) >= 0) {
+    throw new Error("Invalid RSVP link name.");
+  }
+  return slug;
+}
+
+function rsvpSettings_(raw) {
+  const o = raw && typeof raw === "object" ? raw : {};
+  const max = Math.round(Number(o.maxGuests));
+  return {
+    maxGuests: isFinite(max) ? Math.min(20, Math.max(0, max)) : 2,
+    meals: Array.isArray(o.meals) ? o.meals.map(m => String(m).trim().slice(0, 60)).filter(Boolean).slice(0, 8) : [],
+    askPhone: !!o.askPhone,
+    askEmail: !!o.askEmail,
+    askNote: o.askNote !== false,
+    message: String(o.message || "").slice(0, 500),
+    questions: (Array.isArray(o.questions) ? o.questions : []).map(rsvpQuestion_).filter(Boolean).slice(0, 20),
+    skipDefaults: (Array.isArray(o.skipDefaults) ? o.skipDefaults : []).map(rsvpQuestionId_).filter(Boolean).slice(0, 50)
+  };
+}
+
+// ── Extra questions. Same rules as cleanQuestion() in assets/js/rsvp.js. Keep the two in step. ──
+
+const rsvpTruthy_ = v => v === true || /^(true|yes|1|y)$/i.test(String(v == null ? "" : v).trim());
+
+function rsvpQuestionId_(text) {
+  return String(text || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40);
+}
+
+// { id, label, type, options, required, onlyIfAttending } or null.
+function rsvpQuestion_(q) {
+  if (!q || typeof q !== "object") return null;
+  const label = String(q.label || "").trim().slice(0, 300);
+  const id = rsvpQuestionId_(q.id) || rsvpQuestionId_(label);
+  if (!label || !id) return null;
+  const t = String(q.type || "").trim().toLowerCase();
+  const type = RSVP_QUESTION_TYPES.indexOf(t) >= 0 ? t : "text";
+  let options = [];
+  if (type === "choice" || type === "multi") {
+    const list = Array.isArray(q.options) ? q.options : String(q.options == null ? "" : q.options).split(/[;\n]/);
+    list.forEach(x => {
+      const v = String(x).trim().slice(0, 100);
+      if (v && options.indexOf(v) < 0) options.push(v);
+    });
+    options = options.slice(0, 20);
+    if (!options.length) return null;
+  }
+  return { id: id, label: label, type: type, options: options,
+    required: rsvpTruthy_(q.required), onlyIfAttending: rsvpTruthy_(q.onlyIfAttending) };
+}
+
+// The every-event questions (RsvpQuestions tab), active ones in sortOrder. Cached 5 minutes.
+function rsvpDefaults_() {
+  const cache = CacheService.getScriptCache();
+  try {
+    const hit = cache.get("rsvpq");
+    if (hit) return JSON.parse(hit);
+  } catch (err) { /* read the sheet */ }
+
+  const ss = SpreadsheetApp.openById(requiredProp_("CATALOG_SPREADSHEET_ID"));
+  let sheet = ss.getSheetByName(RSVP_QUESTIONS_TAB);
+  if (!sheet) {
+    sheet = rsvpTab_(ss, RSVP_QUESTIONS_TAB, RSVP_QUESTION_HEADERS);
+    // An example to copy (not active, so guests don't see it).
+    sheet.appendRow(["dietary", "Any food allergies or dietary needs?", "text", "", "FALSE", "TRUE", "FALSE", 1]);
+  }
+  const list = getCatalogRecords_(ss, RSVP_QUESTIONS_TAB)
+    .filter(r => r.active === "" || r.active == null || rsvpTruthy_(r.active))
+    .map((r, i) => ({ q: rsvpQuestion_(r), order: Number(r.sortOrder) || i + 1000 }))
+    .filter(x => x.q)
+    .sort((a, b) => a.order - b.order)
+    .map(x => x.q);
+  try { cache.put("rsvpq", JSON.stringify(list), 300); } catch (err) { /* ignore */ }
+  return list;
+}
+
+// What an event asks: every-event questions it hasn't switched off, then its own (ids kept unique).
+// Same as eventQuestions() in rsvp.js.
+function rsvpEventQuestions_(settings, defaults) {
+  const skip = settings.skipDefaults || [];
+  const list = defaults.filter(q => skip.indexOf(q.id) < 0).map(q => Object.assign({}, q, { everyEvent: true }));
+  const used = list.map(q => q.id);
+  (settings.questions || []).forEach(q => {
+    let id = q.id, n = 2;
+    while (used.indexOf(id) >= 0) id = q.id + "_" + (n++);
+    used.push(id);
+    list.push(Object.assign({}, q, { id: id }));
+  });
+  return list;
+}
+
+// Checks a reply's answers. Known questions are checked strictly; answers to a question the
+// script doesn't know yet (just added to the sheet, cache not refreshed) are kept as plain text.
+function rsvpAnswers_(raw, questions, attending) {
+  const given = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  const out = {};
+  questions.forEach(q => {
+    if (q.onlyIfAttending && !attending) return;
+    let v = given[q.id];
+    if (q.type === "multi") {
+      v = (Array.isArray(v) ? v : []).map(String).filter(x => q.options.indexOf(x) >= 0);
+      if (q.required && !v.length) throw new Error("Please answer: " + q.label);
+      if (v.length) out[q.id] = v;
+      return;
+    }
+    v = String(v == null ? "" : v).trim();
+    if (!v) {
+      if (q.required) throw new Error("Please answer: " + q.label);
+      return;
+    }
+    if (q.type === "choice" && q.options.indexOf(v) < 0) throw new Error("Please choose an answer for: " + q.label);
+    if (q.type === "yesno" && v !== "Yes" && v !== "No") throw new Error("Please answer yes or no: " + q.label);
+    if (q.type === "number") {
+      const n = Number(v);
+      if (!isFinite(n) || n < 0 || n > 9999) throw new Error("Please enter a number for: " + q.label);
+      v = String(Math.round(n * 100) / 100);
+    }
+    out[q.id] = v.slice(0, q.type === "long" ? 2000 : 500);
+  });
+  Object.keys(given).slice(0, 30).forEach(id => {
+    if (out[id] !== undefined || questions.some(q => q.id === id)) return;
+    if (!/^[a-z0-9_]{1,45}$/.test(id)) return;
+    const v = Array.isArray(given[id]) ? given[id].map(String).join(", ") : String(given[id] == null ? "" : given[id]);
+    if (v.trim()) out[id] = v.trim().slice(0, 500);
+  });
+  return out;
+}
+
+// The event's row as an object (with .row), or null.
+function rsvpFindEvent_(sheet, slug) {
+  if (sheet.getLastRow() < 2) return null;
+  const cell = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1)
+    .createTextFinder(slug).matchEntireCell(true).findNext();
+  if (!cell) return null;
+  const v = sheet.getRange(cell.getRow(), 1, 1, RSVP_EVENT_HEADERS.length).getValues()[0];
+  const ev = { row: cell.getRow() };
+  RSVP_EVENT_HEADERS.forEach((h, i) => { ev[h] = v[i]; });
+  ev.settings = rsvpSettings_(parseCatalog_(String(ev["Settings JSON"] || ""), {}, "Settings JSON"));
+  return ev;
+}
+
+function rsvpDateText_(d) {
+  if (d instanceof Date) return Utilities.formatDate(d, Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return String(d || "").trim();
+}
+
+// What the RSVP page may see.
+function rsvpPublic_(ev) {
+  return {
+    slug: String(ev.Slug),
+    title: String(ev.Title || ""),
+    dateText: String(ev["Date Text"] || ""),
+    deadline: rsvpDateText_(ev.Deadline),
+    status: String(ev.Status || "open"),
+    settings: ev.settings
+  };
+}
+
+// Open = status "open" and today is on or before the deadline (in the script's time zone).
+function rsvpIsOpen_(pub) {
+  if (pub.status !== "open") return false;
+  if (!pub.deadline) return true;
+  const today = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd");
+  return today <= pub.deadline;
+}
+
+function rsvpCacheGet_(slug) {
+  try {
+    const t = CacheService.getScriptCache().get("rsvp:" + slug);
+    return t ? JSON.parse(t) : null;
+  } catch (err) { return null; }
+}
+
+function rsvpCachePut_(slug, pub) {
+  try { CacheService.getScriptCache().put("rsvp:" + slug, JSON.stringify(pub || { missing: true }), 600); }
+  catch (err) { /* ignore */ }
+}
+
+// The event's public settings, from the cache when possible. null if there's no such event.
+function rsvpLookup_(slug) {
+  let pub = rsvpCacheGet_(slug);
+  if (!pub) {
+    const ev = rsvpFindEvent_(rsvpEventsSheet_(), slug);
+    pub = ev ? rsvpPublic_(ev) : null;
+    rsvpCachePut_(slug, pub);
+  }
+  return pub && !pub.missing ? pub : null;
+}
+
+// GET ?action=rsvpEvent&slug=…  (used only when the published CSV doesn't have the event yet)
+function handleRsvpEventGet_(e) {
+  try {
+    const pub = rsvpLookup_(rsvpSlug_(e.parameter.slug));
+    if (!pub) return json_({ ok: false, missing: true });
+    return json_({ ok: true, event: pub, open: rsvpIsOpen_(pub), defaults: rsvpDefaults_() });
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// GET ?action=rsvpCheck&slug=…  -> { ok, available }
+function handleRsvpCheck_(e) {
+  try {
+    const slug = rsvpSlug_(e.parameter.slug);
+    return json_({ ok: true, available: !rsvpLookup_(slug) });
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// POST { action: "rsvpSubmit", slug, name, attending, guests, meal, email, phone, note, website }
+function handleRsvpSubmit_(o) {
+  try {
+    if (o.website) return json_({ ok: true });   // the hidden field only robots fill in
+
+    const slug = rsvpSlug_(o.slug);
+    const pub = rsvpLookup_(slug);
+    if (!pub) throw new Error("This RSVP page doesn't exist.");
+    if (!rsvpIsOpen_(pub)) throw new Error("RSVPs for this event are closed. Please contact the hosts directly.");
+    const s = pub.settings;
+
+    const name = String(o.name || "").trim().replace(/\s+/g, " ").slice(0, 120);
+    if (!name) throw new Error("Please enter your name.");
+
+    const attending = o.attending === true || o.attending === "yes";
+    let guests = 0, meal = "";
+    if (attending) {
+      guests = s.maxGuests ? Math.round(Number(o.guests)) : 1;
+      if (!isFinite(guests) || guests < 1 || (s.maxGuests && guests > s.maxGuests)) {
+        throw new Error("Please choose how many will attend.");
+      }
+      if (s.meals.length) {
+        meal = String(o.meal || "");
+        if (s.meals.indexOf(meal) < 0) throw new Error("Please choose a meal.");
+      }
+    }
+
+    const email = s.askEmail ? String(o.email || "").trim().slice(0, 200) : "";
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Please check the email address.");
+    const phone = s.askPhone ? String(o.phone || "").trim().slice(0, 40) : "";
+    const note = s.askNote ? String(o.note || "").trim().slice(0, 1000) : "";
+    const answers = rsvpAnswers_(o.answers, rsvpEventQuestions_(s, rsvpDefaults_()), attending);
+
+    // Stops double-clicks and resends of the same reply within a minute.
+    const cache = CacheService.getScriptCache();
+    const dupKey = "rsvpdup:" + slug + ":" + Utilities.base64EncodeWebSafe(
+      Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [name.toLowerCase(), attending, guests, meal].join("|")));
+    if (cache.get(dupKey)) return json_({ ok: true });
+    cache.put(dupKey, "1", 60);
+
+    // A leading = + - @ would make the sheet treat a guest's text as a formula.
+    const safe = v => /^[=+\-@]/.test(String(v)) ? "'" + v : v;
+    rsvpRepliesSheet_().appendRow([
+      new Date(), slug, safe(name), attending ? "Yes" : "No", guests, safe(meal),
+      safe(email), safe(phone), safe(note), Utilities.getUuid().slice(0, 8),
+      Object.keys(answers).length ? JSON.stringify(answers) : ""
+    ]);
+    return json_({ ok: true });
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+function rsvpReplies_(slug) {
+  const sheet = rsvpRepliesSheet_();
+  if (sheet.getLastRow() < 2) return [];
+  const tz = Session.getScriptTimeZone();
+  return sheet.getRange(2, 1, sheet.getLastRow() - 1, RSVP_REPLY_HEADERS.length).getValues()
+    .filter(r => String(r[1]) === slug)
+    .map(r => ({
+      created: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "yyyy-MM-dd HH:mm") : String(r[0]),
+      name: String(r[2]), attending: String(r[3]) === "Yes", guests: Number(r[4]) || 0,
+      meal: String(r[5]), email: String(r[6]), phone: String(r[7]), note: String(r[8]),
+      answers: rsvpParseAnswers_(r[10])
+    }));
+}
+
+function rsvpParseAnswers_(text) {
+  try {
+    const a = text ? JSON.parse(String(text)) : {};
+    return a && typeof a === "object" && !Array.isArray(a) ? a : {};
+  } catch (err) {
+    return {};
+  }
+}
+
+// POST { action: "rsvpList", slug, token }: the host's page.
+function handleRsvpList_(o) {
+  try {
+    const slug = rsvpSlug_(o.slug);
+    const ev = rsvpFindEvent_(rsvpEventsSheet_(), slug);
+    if (!ev || !o.token || String(o.token) !== String(ev.Token)) throw new Error("This link isn't valid.");
+    const pub = rsvpPublic_(ev);
+    return json_({
+      ok: true, event: pub, open: rsvpIsOpen_(pub), replies: rsvpReplies_(slug),
+      questions: rsvpEventQuestions_(ev.settings, rsvpDefaults_())
+    });
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// POST { action: "rsvpAdminGet", key, slug }: the print page. Says whether the slug is free,
+// or gives the event (with its host token and reply count).
+function handleRsvpAdminGet_(o) {
+  try {
+    checkAdminKey_(o.key);
+    const slug = rsvpSlug_(o.slug);
+    const ev = rsvpFindEvent_(rsvpEventsSheet_(), slug);
+    if (!ev) return json_({ ok: true, exists: false, defaults: rsvpDefaults_() });
+    const replies = rsvpReplies_(slug);
+    return json_({
+      ok: true, exists: true,
+      event: rsvpPublic_(ev),
+      token: String(ev.Token),
+      reference: String(ev["Order Reference"] || ""),
+      customer: String(ev.Customer || ""),
+      hostEmail: String(ev["Host Email"] || ""),
+      digest: String(ev.Digest) === "Yes",
+      replyCount: replies.length,
+      defaults: rsvpDefaults_()
+    });
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// POST { action: "rsvpAdminSave", key, slug, reference, customer, hostEmail, title, dateText,
+//        deadline, status, settings, digest }: creates the event, or updates it.
+// A slug that belongs to another order is refused.
+function handleRsvpAdminSave_(o) {
+  try {
+    checkAdminKey_(o.key);
+    const slug = rsvpSlug_(o.slug);
+    const reference = String(o.reference || "").trim().slice(0, 80);
+    const deadline = String(o.deadline || "").trim();
+    if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new Error("Invalid deadline.");
+    const status = o.status === "closed" ? "closed" : "open";
+    const hostEmail = String(o.hostEmail || "").trim().slice(0, 200);
+    if (hostEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(hostEmail)) throw new Error("Invalid host email.");
+    const settings = rsvpSettings_(o.settings);
+    const now = new Date();
+
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const sheet = rsvpEventsSheet_();
+      let ev = rsvpFindEvent_(sheet, slug);
+      if (ev && ev["Order Reference"] && reference && String(ev["Order Reference"]) !== reference) {
+        throw new Error('"' + slug + '" is already used by order ' + ev["Order Reference"] + ". Choose another name.");
+      }
+      const token = ev ? String(ev.Token) : Utilities.getUuid().replace(/-/g, "");
+      const values = [
+        slug, token, ev ? ev.Created : now, now, reference || (ev ? ev["Order Reference"] : ""),
+        String(o.customer || (ev ? ev.Customer : "")).slice(0, 120), hostEmail,
+        String(o.title || "").slice(0, 200), String(o.dateText || "").slice(0, 200),
+        deadline, status, JSON.stringify(settings), o.digest ? "Yes" : "No", ev ? ev["Last Digest"] : ""
+      ];
+      const plain = v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v;
+      sheet.getRange("J:J").setNumberFormat("@");   // deadline stays text (2027-03-01), not a date
+      if (ev) sheet.getRange(ev.row, 1, 1, values.length).setValues([values.map(plain)]);
+      else sheet.appendRow(values.map(plain));
+
+      ev = rsvpFindEvent_(sheet, slug);
+      const pub = rsvpPublic_(ev);
+      rsvpPublishRow_(pub);
+      rsvpCachePut_(slug, pub);
+      return json_({ ok: true, created: values[2] === now, event: pub, token: token });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// Mirrors an event into the RsvpPublic tab (the published CSV).
+function rsvpPublishRow_(pub) {
+  const sheet = rsvpPublicSheet_();
+  const row = [pub.slug, pub.title, pub.dateText, pub.deadline, pub.status, JSON.stringify(pub.settings)]
+    .map(v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v);
+  const cell = sheet.getLastRow() >= 2
+    ? sheet.getRange(2, 1, sheet.getLastRow() - 1, 1).createTextFinder(pub.slug).matchEntireCell(true).findNext()
+    : null;
+  sheet.getRange("D:D").setNumberFormat("@");
+  if (cell) sheet.getRange(cell.getRow(), 1, 1, row.length).setValues([row]);
+  else sheet.appendRow(row);
+}
+
+// Run once (from the editor) to send the daily summaries at about 8 am.
+function setupRsvpDigest() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === "rsvpDailyDigest")
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("rsvpDailyDigest").timeBased().everyDays(1).atHour(8).create();
+  Logger.log("Daily RSVP summary scheduled.");
+}
+
+// One email per host who asked for it, only when there are new replies since the last one.
+function rsvpDailyDigest() {
+  const events = rsvpEventsSheet_();
+  if (events.getLastRow() < 2) return;
+  const site = PropertiesService.getScriptProperties().getProperty("SITE_URL") || RSVP_SITE_URL;
+  const rows = events.getRange(2, 1, events.getLastRow() - 1, RSVP_EVENT_HEADERS.length).getValues();
+  const col = h => RSVP_EVENT_HEADERS.indexOf(h);
+
+  const defaults = rsvpDefaults_();
+  const repliesSheet = rsvpRepliesSheet_();
+  const all = repliesSheet.getLastRow() < 2 ? [] :
+    repliesSheet.getRange(2, 1, repliesSheet.getLastRow() - 1, RSVP_REPLY_HEADERS.length).getValues();
+
+  rows.forEach((r, i) => {
+    if (String(r[col("Digest")]) !== "Yes" || !r[col("Host Email")]) return;
+    if (MailApp.getRemainingDailyQuota() <= RSVP_EMAIL_RESERVE) return;
+
+    const slug = String(r[col("Slug")]);
+    const since = r[col("Last Digest")] instanceof Date ? r[col("Last Digest")].getTime() : 0;
+    const mine = all.filter(x => String(x[1]) === slug);
+    const fresh = mine.filter(x => x[0] instanceof Date && x[0].getTime() > since);
+    if (!fresh.length) return;
+
+    const yes = mine.filter(x => x[3] === "Yes");
+    const total = yes.reduce((n, x) => n + (Number(x[4]) || 0), 0);
+    const questions = rsvpEventQuestions_(
+      rsvpSettings_(parseCatalog_(String(r[col("Settings JSON")] || ""), {}, "Settings JSON")), defaults);
+    const answerLines = x => {
+      const a = rsvpParseAnswers_(x[10]);
+      return Object.keys(a).map(id => {
+        const q = questions.filter(q => q.id === id)[0];
+        return "\n    " + (q ? q.label : id) + ": " + (Array.isArray(a[id]) ? a[id].join(", ") : a[id]);
+      }).join("");
+    };
+    const lines = fresh.map(x => "• " + x[2] + ": " + (x[3] === "Yes" ? "attending (" + x[4] + ")" : "can't attend") +
+      (x[5] ? ", " + x[5] : "") + (x[8] ? " — " + x[8] : "") + answerLines(x));
+    const link = site ? site.replace(/\/+$/, "") + "/rsvp-host/?e=" + slug + "&t=" + r[col("Token")] : "";
+
+    MailApp.sendEmail({
+      to: String(r[col("Host Email")]),
+      subject: fresh.length + " new RSVP" + (fresh.length === 1 ? "" : "s") + " — " + (r[col("Title")] || slug),
+      body: lines.join("\n") + "\n\nSo far: " + total + " attending from " + yes.length + " replies, " +
+        (mine.length - yes.length) + " can't attend." + (link ? "\n\nSee every reply: " + link : "")
+    });
+    events.getRange(i + 2, col("Last Digest") + 1).setValue(new Date());
+  });
+}
