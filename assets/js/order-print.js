@@ -143,42 +143,47 @@ function parseOrders(text) {
         if (!rows.length) throw new Error("Only the header row was pasted. Include an order row too.");
     }
 
+    return rowsToOrders(headers, rows);
+}
+
+// headers: the sheet's header row; rows: arrays of cells in the same order.
+function rowsToOrders(headers, rows) {
+    headers = headers.map(h => String(h).trim());
     return rows.map(r => {
-        const raw = Object.fromEntries(headers.map((h, i) => [h, (r[i] ?? "").trim()]));
-        return normalizeOrder(raw);
+        const cells = headers.map((h, i) => String(r[i] ?? "").trim());
+        const raw = Object.fromEntries(headers.map((h, i) => [h, cells[i]]));
+        const o = normalizeOrder(raw);
+        o.header = headers;   // to rebuild the full row in the sheet's own column order
+        o.cells = cells;
+        return o;
     });
 }
 
 function normalizeOrder(raw) {
     const warnings = [];
+    const unreadable = new Set();   // columns that must never be overwritten from this page
+    const read = (column, fallback) => {
+        const r = safeJSON(raw[column], fallback);
+        if (r.error) {
+            warnings.push(column + " could not be read (" + r.error + ").");
+            unreadable.add(column);
+        }
+        return r;
+    };
 
-    const wording = safeJSON(raw["Wording JSON"], {});
-    if (wording.error) warnings.push("Wording JSON could not be read (" + wording.error + ").");
-
-    const addOns = safeJSON(raw["Add-ons JSON"], []);
-    if (addOns.error) warnings.push("Add-ons JSON could not be read (" + addOns.error + ").");
-    
-    const styles = safeJSON(raw["Field Styles JSON"], {});
-    if (styles.error) warnings.push("Field Styles JSON could not be read (" + styles.error + ").");
-    
-    const extra = safeJSON(raw["Extra Lines JSON"], []);
-    if (extra.error) warnings.push("Extra Lines JSON could not be read (" + extra.error + ").");
-
-    const removed = safeJSON(raw["Removed Fields JSON"], []);
-    if (removed.error) warnings.push("Removed Fields JSON could not be read (" + removed.error + ").");
-    
-    const mono = safeJSON(raw["Monogram JSON"], null);
-    if (mono.error) warnings.push("Monogram JSON could not be read (" + mono.error + ").");
-    
-    const fontMap = safeJSON(raw["Font Map JSON"], {});
-    if (fontMap.error) warnings.push("Font Map JSON could not be read (" + fontMap.error + ").");
-    
-    const mix = safeJSON(raw["Mix JSON"], null);
-    if (mix.error) warnings.push("Mix JSON could not be read (" + mix.error + ").");
+    const wording = read("Wording JSON", {});
+    const addOns = read("Add-ons JSON", []);
+    const styles = read("Field Styles JSON", {});
+    const extra = read("Extra Lines JSON", []);
+    const removed = read("Removed Fields JSON", []);
+    const mono = read("Monogram JSON", null);
+    const fontMap = read("Font Map JSON", {});
+    const mix = read("Mix JSON", null);
 
     return {
         raw,
         warnings,
+        unreadable,
         reference: raw["Reference"],
         invitationId: raw["Invitation ID"],
         quantity: Math.round(Number(String(raw["Quantity"]).replace(/[^\d.]/g, ""))) || 0,
@@ -335,12 +340,15 @@ async function loadOrder(o) {
         } catch (e) {
             if (/authoris/i.test(e.message)) { try { localStorage.removeItem("monogramKey"); } catch { /* ignore */ } }
             o.warnings = [...o.warnings, "Monogram could not be loaded (" + e.message + ")."];
+            o.unreadable.add("Monogram JSON");   // keep the sheet's monogram when saving
             monogram = null;
         }
     }
     $("#monogramSection").hidden = !monogram;
 
     $("#orderBody").hidden = false;
+    setSaveStatus(o.reference ? "" : "This row has no Reference, so it can be copied but not saved to the sheet.");
+    $("#saveRow").disabled = !o.reference;
     buildSummary();
     setupInvoice();
     buildOptionControls();
@@ -2014,8 +2022,227 @@ function correctedAddOns() {
 }
 
 // ------------------------------------------------------------
+// Full row: copy it, or save it back to the Orders sheet
+// ------------------------------------------------------------
+
+const cents = (n) => Math.round(n * 100) / 100;
+
+// The columns this page can change, with their current values.
+// Columns that couldn't be read when the order was loaded are left out, so they're never blanked.
+function correctedValues({ prices = false } = {}) {
+    const src = sources[0];
+    const v = {
+        "Quantity": src.quantity,
+        "Format": selection.format || "",
+        "Paper": selection.paper || "",
+        "Design": selection.design || "",
+        "Wording JSON": JSON.stringify(src.wording),
+        "Add-ons JSON": JSON.stringify(correctedAddOns()),
+        "Field Styles JSON": JSON.stringify(src.styles || {}),
+        "Extra Lines JSON": JSON.stringify(src.extraLines || []),
+        "Removed Fields JSON": JSON.stringify(src.removedFields || []),
+        "Font Map JSON": JSON.stringify(src.fontMap || {}),
+        "Monogram JSON": serializeMonogram(monogram)
+    };
+
+    if (prices) {
+        const { total, missing } = computeCurrentPricing();
+        if (missing) throw new Error("An add-on on this order isn't in the catalog, so the price can't be recalculated. Untick the price box to save without it.");
+        const invTotal = calculateEstimate(invitation, selection, src.quantity);
+        v["Estimated Order Total"] = cents(total);
+        v["Add-on Total"] = cents(total - invTotal);
+        v["Effective Price Per Invitation"] = src.quantity ? cents(total / src.quantity) : 0;
+    }
+
+    order.unreadable?.forEach(column => { delete v[column]; });
+    return v;
+}
+
+// One cell for a tab-separated row (same rules as the order email's tsvCell_).
+function tsvCell(value) {
+    const s = value == null ? "" : String(value);
+    return /[\t\r\n]/.test(s) || s.startsWith('"') ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+
+// The whole order row, in the sheet's column order, with this page's corrections.
+function fullRowCells() {
+    const header = order.header || ORDER_COLUMNS;
+    const cells = order.cells || header.map(h => order.raw[h] ?? "");
+    const values = correctedValues({ prices: $("#savePrices").checked });
+    return header.map((h, i) => (Object.prototype.hasOwnProperty.call(values, h) ? values[h] : cells[i] ?? ""));
+}
+
+function setSaveStatus(text, kind = "") {
+    const s = $("#saveStatus");
+    s.textContent = text;
+    s.classList.toggle("is-error", kind === "error");
+    s.classList.toggle("is-ok", kind === "ok");
+}
+
+// The admin key lives only in this browser (the same one monograms use).
+async function backend(body) {
+    const res = await fetch(CONFIG.backendUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },   // avoids a CORS preflight
+        body: JSON.stringify({ ...body, key: getReadKey() })
+    });
+    const j = await res.json();
+    if (!j.ok && /authoris/i.test(j.error || "")) {
+        try { localStorage.removeItem("monogramKey"); } catch { /* ignore */ }
+        throw new Error("The access key was not accepted. Click again to enter it.");
+    }
+    return j;
+}
+
+async function saveToSheet(button, force = false) {
+    if (!order?.reference) return;
+    let values;
+    try {
+        values = correctedValues({ prices: $("#savePrices").checked });
+    } catch (e) {
+        setSaveStatus(e.message, "error");
+        return;
+    }
+
+    // What the sheet held when this order was loaded, so edits made there since aren't lost.
+    const expected = {};
+    Object.keys(values).forEach(h => {
+        if (Object.prototype.hasOwnProperty.call(order.raw, h)) expected[h] = order.raw[h];
+    });
+
+    button.disabled = true;
+    setSaveStatus("Saving…");
+    try {
+        const j = await backend({ action: "orderSave", reference: order.reference, values, expected, force });
+
+        if (j.conflict) {
+            setSaveStatus("");
+            const ok = confirm(
+                "These columns were changed in the sheet after this order was loaded:\n\n  " +
+                j.columns.join("\n  ") +
+                "\n\nOverwrite them with what's on this page?"
+            );
+            if (ok) return saveToSheet(button, true);
+            setSaveStatus("Not saved. Reload the order from the sheet to see the newer version.", "error");
+            return;
+        }
+        if (!j.ok) throw new Error(j.error || "Save failed.");
+
+        // The sheet now matches this page: the next save compares against it.
+        if (Array.isArray(j.row) && Array.isArray(j.header)) {
+            const fresh = rowsToOrders(j.header, [j.row])[0];
+            order.header = fresh.header;
+            order.cells = fresh.cells;
+            order.raw = fresh.raw;
+            // Reopening it from the list shows what was just saved.
+            const idx = sheetOrders.findIndex(o => o.reference === order.reference);
+            if (idx >= 0) sheetOrders[idx] = fresh;
+        } else {
+            Object.entries(values).forEach(([h, v]) => { order.raw[h] = String(v); });
+        }
+
+        const time = new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        setSaveStatus(
+            (j.written.length ? `Saved ${order.reference} at ${time}: ${j.written.join(", ")}.` : `Nothing had changed. The sheet already matches (${time}).`) +
+            (j.unknown?.length ? ` Not in the sheet, so skipped: ${j.unknown.join(", ")}.` : ""),
+            "ok"
+        );
+        if (j.written.length) buildSummary();   // so "Change vs. saved estimate" uses the new estimate
+    } catch (e) {
+        setSaveStatus("Not saved: " + e.message, "error");
+    } finally {
+        button.disabled = false;
+    }
+}
+
+// ------------------------------------------------------------
+// Load orders straight from the sheet
+// ------------------------------------------------------------
+
+let sheetOrders = [];   // newest first
+
+function orderLabel(o) {
+    const r = o.raw;
+    const date = (r["Created"] || "").split(" ")[0];
+    return [o.reference, r["Customer"], r["Invitation"], date].filter(Boolean).join(" — ");
+}
+
+function fillSheetPicker() {
+    const picker = $("#sheetPicker");
+    const words = $("#sheetSearch").value.toLowerCase().split(/\s+/).filter(Boolean);
+    const current = order?.reference;
+
+    const matches = sheetOrders.filter(o => {
+        const r = o.raw;
+        const text = [o.reference, r["Customer"], r["Email"], r["Phone"], r["Invitation"], r["Created"]].join(" ").toLowerCase();
+        return words.every(w => text.includes(w));
+    });
+
+    picker.replaceChildren(new Option(
+        matches.length ? `Choose an order (${matches.length})` : "No matching orders", ""));
+    matches.forEach(o => picker.add(new Option(orderLabel(o), o.reference)));
+    if (current && matches.some(o => o.reference === current)) picker.value = current;
+}
+
+async function loadOrdersFromSheet() {
+    const button = $("#loadFromSheet");
+    const status = $("#loadStatus");
+    button.disabled = true;
+    status.textContent = "Loading orders from the sheet…";
+    try {
+        const j = await backend({ action: "orderList" });
+        if (!j.ok) throw new Error(j.error || "Could not load the orders.");
+
+        sheetOrders = rowsToOrders(j.header, j.rows).filter(o => o.reference).reverse();
+        $("#sheetPickerWrap").hidden = false;
+        button.textContent = "Reload from sheet";
+        fillSheetPicker();
+        status.textContent = sheetOrders.length
+            ? `${sheetOrders.length} order${sheetOrders.length === 1 ? "" : "s"} loaded, newest first.`
+            : "The Orders sheet has no orders yet.";
+        $("#sheetSearch").focus();
+    } catch (e) {
+        status.textContent = e.message;
+    } finally {
+        button.disabled = false;
+    }
+}
+
+// ------------------------------------------------------------
 // Wiring
 // ------------------------------------------------------------
+
+$("#loadFromSheet").addEventListener("click", loadOrdersFromSheet);
+$("#sheetSearch").addEventListener("input", fillSheetPicker);
+$("#sheetSearch").addEventListener("keydown", e => {
+    // Enter opens the first match.
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const first = $("#sheetPicker").options[1];
+    if (first) { $("#sheetPicker").value = first.value; $("#sheetPicker").dispatchEvent(new Event("change")); }
+});
+$("#sheetPicker").addEventListener("change", async e => {
+    const o = sheetOrders.find(x => x.reference === e.target.value);
+    if (!o) return;
+    $("#orderPickerWrap").hidden = true;   // the paste picker is for pasted rows
+    try {
+        await loadOrder(o);
+    } catch (err) {
+        $("#loadStatus").textContent = err.message;
+    }
+});
+
+$("#copyRow").addEventListener("click", e => {
+    if (!order) return;
+    try {
+        copyText(fullRowCells().map(tsvCell).join("\t"), e.currentTarget);
+        setSaveStatus("Row copied. Click the order's first cell (Reference) in the sheet and paste.", "ok");
+    } catch (err) {
+        setSaveStatus(err.message, "error");
+    }
+});
+
+$("#saveRow").addEventListener("click", e => saveToSheet(e.currentTarget));
 
 function onSettingsChange() {
     // Response-card layouts use one sheet size, portrait: show that in the sheet controls too.
@@ -2280,8 +2507,9 @@ try {
     }
 
     $("#loadOrder").disabled = false;
+    $("#loadFromSheet").disabled = false;
     $("#loadStatus").textContent = addOnCatalog
-        ? "Ready. Paste an order row."
+        ? "Ready. Load orders from the sheet, or paste an order row."
         : "Ready, but the add-on catalog could not be loaded, so add-on pages won't preview.";
 } catch (e) {
     $("#loadStatus").textContent = "Could not load the catalog: " + e.message;
@@ -2298,4 +2526,3 @@ function applyMonogramEverywhere() {
         if (thumb) renderMonogram(thumb, monogram, p.pageIndex);
     });
 }
-

@@ -29,6 +29,18 @@
 
       <div class="control-section">
         <h2>Order row</h2>
+        <div class="sheet-load">
+          <button id="loadFromSheet" class="button" type="button" disabled>Load orders from sheet</button>
+          <div id="sheetPickerWrap" class="sheet-picker" hidden>
+            <label>Search
+              <input id="sheetSearch" type="search" placeholder="Name, email, reference, design…" autocomplete="off">
+            </label>
+            <label>Order
+              <select id="sheetPicker"></select>
+            </label>
+          </div>
+        </div>
+        <p class="sheet-or">or paste a row</p>
         <label>Paste the row (with or without the header row)
           <textarea id="orderPaste" class="paste-box" rows="4" spellcheck="false"></textarea>
         </label>
@@ -44,6 +56,12 @@
         <div class="control-section">
           <h2>Order</h2>
           <dl id="orderSummary" class="order-summary"></dl>
+          <div class="row-actions">
+            <button id="copyRow" class="button button-light" type="button">Copy full row</button>
+            <button id="saveRow" class="button" type="button">Save changes to sheet</button>
+          </div>
+          <label class="check"><input type="checkbox" id="savePrices"> Also update the price columns to the current price</label>
+          <p id="saveStatus" class="field-help" role="status"></p>
         </div>
         
         <div class="control-section" id="invoiceSection">
@@ -200,4 +218,3 @@
 <script type="module" src="../assets/js/order-print.js"></script>
 </body>
 </html>
-

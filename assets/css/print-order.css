@@ -356,3 +356,14 @@
 
 .invoice-actions { display: flex; align-items: center; gap: 16px; margin-top: 8px; }
 #invoiceSection textarea { width: 100%; }
+
+/* Load from sheet, copy full row, save to sheet */
+.sheet-load { display: grid; gap: 10px; margin-bottom: 4px; }
+.sheet-load > .button { justify-self: start; }
+.sheet-picker label { margin-bottom: 8px; }
+.sheet-or { margin: 14px 0 8px; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .12em; }
+.row-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 10px; }
+.row-actions .button-light { border: 1px solid var(--navy); }
+.row-actions .button:disabled { opacity: .5; cursor: wait; }
+#saveStatus.is-error { color: #a33; }
+#saveStatus.is-ok { color: #16803c; }
