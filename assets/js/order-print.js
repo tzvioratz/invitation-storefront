@@ -41,7 +41,7 @@ const ORDER_COLUMNS = [
     "Paper Adjustment", "Customization Fee", "Intermediate Premium", "Adjusted Unit Price",
     "Effective Price Per Invitation", "Add-ons JSON", "Add-on Total", "customFields",
     "Add-ons JSON",	"Add-on Total",	"customFields", "Field Styles JSON", "DesignBaseFees", 
-    "Extra Lines JSON", "Removed Fields JSON", "Monogram JSON","Font Map JSON", "Mix JSON"
+    "Extra Lines JSON", "Removed Fields JSON", "Monogram JSON","Font Map JSON", "Mix JSON", "RSVP JSON"
 ];
 
 const SHEET_SIZES = {

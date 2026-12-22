@@ -7,8 +7,9 @@
 import { CONFIG } from "./config.js";
 import {
     SLUG_FIELD, normalizeSlug, slugProblem, slugFromWording, rsvpUrl, rsvpDisplay,
-    qrSvgString, DEFAULT_SETTINGS, cleanSettings, cleanQuestion, QUESTION_TYPES
+    qrSvgString, DEFAULT_SETTINGS, cleanSettings
 } from "./rsvp.js";
+import { questionEditor } from "./rsvp-settings-ui.js";
 
 const $ = (s) => document.querySelector(s);
 
@@ -17,104 +18,10 @@ export function mountRsvpPanel(opts) {
     let cardSource = null;   // the source (invitation or add-on) whose card has the link
     let token = "";
     let loadId = 0;
-    let defaults = null;      // every-event questions (from the backend), null until loaded
-    let skip = new Set();     // ids of every-event questions this event doesn't ask
-    let extra = [];           // this event's own questions, as edited here
-
-    const newId = () => "q" + Math.random().toString(36).slice(2, 8);
-
-    // ---- Every-event questions: a tick box each ----
-    function drawDefaults() {
-        const box = $("#rsvpDefaults");
-        box.replaceChildren();
-        if (!defaults) {
-            box.append(Object.assign(document.createElement("p"), { className: "rsvp-q-empty", textContent: "These show once the link name is set." }));
-            return;
-        }
-        if (!defaults.length) {
-            box.append(Object.assign(document.createElement("p"), { className: "rsvp-q-empty", textContent: "None yet. Add rows to the RsvpQuestions tab." }));
-            return;
-        }
-        defaults.forEach((q) => {
-            const label = document.createElement("label");
-            label.className = "check";
-            const input = Object.assign(document.createElement("input"), { type: "checkbox", checked: !skip.has(q.id) });
-            input.addEventListener("change", () => { input.checked ? skip.delete(q.id) : skip.add(q.id); });
-            label.append(input, " " + q.label + (q.onlyIfAttending ? " (if attending)" : "") + (q.countsGuests ? " (counts guests)" : ""));
-            box.append(label);
-        });
-    }
-
-    // ---- This event's own questions: an editable card each ----
-    function drawExtra() {
-        const box = $("#rsvpQuestions");
-        box.replaceChildren();
-        if (!extra.length) {
-            box.append(Object.assign(document.createElement("p"), { className: "rsvp-q-empty", textContent: "None." }));
-        }
-        extra.forEach((q, i) => {
-            const card = document.createElement("div");
-            card.className = "rsvp-q";
-
-            const text = Object.assign(document.createElement("input"), { type: "text", value: q.label, placeholder: "Question, e.g. Will you join us for the Aufruf?", maxLength: 300 });
-            text.dir = "auto";
-            text.addEventListener("input", () => { q.label = text.value; });
-
-            const type = document.createElement("select");
-            QUESTION_TYPES.forEach(([v, name]) => type.add(new Option(name, v)));
-            type.value = q.type;
-
-            const options = Object.assign(document.createElement("textarea"), { rows: 3, value: q.options, placeholder: "One answer per line" });
-            options.dir = "auto";
-            options.hidden = !["choice", "multi"].includes(q.type);
-            options.addEventListener("input", () => { q.options = options.value; });
-            type.addEventListener("change", () => {
-                q.type = type.value;
-                options.hidden = !["choice", "multi"].includes(q.type);
-                counts.hidden = q.type !== "number";
-            });
-
-            const tick = (name, key) => {
-                const l = document.createElement("label");
-                l.className = "check";
-                const c = Object.assign(document.createElement("input"), { type: "checkbox", checked: !!q[key] });
-                c.addEventListener("change", () => { q[key] = c.checked; });
-                l.append(c, " " + name);
-                return l;
-            };
-
-            const tool = (sym, title, onClick, disabled, cls = "") => {
-                const b = Object.assign(document.createElement("button"), { type: "button", textContent: sym, title, disabled, className: cls });
-                b.setAttribute("aria-label", title);
-                b.addEventListener("click", onClick);
-                return b;
-            };
-            const tools = document.createElement("span");
-            tools.className = "rsvp-q-tools";
-            tools.append(
-                tool("\u2191", "Move up", () => { [extra[i - 1], extra[i]] = [extra[i], extra[i - 1]]; drawExtra(); }, i === 0),
-                tool("\u2193", "Move down", () => { [extra[i + 1], extra[i]] = [extra[i], extra[i + 1]]; drawExtra(); }, i === extra.length - 1),
-                tool("\u00d7", "Remove this question", () => { extra.splice(i, 1); drawExtra(); }, false, "danger")
-            );
-
-            const row = document.createElement("div");
-            row.className = "rsvp-q-row";
-            // Number questions can add up to the guest count (e.g. males + females).
-            const counts = tick("Counts toward guests", "countsGuests");
-            counts.hidden = q.type !== "number";
-            counts.title = "Answers to this add up to the reply's guest count, instead of asking \u201CNumber attending\u201D";
-            row.append(type, tick("Required", "required"), tick("Only if attending", "onlyIfAttending"), counts, tools);
-
-            card.append(text, row, options);
-            box.append(card);
-        });
-    }
-
-    $("#rsvpAddQuestion").addEventListener("click", () => {
-        extra.push({ id: newId(), label: "", type: "text", options: "", required: false, onlyIfAttending: false, countsGuests: false });
-        drawExtra();
-        $("#rsvpQuestions").lastElementChild?.querySelector("input")?.focus();
-    });
+    const questions = questionEditor(
+        { defaultsBox: $("#rsvpDefaults"), extraBox: $("#rsvpQuestions"), addButton: $("#rsvpAddQuestion") },
+        { loading: "These show once the link name is set.", noDefaults: "None yet. Add rows to the RsvpQuestions tab." }
+    );
 
     const status = (text, kind = "") => {
         const s = $("#rsvpStatusLine");
@@ -126,6 +33,16 @@ export function mountRsvpPanel(opts) {
     const hostUrl = (slug) =>
         `${String(CONFIG.siteUrl || location.origin).replace(/\/+$/, "")}/rsvp-host/?e=${slug}&t=${token}`;
 
+    // What the customer set in the editor's Online RSVP section (the order's RSVP JSON), or null.
+    function customerRsvp() {
+        try {
+            const r = JSON.parse(opts.getOrder()?.raw?.["RSVP JSON"] || "null");
+            return r && typeof r === "object" ? r : null;
+        } catch {
+            return null;
+        }
+    }
+
     function fillForm(ev = null) {
         const s = cleanSettings(ev?.settings || DEFAULT_SETTINGS);
         $("#rsvpTitle").value = ev?.title || "";
@@ -135,13 +52,11 @@ export function mountRsvpPanel(opts) {
         $("#rsvpMaxGuests").value = s.maxGuests;
         $("#rsvpMeals").value = s.meals.join(", ");
         $("#rsvpMessageText").value = s.message;
+        $("#rsvpAfterText").value = s.after;
         $("#rsvpAskNote").checked = s.askNote;
         $("#rsvpAskEmail").checked = s.askEmail;
         $("#rsvpAskPhone").checked = s.askPhone;
-        skip = new Set(s.skipDefaults);
-        extra = s.questions.map((q) => ({ ...q, options: q.options.join("\n") }));
-        drawDefaults();
-        drawExtra();
+        questions.set(s);
     }
 
     function showLinks(slug) {
@@ -211,11 +126,18 @@ export function mountRsvpPanel(opts) {
             if (id !== loadId) return;   // another order or name since
             if (!j.ok) throw new Error(j.error);
             const order = opts.getOrder();
-            defaults = j.defaults || [];
-            drawDefaults();
+            questions.setDefaults(j.defaults || []);
 
             if (!j.exists) {
-                status(`"${slug}" is free. Fill in the details and create the page.`);
+                // Not made yet (e.g. the name was taken when the order came in): start from
+                // what the customer set on the editor.
+                const asked = customerRsvp();
+                if (asked) {
+                    fillForm({ ...asked, status: "open" });
+                    status(`"${slug}" is free. These are the customer's settings: check them and create the page.`);
+                } else {
+                    status(`"${slug}" is free. Fill in the details and create the page.`);
+                }
                 return;
             }
             if (j.reference && order?.reference && j.reference !== order.reference) {
@@ -277,12 +199,12 @@ export function mountRsvpPanel(opts) {
             askEmail: $("#rsvpAskEmail").checked,
             askPhone: $("#rsvpAskPhone").checked,
             message: $("#rsvpMessageText").value.trim(),
-            questions: extra.filter((q) => q.label.trim()),
-            skipDefaults: [...skip]
+            after: $("#rsvpAfterText").value.trim(),
+            ...questions.get()
         });
-        const unusable = extra.filter((q) => q.label.trim() && !cleanQuestion(q));
+        const unusable = questions.unusable();
         if (unusable.length) {
-            status(`Add at least one answer to: ${unusable.map((q) => q.label.trim()).join(", ")}`, "error");
+            status(`Add at least one answer to: ${unusable.join(", ")}`, "error");
             return;
         }
 

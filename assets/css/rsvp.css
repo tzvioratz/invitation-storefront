@@ -33,7 +33,21 @@
 .rsvp-rule::before, .rsvp-rule::after { content: ""; width: 44px; height: 1px; background: var(--gold); opacity: .7; }
 .rsvp-rule span { width: 6px; height: 6px; margin: 0 10px; border: 1px solid var(--gold); transform: rotate(45deg); }
 
-.rsvp-message { margin: 0 0 12px; color: var(--ink); white-space: pre-line; }
+/* The event's own text: top (under the title) and bottom (under the form) */
+.rsvp-message { margin: 0 0 18px; color: var(--ink); font-size: 15px; line-height: 1.65; }
+.rsvp-message p, .rsvp-after p { margin: 0 0 10px; overflow-wrap: anywhere; }
+.rsvp-message p:last-child, .rsvp-after p:last-child { margin-bottom: 0; }
+.rsvp-message a, .rsvp-after a { color: var(--navy); text-decoration-color: var(--gold); text-underline-offset: 3px; }
+.rsvp-message a:hover, .rsvp-after a:hover { color: #8a7045; }
+.rsvp-after {
+    margin-top: 28px;
+    padding-top: 22px;
+    border-top: 1px solid var(--line);
+    font-size: 14px;
+    line-height: 1.65;
+    color: #5e5a52;
+    text-align: center;
+}
 .rsvp-deadline { margin: 0 0 26px; font-size: 12px; letter-spacing: .06em; color: var(--muted); }
 
 .rsvp-form { text-align: left; }
@@ -101,3 +115,32 @@
 /* site.css gives label/textarea a display, which would beat the hidden attribute. */
 .rsvp-form [hidden], .rsvp-card [hidden], .rsvp-q [hidden], #rsvpSection [hidden] { display: none !important; }
 .rsvp-detail { margin-top: 18px; color: #9a8f80; overflow-wrap: anywhere; }
+
+/* Editor: Online RSVP section (customize page) */
+.rsvp-link-line { margin: 4px 0 16px; padding: 10px 12px; background: #faf7f2; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; overflow-wrap: anywhere; }
+.rsvp-link-line.is-waiting { color: var(--muted); }
+.rsvp-link-line strong { color: var(--navy); }
+.rsvp-link-state { display: inline-block; margin-left: 4px; font-size: 12px; font-weight: 600; }
+.rsvp-link-state.is-free { color: #2f7a4b; }
+.rsvp-link-state.is-taken { color: #a2493f; }
+.rsvp-link-state.is-checking { color: var(--muted); font-weight: 400; }
+.rsvp-editor .check { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.rsvp-editor .check input { width: auto; margin: 0; }
+
+/* Order received: the customer's RSVP links */
+.order-rsvp { width: 100%; padding: 16px 18px; background: #faf7f2; border: 1px solid var(--line); border-radius: 8px; text-align: left; }
+.order-rsvp h3 { margin: 0 0 10px; font: 500 22px "Cormorant Garamond", serif; color: var(--navy); }
+.order-rsvp p { margin: 0 0 10px !important; font-size: 13px; overflow-wrap: anywhere; }
+.order-rsvp p:last-child { margin-bottom: 0 !important; }
+.order-rsvp a { color: var(--navy); }
+.order-rsvp small { color: var(--muted); }
+.order-rsvp .text-button { padding: 0 4px; font-size: 12px; }
+
+/* Link-style buttons on the editor page (that page doesn't load the catalog's .text-button) */
+.rsvp-editor .text-button, .order-rsvp .text-button {
+    padding: 4px 0; border: 0; background: none; color: #7b6745; text-decoration: underline;
+    font: 600 12px "DM Sans", sans-serif; cursor: pointer;
+}
+.rsvp-editor .text-button:hover, .order-rsvp .text-button:hover { color: var(--navy); }
+.order-rsvp .text-button { margin-left: 6px; padding: 0; font-weight: 400; }
+.rsvp-editor .rsvp-q-block { margin: 18px 0 12px; }

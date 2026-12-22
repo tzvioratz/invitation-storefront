@@ -117,7 +117,7 @@
             <label>Title on the page <input id="rsvpTitle" type="text" maxlength="200" dir="auto" placeholder="Sarah &amp; David's Wedding"></label>
             <label>Date line <input id="rsvpDateText" type="text" maxlength="200" dir="auto" placeholder="Sunday, June 6, 2027"></label>
             <label>Reply by <input id="rsvpDeadline" type="date"></label>
-            <label title="Not used when the event has headcount questions (e.g. males + females)">Most people per reply <input id="rsvpMaxGuests" type="number" min="0" max="20" step="1" value="2"></label>
+            <label title="Not used when the event has headcount questions (e.g. males + females)">Most people per reply <input id="rsvpMaxGuests" type="number" min="0" max="100" step="1" value="45"></label>
             <label>Status
               <select id="rsvpStatus"><option value="open">Open</option><option value="closed">Closed</option></select>
             </label>
@@ -125,9 +125,13 @@
           <label>Meal choices (comma separated; blank = don't ask)
             <input id="rsvpMeals" type="text" placeholder="Meat, Fish, Vegetarian" dir="auto">
           </label>
-          <label>Message above the form (optional)
-            <textarea id="rsvpMessageText" rows="2" maxlength="500" dir="auto"></textarea>
+          <label>Text at the top (optional): shown under the title, e.g. wedding info
+            <textarea id="rsvpMessageText" rows="4" maxlength="3000" dir="auto"></textarea>
           </label>
+          <label>Text at the bottom (optional): shown under the form, e.g. a registry link
+            <textarea id="rsvpAfterText" rows="3" maxlength="3000" dir="auto"></textarea>
+          </label>
+          <p class="field-help">A blank line starts a new paragraph. Web addresses and emails become links; for your own link wording write [Registry](https://…).</p>
           <div class="rsvp-q-block">
             <p class="palette-heading">Questions every RSVP asks</p>
             <p class="field-help">From the RsvpQuestions tab in the catalog sheet. Untick any this event shouldn't ask.</p>

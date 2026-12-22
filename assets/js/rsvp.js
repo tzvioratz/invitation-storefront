@@ -188,12 +188,13 @@ export function qrSvgString(url, size = 300, color = "#000000") {
 
 // Defaults for a new event. Stored as JSON in the RsvpEvents tab.
 export const DEFAULT_SETTINGS = {
-    maxGuests: 2,          // most people one reply can count (0 = just yes/no)
+    maxGuests: 45,         // most people one reply can count (0 = just yes/no); not shown to customers
     meals: [],             // e.g. ["Meat", "Fish", "Vegetarian"]; empty = don't ask
     askPhone: false,
     askEmail: false,
     askNote: true,
-    message: "",           // optional line shown above the form
+    message: "",           // text at the top of the page, before the form (e.g. wedding info)
+    after: "",             // text at the bottom, after the form (e.g. a registry link)
     questions: [],         // this event's own extra questions (see cleanQuestion)
     skipDefaults: []       // ids of every-event questions this event doesn't ask
 };
@@ -286,13 +287,40 @@ export function cleanSettings(s) {
     const max = Math.round(Number(o.maxGuests));
     const questions = (Array.isArray(o.questions) ? o.questions : []).map(cleanQuestion).filter(Boolean).slice(0, 20);
     return {
-        maxGuests: Number.isFinite(max) ? Math.min(20, Math.max(0, max)) : DEFAULT_SETTINGS.maxGuests,
+        maxGuests: Number.isFinite(max) ? Math.min(100, Math.max(0, max)) : DEFAULT_SETTINGS.maxGuests,
         meals: Array.isArray(o.meals) ? o.meals.map((m) => String(m).trim()).filter(Boolean).slice(0, 8) : [],
         askPhone: !!o.askPhone,
         askEmail: !!o.askEmail,
         askNote: o.askNote !== false,
-        message: String(o.message || "").slice(0, 500),
+        message: String(o.message || "").slice(0, 3000),
+        after: String(o.after || "").slice(0, 3000),
         questions,
         skipDefaults: (Array.isArray(o.skipDefaults) ? o.skipDefaults : []).map(questionId).filter(Boolean).slice(0, 50)
     };
 }
+
+// ---------------------------------------------------------------------------
+// An event's details as the customer sets them in the editor (saved in drafts, share links
+// and the order; the backend makes the RSVP page from them when the order comes in).
+// ---------------------------------------------------------------------------
+
+export function blankRsvp() {
+    return { title: "", dateText: "", deadline: "", settings: cleanSettings(DEFAULT_SETTINGS) };
+}
+
+export function cleanRsvp(raw) {
+    const o = raw && typeof raw === "object" ? raw : {};
+    const deadline = String(o.deadline || "").trim();
+    return {
+        title: String(o.title || "").slice(0, 200),
+        dateText: String(o.dateText || "").slice(0, 200),
+        deadline: /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : "",
+        settings: cleanSettings(o.settings)
+    };
+}
+
+// Nothing filled in yet (so a draft with only this isn't worth keeping).
+export function isBlankRsvp(r) {
+    return !r || JSON.stringify(cleanRsvp(r)) === JSON.stringify(blankRsvp());
+}
+

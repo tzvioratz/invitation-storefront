@@ -1,139 +1,318 @@
 <!doctype html>
+
 <html lang="en">
+
     <head>
+
         <meta charset="utf-8" />
+
         <meta name="viewport" content="width=device-width,initial-scale=1" />
+
         <title>Customize Your Invitation</title>
+
         <link rel="stylesheet" href="../assets/css/site.css" />
+
         <link rel="stylesheet" href="../assets/css/editor.css" />
+
         <link rel="stylesheet" href="../assets/css/font-picker.css" />
+        <link rel="stylesheet" href="../assets/css/rsvp.css" />
+
         <link rel="preconnect" href="https://fonts.googleapis.com">
+
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+
         
+
     </head>
+
     <body>
+
         <div id="liveOrderTotal" class="live-order-total" aria-live="polite">
+
             <span class="live-order-total-label">Current Order Total</span>
+
             <strong id="liveOrderTotalAmount">$0.00</strong>
+
             <span class="live-order-total-note">Including add-ons</span>
+
         </div>
+
         <header class="site-header">
+
 <a class="brand" href="../index.html"><img src="../assets/images/logo2(small).png" alt="Simchatations"></a>
+
             <nav><a id="returnLink" href="../catalog/">Back to collection</a></nav>
+
         </header>
+
         <main class="page-wrap">
+
             <p class="eyebrow">MAKE IT YOURS</p>
+
             <h1 id="editorTitle">Customize your invitation</h1>
+
             <p class="muted">
+
                 Your screen preview is a guide. Printed paper and colors may vary slightly. This is not your final
+
                 proof. 
+
             </p>
+
             <div class="editor-layout">
+
                 <section class="editor-controls">
+
                     <div class="control-section">
+
                         <h2>Design options</h2>
+
                         <h3>1. Choose Your Quantity</h3>
+
                         <p class="muted">How many invitations would you like to order?</p>
+
                         <input type="hidden" id="quantity" value="">
 
+
+
 <div id="mainQuantityDropdown" class="custom-price-dropdown">
+
     <button
+
         type="button"
+
         id="mainQuantityTrigger"
+
         class="custom-price-trigger"
+
         aria-expanded="false">
+
         Select quantity
+
     </button>
 
+
+
     <div
+
         id="mainQuantityMenu"
+
         class="custom-price-menu"
+
         hidden>
+
     </div>
+
 </div>
+
                         <section class="customization-section">
+
                             <p></p>
+
                             <h3>2. Invitation Options</h3>
+
                             <div id="optionControls"></div>
+
                         </section>
+
                     </div>
+
                     <div class="control-section">
+
                         <section class="customization-section">
+
                     <h3>Monogram</h3>
+
                             <div id="monogramPanel"></div>
+
                     </section>
+
                     
+
                         <h2>Your wording</h2>
+
                         <div id="fieldControls"><p class="muted">Loading editable fields…</p></div>
+
                     </div>
+
                     <section class="customization-section">
+
                         <h3>3. Optional Add-ons</h3>
+
                         <p class="muted">Complete your invitation order with matching cards and other extras.</p>
+
                         <div id="addOnControls">
+
                             <p class="muted">Loading available add-ons…</p>
+
                         </div>
+
                     </section>
+
                     
+
                       
-                    <div class="control-section">
-                        <h2>Order details</h2>
-                        <label>Your name<input id="customerName" required /></label
-                        ><label>Email<input id="customerEmail" type="email" required /></label
-                        ><label>Phone<input id="customerPhone" type="tel" /></label
-                        ><label>Additional notes<textarea id="orderNotes" rows="3"></textarea></label
-                        ><!-- Itemized order invoice -->
-                        <div id="orderInvoice" class="order-invoice">
-                            <p class="muted">Your order total will appear here.</p>
+
+                    <!-- Online RSVP (rsvp-editor.js): shown when the design or a chosen add-on has the RSVP link -->
+                    <div class="control-section rsvp-editor" id="rsvpSection" hidden>
+                        <h2>Online RSVP</h2>
+                        <p class="muted">The QR code and link on <span id="rsvpWhere">your card</span> take guests to your own RSVP page. Set it up here.</p>
+                        <p id="rsvpLinkLine" class="rsvp-link-line"></p>
+
+                        <label>Title on the page
+                            <input id="rsvpTitle" type="text" maxlength="200" dir="auto" placeholder="Sarah &amp; David's Wedding" />
+                        </label>
+                        <label>Date line (optional)
+                            <input id="rsvpDateText" type="text" maxlength="200" dir="auto" placeholder="Sunday, June 6, 2027" />
+                        </label>
+                        <label>Reply by (optional)
+                            <input id="rsvpDeadline" type="date" />
+                        </label>
+                        <label>Text at the top (optional): e.g. times, the hall, directions
+                            <textarea id="rsvpMessageText" rows="4" maxlength="3000" dir="auto"></textarea>
+                        </label>
+                        <label>Text at the bottom (optional): e.g. a registry link
+                            <textarea id="rsvpAfterText" rows="3" maxlength="3000" dir="auto"></textarea>
+                        </label>
+                        <p class="field-help">A blank line starts a new paragraph. Web addresses and emails become links; for your own link wording write [Registry](https://…).</p>
+
+                        <label>Meal choices (optional, separated by commas)
+                            <input id="rsvpMeals" type="text" dir="auto" placeholder="Meat, Fish, Vegetarian" />
+                        </label>
+                        <label class="check"><input type="checkbox" id="rsvpAskNote" /> Ask for a note</label>
+                        <label class="check"><input type="checkbox" id="rsvpAskEmail" /> Ask for email</label>
+                        <label class="check"><input type="checkbox" id="rsvpAskPhone" /> Ask for phone</label>
+
+                        <div class="rsvp-q-block">
+                            <p class="palette-heading">Questions every RSVP asks</p>
+                            <div id="rsvpDefaults"></div>
+                            <p class="palette-heading">Your own questions</p>
+                            <div id="rsvpQuestions"></div>
+                            <button id="rsvpAddQuestion" class="text-button" type="button">+ Add a question</button>
                         </div>
+                        <p class="field-help">After you order, you'll get the link to your RSVP page and a private page listing every reply.</p>
+                    </div>
+
+                    <div class="control-section">
+
+                        <h2>Order details</h2>
+
+                        <label>Your name<input id="customerName" required /></label
+
+                        ><label>Email<input id="customerEmail" type="email" required /></label
+
+                        ><label>Phone<input id="customerPhone" type="tel" /></label
+
+                        ><label>Additional notes<textarea id="orderNotes" rows="3"></textarea></label
+
+                        ><!-- Itemized order invoice -->
+
+                        <div id="orderInvoice" class="order-invoice">
+
+                            <p class="muted">Your order total will appear here.</p>
+
+                        </div>
+
+
 
                         <!-- Retained for the existing order-review code -->
+
                         <p id="estimate" hidden>Estimated order total: —</p>
+
                         <p id="unitEstimate" hidden>—</p>
 
+
+
                         <p class="muted">
+
                             Estimate only. We will confirm the final quote with your proof. Payment is collected in
+
                             person.
+
                         </p>
+
                         <button id="reviewButton" class="button">Review order</button>
-                    </div>
-                </section>
-                <section class="preview-panel">
-                    <div class="preview-head">
-                        <div>
-                            <h2>Invitation Preview</h2> <h4>Your invitation will be professionally reviewed before your final proof is prepared.</h4>
-                            <button
-                                type="button"
-                                id="togglePageSelector"
-                                class="preview-collapse-button"
-                                aria-label="Hide page selector"
-                                aria-expanded="true"
-                                title="Hide page selector">
-                                <span class="collapse-chevron">⌄</span>
-                            </button>
-                            <span class="muted">Select a page to preview</span>
-                        </div>
 
                     </div>
+
+                </section>
+
+                <section class="preview-panel">
+
+                    <div class="preview-head">
+
+                        <div>
+
+                            <h2>Invitation Preview</h2> <h4>Your invitation will be professionally reviewed before your final proof is prepared.</h4>
+
+                            <button
+
+                                type="button"
+
+                                id="togglePageSelector"
+
+                                class="preview-collapse-button"
+
+                                aria-label="Hide page selector"
+
+                                aria-expanded="true"
+
+                                title="Hide page selector">
+
+                                <span class="collapse-chevron">⌄</span>
+
+                            </button>
+
+                            <span class="muted">Select a page to preview</span>
+
+                        </div>
+
+
+
+                    </div>
+
+
 
                     <div id="pageThumbs" class="page-thumbs"></div>
 
+
+
                     <div class="large-preview-wrap">
+
                         <button id="prevPage" aria-label="Previous page">‹</button>
+
                         <div id="largePreview" class="large-preview"></div>
+
                         <button id="nextPage" aria-label="Next page">›</button>
+
                     </div>
+
                     <div id="pageLabel" class="muted page-label"></div>
+
                 </section>
+
             </div>
+
             <section id="reviewPanel" class="review-panel" hidden>
+
                 <h2>Review your order request</h2>
+
                 <div id="reviewSummary"></div>
+
                 <button id="submitOrder" class="button">Submit order request</button
+
                 ><button id="editOrder" class="text-button">Continue editing</button>
+
                 <p id="submitStatus" role="status"></p>
+
             </section>
+
         </main>
+
         <footer>SIMCHATATIONS</footer>
+
         <script type="module" src="../assets/js/editor.js"></script>
+
     </body>
+
 </html>

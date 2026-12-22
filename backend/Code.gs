@@ -47,7 +47,8 @@ const ORDER_HEADERS = [
   "Removed Fields JSON",
   "Monogram JSON",
   "Font Map JSON",
-  "Mix JSON"
+  "Mix JSON",
+  "RSVP JSON"
 ];
 
 
@@ -86,6 +87,7 @@ function doGet(e) {
   if (e && e.parameter && e.parameter.action === 'live') return handleLiveGet_(e);
   if (e && e.parameter && e.parameter.action === 'rsvpEvent') return handleRsvpEventGet_(e);
   if (e && e.parameter && e.parameter.action === 'rsvpCheck') return handleRsvpCheck_(e);
+  if (e && e.parameter && e.parameter.action === 'rsvpDefaults') return handleRsvpDefaultsGet_();
 }
 
 function doPost(e) {
@@ -169,7 +171,8 @@ function doPost(e) {
       JSON.stringify(validated.removedFields),   // 34 Removed Fields JSON
       monogramJson,
       JSON.stringify(order.fontMap || {}),
-      validated.mix ? JSON.stringify(validated.mix) : ""     // Mix JSON
+      validated.mix ? JSON.stringify(validated.mix) : "",    // Mix JSON
+      validated.rsvp ? JSON.stringify(validated.rsvp) : ""   // RSVP JSON (what the customer set on the editor)
     ];
 
     const created = new Date();
@@ -177,9 +180,23 @@ function doPost(e) {
 
     sheet.appendRow(row);
 
+    // The customer's online RSVP page, made now so their link works right away.
+    // A problem here (e.g. the name was taken meanwhile) never fails the order: it's in the email.
+    let rsvp = null;
+    if (validated.rsvp) {
+      try {
+        const r = rsvpSaveEvent_(Object.assign({}, validated.rsvp, {
+          reference: reference, customer: validated.customer.name, status: "open"
+        }), true);
+        rsvp = { slug: r.event.slug, token: r.token };
+      } catch (err) {
+        rsvp = { slug: validated.rsvp.slug, error: err.message };
+      }
+    }
+
     // The order is already saved; a mail problem must not fail it.
     try {
-      sendOrderEmail_(sheet, row, { reference, validated, p, order, monogramJson });
+      sendOrderEmail_(sheet, row, { reference, validated, p, order, monogramJson, rsvp });
     } catch (err) {
       console.error("Order email failed:", err);
     }
@@ -194,6 +211,7 @@ function doPost(e) {
     return json_({
       success: true,
       reference: reference,
+      rsvp: rsvp,
       pricing: {
   invitationTotal: p.invitationTotal,
   addOnTotal: p.addOnTotal,
@@ -214,7 +232,11 @@ function doPost(e) {
 }
 
 function sendOrderEmail_(sheet, row, info) {
-  const { reference, validated, p, order, monogramJson } = info;
+  const { reference, validated, p, order, monogramJson, rsvp } = info;
+  const site = RSVP_SITE_URL.replace(/\/+$/, "");
+  const rsvpLine = !rsvp ? "None"
+    : rsvp.error ? "NOT SET UP: " + rsvp.error + " (link name: " + rsvp.slug + "). Set it up on the print page."
+    : "Guests: " + site + "/rsvp/" + rsvp.slug + "\nHost page: " + site + "/rsvp-host/?e=" + rsvp.slug + "&t=" + rsvp.token;
   const tz = Session.getScriptTimeZone();
 
   // Header + this order, tab-separated: paste straight into the print page.
@@ -243,6 +265,7 @@ function sendOrderEmail_(sheet, row, info) {
     ["Fonts", fonts],
     ["Monogram", monogramJson ? "Yes" : "None"],
     ["Add-ons", addOns],
+    ["Online RSVP", rsvpLine],
     ["Add-on total", money(p.addOnTotal)],
     ["Order total", money(p.orderTotal)],
     ["Notes", validated.customer.notes || ""]
@@ -538,6 +561,7 @@ const effectiveUnitPrice = orderTotal / quantity;
   const fieldStyles = validateFieldStyles_(o.fieldStyles);
   const extraLines = validateExtraLines_(o.extraLines);
   const removedFields = validateRemovedFields_(o.removedFields);
+  const rsvp = rsvpOrderDetails_(o.rsvp);
   return {
     invitation: {
       id: inv.id,
@@ -551,6 +575,7 @@ const effectiveUnitPrice = orderTotal / quantity;
     fieldStyles: fieldStyles,
     extraLines: extraLines,
     removedFields: removedFields,
+    rsvp: rsvp,
     quantity: quantity,
 
     customer: {
@@ -2224,6 +2249,7 @@ const RSVP_EVENT_HEADERS = ["Slug", "Token", "Created", "Updated", "Order Refere
 // "Reply" is the name of the choice the guest picked when the page offers more than yes/no
 // (e.g. "Dinner", "Chuppah only", "Can't attend"); "Attending" says whether it counts as coming.
 const RSVP_REPLY_HEADERS = ["Created", "Slug", "Name", "Attending", "Guests", "Meal", "Email", "Phone", "Note", "ID", "Answers JSON", "Reply"];
+const RSVP_SITE_URL = "https://simchatations.com";   // same as siteUrl in config.js (links in the order email)
 const RSVP_QUESTIONS_TAB = "RsvpQuestions";   // catalog spreadsheet: questions every RSVP page asks
 // countsGuests: TRUE on number questions whose answers add up to the reply's guest count
 // (e.g. "How many males?" + "How many females?"). Then the page doesn't ask "Number attending".
@@ -2267,12 +2293,13 @@ function rsvpSettings_(raw) {
   const o = raw && typeof raw === "object" ? raw : {};
   const max = Math.round(Number(o.maxGuests));
   return {
-    maxGuests: isFinite(max) ? Math.min(20, Math.max(0, max)) : 2,
+    maxGuests: isFinite(max) ? Math.min(100, Math.max(0, max)) : 45,
     meals: Array.isArray(o.meals) ? o.meals.map(m => String(m).trim().slice(0, 60)).filter(Boolean).slice(0, 8) : [],
     askPhone: !!o.askPhone,
     askEmail: !!o.askEmail,
     askNote: o.askNote !== false,
-    message: String(o.message || "").slice(0, 500),
+    message: String(o.message || "").slice(0, 3000),   // text at the top of the RSVP page
+    after: String(o.after || "").slice(0, 3000),       // text at the bottom (e.g. registry link)
     questions: (Array.isArray(o.questions) ? o.questions : []).map(rsvpQuestion_).filter(Boolean).slice(0, 20),
     skipDefaults: (Array.isArray(o.skipDefaults) ? o.skipDefaults : []).map(rsvpQuestionId_).filter(Boolean).slice(0, 50)
   };
@@ -2624,54 +2651,89 @@ function handleRsvpAdminGet_(o) {
 function handleRsvpAdminSave_(o) {
   try {
     checkAdminKey_(o.key);
-    const slug = rsvpSlug_(o.slug);
-    const reference = String(o.reference || "").trim().slice(0, 80);
-    const deadline = String(o.deadline || "").trim();
-    if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new Error("Invalid deadline.");
-    const status = o.status === "closed" ? "closed" : "open";
-    const settings = rsvpSettings_(o.settings);
-    const now = new Date();
+    const r = rsvpSaveEvent_(o, false);
+    return json_({ ok: true, created: r.created, event: r.event, token: r.token });
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
 
-    const lock = LockService.getScriptLock();
-    lock.waitLock(10000);
-    try {
-      const sheet = rsvpEventsSheet_();
-      let ev = rsvpFindEvent_(sheet, slug);
-      if (ev && ev["Order Reference"] && reference && String(ev["Order Reference"]) !== reference) {
-        throw new Error('"' + slug + '" is already used by order ' + ev["Order Reference"] + ". Choose another name.");
-      }
-      const token = ev ? String(ev.Token) : Utilities.getUuid().replace(/-/g, "");
-      const values = {
-        "Slug": slug,
-        "Token": token,
-        "Created": ev ? ev.Created : now,
-        "Updated": now,
-        "Order Reference": reference || (ev ? ev["Order Reference"] : ""),
-        "Customer": String(o.customer || (ev ? ev.Customer : "")).slice(0, 120),
-        "Title": String(o.title || "").slice(0, 200),
-        "Date Text": String(o.dateText || "").slice(0, 200),
-        "Deadline": deadline,
-        "Status": status,
-        "Settings JSON": JSON.stringify(settings)
-      };
-      const plain = v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v;
-      const cols = rsvpEventCols_(sheet);
-      sheet.getRange(1, cols.Deadline, sheet.getMaxRows ? sheet.getMaxRows() : 1000, 1)
-        .setNumberFormat("@");   // deadline stays text (2027-03-01), not a date
-      // Whole row: the event's columns filled in, any other columns left as they were.
-      const row = ev ? ev.row : sheet.getLastRow() + 1;
-      const current = ev ? sheet.getRange(row, 1, 1, cols.width).getValues()[0] : new Array(cols.width).fill("");
-      RSVP_EVENT_HEADERS.forEach(h => { current[cols[h] - 1] = plain(values[h]); });
-      sheet.getRange(row, 1, 1, cols.width).setValues([current]);
+// Creates or updates an event. o: { slug, reference, customer, title, dateText, deadline, status, settings }.
+// forOrder: a new order is creating its page, so a name that's already in use (by any other
+// order, or set up by hand) is refused instead of taken over.
+function rsvpSaveEvent_(o, forOrder) {
+  const slug = rsvpSlug_(o.slug);
+  const reference = String(o.reference || "").trim().slice(0, 80);
+  const deadline = String(o.deadline || "").trim();
+  if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new Error("Invalid deadline.");
+  const status = o.status === "closed" ? "closed" : "open";
+  const settings = rsvpSettings_(o.settings);
+  const now = new Date();
 
-      ev = rsvpFindEvent_(sheet, slug);
-      const pub = rsvpPublic_(ev);
-      rsvpPublishRow_(pub);
-      rsvpCachePut_(slug, pub);
-      return json_({ ok: true, created: !values.Created || values.Created === now, event: pub, token: token });
-    } finally {
-      lock.releaseLock();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = rsvpEventsSheet_();
+    let ev = rsvpFindEvent_(sheet, slug);
+    const owner = ev ? String(ev["Order Reference"] || "") : "";
+    if (ev && (forOrder ? owner !== reference : owner && reference && owner !== reference)) {
+      throw new Error('"' + slug + '" is already used' + (owner ? " by order " + owner : "") + ". Choose another name.");
     }
+    const token = ev ? String(ev.Token) : Utilities.getUuid().replace(/-/g, "");
+    const values = {
+      "Slug": slug,
+      "Token": token,
+      "Created": ev ? ev.Created : now,
+      "Updated": now,
+      "Order Reference": reference || owner,
+      "Customer": String(o.customer || (ev ? ev.Customer : "")).slice(0, 120),
+      "Title": String(o.title || "").slice(0, 200),
+      "Date Text": String(o.dateText || "").slice(0, 200),
+      "Deadline": deadline,
+      "Status": status,
+      "Settings JSON": JSON.stringify(settings)
+    };
+    const plain = v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v;
+    const cols = rsvpEventCols_(sheet);
+    sheet.getRange(1, cols.Deadline, sheet.getMaxRows ? sheet.getMaxRows() : 1000, 1)
+      .setNumberFormat("@");   // deadline stays text (2027-03-01), not a date
+    // Whole row: the event's columns filled in, any other columns left as they were.
+    const row = ev ? ev.row : sheet.getLastRow() + 1;
+    const current = ev ? sheet.getRange(row, 1, 1, cols.width).getValues()[0] : new Array(cols.width).fill("");
+    RSVP_EVENT_HEADERS.forEach(h => { current[cols[h] - 1] = plain(values[h]); });
+    sheet.getRange(row, 1, 1, cols.width).setValues([current]);
+
+    ev = rsvpFindEvent_(sheet, slug);
+    const pub = rsvpPublic_(ev);
+    rsvpPublishRow_(pub);
+    rsvpCachePut_(slug, pub);
+    return { created: values.Created === now, event: pub, token: token };
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// The RSVP details a customer filled in on the editor (sent with the order), checked. null if none.
+function rsvpOrderDetails_(raw) {
+  if (raw == null || raw === "") return null;
+  if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid RSVP details.");
+  let slug;
+  try { slug = rsvpSlug_(raw.slug); }
+  catch (err) { throw new Error("Please check the RSVP link name on your card (letters, numbers and hyphens, at least 3)."); }
+  const deadline = String(raw.deadline || "").trim();
+  return {
+    slug: slug,
+    title: String(raw.title || "").trim().slice(0, 200),
+    dateText: String(raw.dateText || "").trim().slice(0, 200),
+    deadline: /^\d{4}-\d{2}-\d{2}$/.test(deadline) ? deadline : "",
+    settings: rsvpSettings_(raw.settings)
+  };
+}
+
+// GET ?action=rsvpDefaults: the questions every RSVP page asks (for the editor).
+function handleRsvpDefaultsGet_() {
+  try {
+    return json_({ ok: true, defaults: rsvpDefaults_() });
   } catch (err) {
     return json_({ ok: false, error: err.message });
   }
