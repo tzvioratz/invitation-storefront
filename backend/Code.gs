@@ -2210,15 +2210,15 @@ function handleOrderSave_(o) {
 //               and put its link in config.js (rsvpEventsCsvUrl): opening an RSVP page then
 //               uses no script time at all. Until then, pages ask the script instead.
 //
-// Quotas: page loads use the published CSV, each reply is one short call, and there is no
-// email per reply. Run setupRsvpDigest() once for one summary email a day to hosts who
-// asked for it (only when there are new replies, and never using the last 20 emails of the day).
+// Quotas: page loads use the published CSV, each reply is one short call, and no emails are sent.
+// Hosts see their replies on a private page (rsvp-host) whose link holds the event's Token.
 
 const RSVP_EVENTS_TAB = "RsvpEvents";
 const RSVP_REPLIES_TAB = "Rsvps";
 const RSVP_PUBLIC_TAB = "RsvpPublic";
+// Columns are found by these header names, so their order doesn't matter and extra columns are ignored.
 const RSVP_EVENT_HEADERS = ["Slug", "Token", "Created", "Updated", "Order Reference", "Customer",
-  "Host Email", "Title", "Date Text", "Deadline", "Status", "Settings JSON", "Digest", "Last Digest"];
+  "Title", "Date Text", "Deadline", "Status", "Settings JSON"];
 const RSVP_REPLY_HEADERS = ["Created", "Slug", "Name", "Attending", "Guests", "Meal", "Email", "Phone", "Note", "ID", "Answers JSON"];
 const RSVP_QUESTIONS_TAB = "RsvpQuestions";   // catalog spreadsheet: questions every RSVP page asks
 const RSVP_QUESTION_HEADERS = ["id", "label", "type", "options", "required", "onlyIfAttending", "active", "sortOrder"];
@@ -2227,8 +2227,6 @@ const RSVP_PUBLIC_HEADERS = ["slug", "title", "dateText", "deadline", "status", 
 const RSVP_SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const RSVP_RESERVED = ["admin", "manage", "host", "api", "assets", "rsvp", "new", "edit", "test",
   "index", "www", "help", "login", "settings", "yournames", "yourname", "sample", "example"];
-const RSVP_EMAIL_RESERVE = 20;                        // emails a day always left for order emails
-const RSVP_SITE_URL = "https://simchatations.com";   // same as siteUrl in config.js
 
 function rsvpTab_(ss, name, headers) {
   let sheet = ss.getSheetByName(name);
@@ -2382,14 +2380,34 @@ function rsvpAnswers_(raw, questions, attending) {
 }
 
 // The event's row as an object (with .row), or null.
+// { header: column number } for the RsvpEvents tab. A missing column is added at the end.
+function rsvpEventCols_(sheet) {
+  const width = Math.max(1, sheet.getLastColumn());
+  const header = sheet.getRange(1, 1, 1, width).getValues()[0].map(h => String(h).trim());
+  const cols = {};
+  RSVP_EVENT_HEADERS.forEach(h => {
+    let i = header.indexOf(h);
+    if (i < 0) {
+      i = header.length;
+      header.push(h);
+      sheet.getRange(1, i + 1).setValue(h);
+    }
+    cols[h] = i + 1;
+  });
+  cols.width = header.length;
+  return cols;
+}
+
+// The event's row as an object (with .row), or null.
 function rsvpFindEvent_(sheet, slug) {
   if (sheet.getLastRow() < 2) return null;
-  const cell = sheet.getRange(2, 1, sheet.getLastRow() - 1, 1)
+  const cols = rsvpEventCols_(sheet);
+  const cell = sheet.getRange(2, cols.Slug, sheet.getLastRow() - 1, 1)
     .createTextFinder(slug).matchEntireCell(true).findNext();
   if (!cell) return null;
-  const v = sheet.getRange(cell.getRow(), 1, 1, RSVP_EVENT_HEADERS.length).getValues()[0];
+  const v = sheet.getRange(cell.getRow(), 1, 1, cols.width).getValues()[0];
   const ev = { row: cell.getRow() };
-  RSVP_EVENT_HEADERS.forEach((h, i) => { ev[h] = v[i]; });
+  RSVP_EVENT_HEADERS.forEach(h => { ev[h] = v[cols[h] - 1]; });
   ev.settings = rsvpSettings_(parseCatalog_(String(ev["Settings JSON"] || ""), {}, "Settings JSON"));
   return ev;
 }
@@ -2570,8 +2588,6 @@ function handleRsvpAdminGet_(o) {
       token: String(ev.Token),
       reference: String(ev["Order Reference"] || ""),
       customer: String(ev.Customer || ""),
-      hostEmail: String(ev["Host Email"] || ""),
-      digest: String(ev.Digest) === "Yes",
       replyCount: replies.length,
       defaults: rsvpDefaults_()
     });
@@ -2580,8 +2596,8 @@ function handleRsvpAdminGet_(o) {
   }
 }
 
-// POST { action: "rsvpAdminSave", key, slug, reference, customer, hostEmail, title, dateText,
-//        deadline, status, settings, digest }: creates the event, or updates it.
+// POST { action: "rsvpAdminSave", key, slug, reference, customer, title, dateText,
+//        deadline, status, settings }: creates the event, or updates it.
 // A slug that belongs to another order is refused.
 function handleRsvpAdminSave_(o) {
   try {
@@ -2591,8 +2607,6 @@ function handleRsvpAdminSave_(o) {
     const deadline = String(o.deadline || "").trim();
     if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) throw new Error("Invalid deadline.");
     const status = o.status === "closed" ? "closed" : "open";
-    const hostEmail = String(o.hostEmail || "").trim().slice(0, 200);
-    if (hostEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(hostEmail)) throw new Error("Invalid host email.");
     const settings = rsvpSettings_(o.settings);
     const now = new Date();
 
@@ -2605,22 +2619,34 @@ function handleRsvpAdminSave_(o) {
         throw new Error('"' + slug + '" is already used by order ' + ev["Order Reference"] + ". Choose another name.");
       }
       const token = ev ? String(ev.Token) : Utilities.getUuid().replace(/-/g, "");
-      const values = [
-        slug, token, ev ? ev.Created : now, now, reference || (ev ? ev["Order Reference"] : ""),
-        String(o.customer || (ev ? ev.Customer : "")).slice(0, 120), hostEmail,
-        String(o.title || "").slice(0, 200), String(o.dateText || "").slice(0, 200),
-        deadline, status, JSON.stringify(settings), o.digest ? "Yes" : "No", ev ? ev["Last Digest"] : ""
-      ];
+      const values = {
+        "Slug": slug,
+        "Token": token,
+        "Created": ev ? ev.Created : now,
+        "Updated": now,
+        "Order Reference": reference || (ev ? ev["Order Reference"] : ""),
+        "Customer": String(o.customer || (ev ? ev.Customer : "")).slice(0, 120),
+        "Title": String(o.title || "").slice(0, 200),
+        "Date Text": String(o.dateText || "").slice(0, 200),
+        "Deadline": deadline,
+        "Status": status,
+        "Settings JSON": JSON.stringify(settings)
+      };
       const plain = v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v;
-      sheet.getRange("J:J").setNumberFormat("@");   // deadline stays text (2027-03-01), not a date
-      if (ev) sheet.getRange(ev.row, 1, 1, values.length).setValues([values.map(plain)]);
-      else sheet.appendRow(values.map(plain));
+      const cols = rsvpEventCols_(sheet);
+      sheet.getRange(1, cols.Deadline, sheet.getMaxRows ? sheet.getMaxRows() : 1000, 1)
+        .setNumberFormat("@");   // deadline stays text (2027-03-01), not a date
+      // Whole row: the event's columns filled in, any other columns left as they were.
+      const row = ev ? ev.row : sheet.getLastRow() + 1;
+      const current = ev ? sheet.getRange(row, 1, 1, cols.width).getValues()[0] : new Array(cols.width).fill("");
+      RSVP_EVENT_HEADERS.forEach(h => { current[cols[h] - 1] = plain(values[h]); });
+      sheet.getRange(row, 1, 1, cols.width).setValues([current]);
 
       ev = rsvpFindEvent_(sheet, slug);
       const pub = rsvpPublic_(ev);
       rsvpPublishRow_(pub);
       rsvpCachePut_(slug, pub);
-      return json_({ ok: true, created: values[2] === now, event: pub, token: token });
+      return json_({ ok: true, created: !values.Created || values.Created === now, event: pub, token: token });
     } finally {
       lock.releaseLock();
     }
@@ -2642,59 +2668,10 @@ function rsvpPublishRow_(pub) {
   else sheet.appendRow(row);
 }
 
-// Run once (from the editor) to send the daily summaries at about 8 am.
-function setupRsvpDigest() {
+// The daily host email was removed. If setupRsvpDigest() was ever run, its daily trigger
+// still calls this name: it now just removes that trigger.
+function rsvpDailyDigest() {
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === "rsvpDailyDigest")
     .forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger("rsvpDailyDigest").timeBased().everyDays(1).atHour(8).create();
-  Logger.log("Daily RSVP summary scheduled.");
-}
-
-// One email per host who asked for it, only when there are new replies since the last one.
-function rsvpDailyDigest() {
-  const events = rsvpEventsSheet_();
-  if (events.getLastRow() < 2) return;
-  const site = PropertiesService.getScriptProperties().getProperty("SITE_URL") || RSVP_SITE_URL;
-  const rows = events.getRange(2, 1, events.getLastRow() - 1, RSVP_EVENT_HEADERS.length).getValues();
-  const col = h => RSVP_EVENT_HEADERS.indexOf(h);
-
-  const defaults = rsvpDefaults_();
-  const repliesSheet = rsvpRepliesSheet_();
-  const all = repliesSheet.getLastRow() < 2 ? [] :
-    repliesSheet.getRange(2, 1, repliesSheet.getLastRow() - 1, RSVP_REPLY_HEADERS.length).getValues();
-
-  rows.forEach((r, i) => {
-    if (String(r[col("Digest")]) !== "Yes" || !r[col("Host Email")]) return;
-    if (MailApp.getRemainingDailyQuota() <= RSVP_EMAIL_RESERVE) return;
-
-    const slug = String(r[col("Slug")]);
-    const since = r[col("Last Digest")] instanceof Date ? r[col("Last Digest")].getTime() : 0;
-    const mine = all.filter(x => String(x[1]) === slug);
-    const fresh = mine.filter(x => x[0] instanceof Date && x[0].getTime() > since);
-    if (!fresh.length) return;
-
-    const yes = mine.filter(x => x[3] === "Yes");
-    const total = yes.reduce((n, x) => n + (Number(x[4]) || 0), 0);
-    const questions = rsvpEventQuestions_(
-      rsvpSettings_(parseCatalog_(String(r[col("Settings JSON")] || ""), {}, "Settings JSON")), defaults);
-    const answerLines = x => {
-      const a = rsvpParseAnswers_(x[10]);
-      return Object.keys(a).map(id => {
-        const q = questions.filter(q => q.id === id)[0];
-        return "\n    " + (q ? q.label : id) + ": " + (Array.isArray(a[id]) ? a[id].join(", ") : a[id]);
-      }).join("");
-    };
-    const lines = fresh.map(x => "• " + x[2] + ": " + (x[3] === "Yes" ? "attending (" + x[4] + ")" : "can't attend") +
-      (x[5] ? ", " + x[5] : "") + (x[8] ? " — " + x[8] : "") + answerLines(x));
-    const link = site ? site.replace(/\/+$/, "") + "/rsvp-host/?e=" + slug + "&t=" + r[col("Token")] : "";
-
-    MailApp.sendEmail({
-      to: String(r[col("Host Email")]),
-      subject: fresh.length + " new RSVP" + (fresh.length === 1 ? "" : "s") + " — " + (r[col("Title")] || slug),
-      body: lines.join("\n") + "\n\nSo far: " + total + " attending from " + yes.length + " replies, " +
-        (mine.length - yes.length) + " can't attend." + (link ? "\n\nSee every reply: " + link : "")
-    });
-    events.getRange(i + 2, col("Last Digest") + 1).setValue(new Date());
-  });
 }

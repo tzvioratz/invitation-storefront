@@ -118,8 +118,7 @@ export function mountRsvpPanel(opts) {
     const hostUrl = (slug) =>
         `${String(CONFIG.siteUrl || location.origin).replace(/\/+$/, "")}/rsvp-host/?e=${slug}&t=${token}`;
 
-    function fillForm(ev = null, more = {}) {
-        const order = opts.getOrder();
+    function fillForm(ev = null) {
         const s = cleanSettings(ev?.settings || DEFAULT_SETTINGS);
         $("#rsvpTitle").value = ev?.title || "";
         $("#rsvpDateText").value = ev?.dateText || "";
@@ -131,8 +130,6 @@ export function mountRsvpPanel(opts) {
         $("#rsvpAskNote").checked = s.askNote;
         $("#rsvpAskEmail").checked = s.askEmail;
         $("#rsvpAskPhone").checked = s.askPhone;
-        $("#rsvpHostEmail").value = more.hostEmail ?? order?.raw?.["Email"] ?? "";
-        $("#rsvpDigest").checked = !!more.digest;
         skip = new Set(s.skipDefaults);
         extra = s.questions.map((q) => ({ ...q, options: q.options.join("\n") }));
         drawDefaults();
@@ -165,18 +162,15 @@ export function mountRsvpPanel(opts) {
         };
 
         const host = hostUrl(slug);
-        const email = $("#rsvpHostEmail").value.trim();
         const title = $("#rsvpTitle").value.trim() || "your event";
+        const message = `Here is your private page for the RSVPs to ${title}:\n${host}\n\n` +
+            `Keep this link to yourself: anyone with it can see the replies.\n` +
+            `Your guests reply at ${rsvpUrl(slug)}`;
 
         box.append(
             guest,
             button("Copy host's private link", copy(host)),
-            button("Email the host their link", () => {
-                const body = `Here is your private page for the RSVPs to ${title}:\n\n${host}\n\n` +
-                    `Keep this link to yourself: anyone with it can see the replies.\n` +
-                    `Your guests reply at ${rsvpUrl(slug)}`;
-                location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent("Your RSVPs: " + title)}&body=${encodeURIComponent(body)}`;
-            }),
+            button("Copy a message for the host", copy(message)),
             button("Download QR code (SVG)", () => {
                 const url = URL.createObjectURL(new Blob([qrSvgString(rsvpUrl(slug), 600)], { type: "image/svg+xml" }));
                 const a = Object.assign(document.createElement("a"), { href: url, download: `rsvp-qr-${slug}.svg` });
@@ -221,7 +215,7 @@ export function mountRsvpPanel(opts) {
                 return;
             }
             token = j.token;
-            fillForm(j.event, { hostEmail: j.hostEmail, digest: j.digest });
+            fillForm(j.event);
             $("#rsvpSave").textContent = "Save RSVP settings";
             status(`This page is set up. ${j.replyCount} repl${j.replyCount === 1 ? "y" : "ies"} so far.`, "ok");
             showLinks(slug);
@@ -283,11 +277,6 @@ export function mountRsvpPanel(opts) {
             status(`Add at least one answer to: ${unusable.map((q) => q.label.trim()).join(", ")}`, "error");
             return;
         }
-        const hostEmail = $("#rsvpHostEmail").value.trim();
-        if ($("#rsvpDigest").checked && !hostEmail) {
-            status("Add the host's email for the daily summary.", "error");
-            return;
-        }
 
         button.disabled = true;
         status("Saving…");
@@ -297,13 +286,11 @@ export function mountRsvpPanel(opts) {
                 slug,
                 reference: order.reference || "",
                 customer: order.raw?.["Customer"] || "",
-                hostEmail,
                 title: $("#rsvpTitle").value.trim(),
                 dateText: $("#rsvpDateText").value.trim(),
                 deadline: $("#rsvpDeadline").value,
                 status: $("#rsvpStatus").value,
-                settings,
-                digest: $("#rsvpDigest").checked
+                settings
             });
             if (!j.ok) throw new Error(j.error || "Save failed.");
             token = j.token;
