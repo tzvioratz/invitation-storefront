@@ -60,7 +60,7 @@ import { onCatalogUpdate } from "./csv-loader.js";
 
 import { invitationFromUrl, mixPageUrl } from "./mix.js";
 
-import { readSharedDesign, applySharedDesign } from "./share-link.js";
+import { readSharedDesign, applySharedDesign, addOnState } from "./share-link.js";
 
 import { addShareButton, liveIdFromUrl, joinLive } from "./live-share.js";
 
@@ -462,9 +462,23 @@ try {
 
         bannerHost: $("#fieldControls").parentElement,
 
-        getState: getDraftState,
+        // Drafts keep the add-on choices too.
+        getState: () => ({ ...getDraftState(), addOns: addOnState() }),
 
-        applyState: applyDraftState,
+        applyState: async (s, opts) => {
+
+            await applyDraftState(s, opts);
+
+            // "Restore my draft" (not "Use previous information", which carries only names and details).
+            if (!opts?.valuesOnly && s.addOns && JSON.stringify(s.addOns) !== JSON.stringify(addOnState())) {
+
+                await buildAddOnControls(s.addOns);
+
+                hooks.updatePrice();
+
+            }
+
+        },
 
         skipPrompt: !!(liveId || shared)
 

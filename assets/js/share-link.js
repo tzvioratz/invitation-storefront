@@ -151,15 +151,12 @@ function texts(obj, max = 2000) {
 
 
 
-// The design as it is now, without the customer's contact details.
+// The customer's add-on choices: on/off, quantity, design, its wording and extra details.
+// Used by share links, live links and drafts.
 
-export function shareState() {
+export function addOnState() {
 
-    const { contact, ...state } = getDraftState();
-
-    state.fields = texts(editor.wording);   // includes lines cleared on purpose
-
-    state.addOns = Object.fromEntries(
+    return Object.fromEntries(
 
         Object.entries(editor.selectedAddOns || {}).map(([id, s]) => [id, {
 
@@ -176,6 +173,20 @@ export function shareState() {
         }])
 
     );
+
+}
+
+
+
+// The design as it is now, without the customer's contact details.
+
+export function shareState() {
+
+    const { contact, ...state } = getDraftState();
+
+    state.fields = texts(editor.wording);   // includes lines cleared on purpose
+
+    state.addOns = addOnState();
 
     return state;
 

@@ -421,7 +421,8 @@ export function initDraft({
       !Object.keys(s.styles || {}).length &&
 
       !Object.keys(s.fontMap || {}).length &&
-      !s.rsvp;   // the Online RSVP section (set only once something's filled in)
+      !s.rsvp &&   // the Online RSVP section (set only once something's filled in)
+      !Object.values(s.addOns || {}).some((a) => a && a.enabled);   // an add-on was chosen
 
 
 
