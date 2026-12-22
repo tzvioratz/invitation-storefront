@@ -8,6 +8,10 @@ import { normalizeSlug, cleanSettings, questionsFromRows, cleanQuestion, eventQu
 
 const $ = (s) => document.querySelector(s);
 
+// The optional parts of the form (rsvp/index.html) may be taken out of the page; nothing breaks if they are.
+const show = (sel, on) => { const n = $(sel); if (n) n.hidden = !on; };
+const val = (sel) => ($(sel)?.value || "").trim();
+
 // /rsvp/oratzsmith, /rsvp/oratzsmith/ or /rsvp/?e=oratzsmith
 function slugFromUrl() {
     const fromPath = location.pathname.match(/\/rsvp\/([^/]+)\/?$/)?.[1];
@@ -190,10 +194,10 @@ function fillEvent(ev, defaults) {
     document.title = `RSVP · ${ev.title || slug}`;
     $("#rsvpEvent").hidden = false;
     $("#rsvpTitle").textContent = ev.title || "You're invited";
-    $("#rsvpDate").textContent = ev.dateText || "";
-    $("#rsvpDate").hidden = !ev.dateText;
-    $("#rsvpMessage").textContent = s.message;
-    $("#rsvpMessage").hidden = !s.message;
+    if ($("#rsvpDate")) $("#rsvpDate").textContent = ev.dateText || "";
+    show("#rsvpDate", ev.dateText);
+    if ($("#rsvpMessage")) $("#rsvpMessage").textContent = s.message;
+    show("#rsvpMessage", s.message);
     $("#rsvpDeadline").textContent = ev.deadline ? `Kindly reply by ${prettyDate(ev.deadline)}` : "";
 
     if (!isOpen(event)) {
@@ -203,27 +207,36 @@ function fillEvent(ev, defaults) {
 
     // Number attending: 1…max (hidden when the hosts only ask yes/no).
     const guests = $("#fGuests");
-    guests.replaceChildren();
-    for (let n = 1; n <= Math.max(1, s.maxGuests); n++) guests.add(new Option(String(n), String(n)));
+    guests?.replaceChildren();
+    for (let n = 1; n <= Math.max(1, s.maxGuests); n++) guests?.add(new Option(String(n), String(n)));
     // Headcount questions (e.g. males + females) take the place of "Number attending".
-    $("#guestsWrap").hidden = s.maxGuests <= 1 || headcountQuestions(questions).length > 0;
+    show("#guestsWrap", s.maxGuests > 1 && !headcountQuestions(questions).length);
 
-    $("#mealWrap").hidden = !s.meals.length;
-    $("#fMeal").replaceChildren(new Option("Choose…", ""), ...s.meals.map((m) => new Option(m, m)));
+    show("#mealWrap", s.meals.length);
+    $("#fMeal")?.replaceChildren(new Option("Choose…", ""), ...s.meals.map((m) => new Option(m, m)));
 
-    $("#emailWrap").hidden = !s.askEmail;
-    $("#phoneWrap").hidden = !s.askPhone;
-    $("#noteWrap").hidden = !s.askNote;
+    show("#emailWrap", s.askEmail);
+    show("#phoneWrap", s.askPhone);
+    show("#noteWrap", s.askNote);
     buildQuestions();
     $("#rsvpForm").hidden = false;
 }
 
+// The attend choices are in rsvp/index.html. Each is value="yes" (counts as coming) or value="no",
+// and can have a short name for the host's list: data-reply="Chuppah only". So a page can offer
+// more than two choices, e.g. Dinner / Chuppah only / Can't attend.
 function attendingChoice() {
     return document.querySelector("input[name='attending']:checked")?.value || "";
 }
 
+function replyName() {
+    const input = document.querySelector("input[name='attending']:checked");
+    if (!input) return "";
+    return (input.dataset.reply || input.closest("label")?.textContent || "").trim().replace(/\s+/g, " ").slice(0, 80);
+}
+
 document.querySelectorAll("input[name='attending']").forEach((r) =>
-    r.addEventListener("change", () => { $("#attendingFields").hidden = attendingChoice() !== "yes"; showQuestions(); }));
+    r.addEventListener("change", () => { show("#attendingFields", attendingChoice() === "yes"); showQuestions(); }));
 
 $("#rsvpForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -235,7 +248,7 @@ $("#rsvpForm").addEventListener("submit", async (e) => {
     err.textContent = "";
     if (!name) { err.textContent = "Please enter your name."; $("#fName").focus(); return; }
     if (!attending) { err.textContent = "Please let the hosts know whether you'll attend."; return; }
-    if (attending === "yes" && s.meals.length && !$("#fMeal").value) { err.textContent = "Please choose a meal."; return; }
+    if (attending === "yes" && s.meals.length && $("#fMeal") && !val("#fMeal")) { err.textContent = "Please choose a meal."; return; }
     let answers;
     try { answers = collectAnswers(); } catch (ex) { err.textContent = ex.message; return; }
     const heads = headcountQuestions(questions).filter((q) => !(q.onlyIfAttending && attending !== "yes"));
@@ -252,11 +265,12 @@ $("#rsvpForm").addEventListener("submit", async (e) => {
         slug,
         name,
         attending,
-        guests: attending !== "yes" ? 0 : heads.length ? headTotal : Number($("#fGuests").value) || 1,
-        meal: attending === "yes" ? $("#fMeal").value : "",
-        email: $("#fEmail").value.trim(),
-        phone: $("#fPhone").value.trim(),
-        note: $("#fNote").value.trim(),
+        reply: replyName(),
+        guests: attending !== "yes" ? 0 : heads.length ? headTotal : Number(val("#fGuests")) || 1,
+        meal: attending === "yes" ? val("#fMeal") : "",
+        email: val("#fEmail"),
+        phone: val("#fPhone"),
+        note: val("#fNote"),
         answers,
         website: e.target.elements.website.value
     };
@@ -292,7 +306,7 @@ $("#rsvpForm").addEventListener("submit", async (e) => {
 
 $("#rsvpAgain").addEventListener("click", () => {
     $("#rsvpForm").reset();
-    $("#attendingFields").hidden = true;
+    show("#attendingFields", false);
     showQuestions();
     $("#rsvpDone").hidden = true;
     $("#rsvpForm").hidden = false;

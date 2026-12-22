@@ -32,11 +32,13 @@
         <input id="fName" name="name" type="text" autocomplete="name" maxlength="120" dir="auto" required>
       </label>
 
+      <!-- value="yes" counts as coming (and asks the "if attending" questions); value="no" doesn't.
+           data-reply is the short name the host sees in their list. -->
       <fieldset class="rsvp-choice">
         <legend>Will you attend?</legend>
-        <label><input type="radio" name="attending" value="yes"> <span>Yes, I/We will be there for the dinner.</span></label>
-        <label><input type="radio" name="attending" value="no"> <span>Will attend the Chuppah/Simchas Chosson V'Kallah.</span></label>
-        <label><input type="radio" name="attending" value="no"> <span>Sorry, I/We will be unable to attend.</span></label>
+        <label><input type="radio" name="attending" value="yes" data-reply="Dinner"> <span>Yes, I/We will be there for the dinner.</span></label>
+        <label><input type="radio" name="attending" value="yes" data-reply="Chuppah only"> <span>Will attend the Chuppah/Simchas Chosson V'Kallah.</span></label>
+        <label><input type="radio" name="attending" value="no" data-reply="Can't attend"> <span>Sorry, I/We will be unable to attend.</span></label>
       </fieldset>
 
       <div id="attendingFields" hidden>

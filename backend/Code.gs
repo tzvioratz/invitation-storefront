@@ -2219,7 +2219,9 @@ const RSVP_PUBLIC_TAB = "RsvpPublic";
 // Columns are found by these header names, so their order doesn't matter and extra columns are ignored.
 const RSVP_EVENT_HEADERS = ["Slug", "Token", "Created", "Updated", "Order Reference", "Customer",
   "Title", "Date Text", "Deadline", "Status", "Settings JSON"];
-const RSVP_REPLY_HEADERS = ["Created", "Slug", "Name", "Attending", "Guests", "Meal", "Email", "Phone", "Note", "ID", "Answers JSON"];
+// "Reply" is the name of the choice the guest picked when the page offers more than yes/no
+// (e.g. "Dinner", "Chuppah only", "Can't attend"); "Attending" says whether it counts as coming.
+const RSVP_REPLY_HEADERS = ["Created", "Slug", "Name", "Attending", "Guests", "Meal", "Email", "Phone", "Note", "ID", "Answers JSON", "Reply"];
 const RSVP_QUESTIONS_TAB = "RsvpQuestions";   // catalog spreadsheet: questions every RSVP page asks
 // countsGuests: TRUE on number questions whose answers add up to the reply's guest count
 // (e.g. "How many males?" + "How many females?"). Then the page doesn't ask "Number attending".
@@ -2500,6 +2502,7 @@ function handleRsvpSubmit_(o) {
     if (!name) throw new Error("Please enter your name.");
 
     const attending = o.attending === true || o.attending === "yes";
+    const reply = String(o.reply || "").trim().replace(/\s+/g, " ").slice(0, 80);
     const questions = rsvpEventQuestions_(s, rsvpDefaults_());
     const answers = rsvpAnswers_(o.answers, questions, attending);
     // Headcount questions (countsGuests) replace "Number attending": their answers add up to it.
@@ -2529,7 +2532,7 @@ function handleRsvpSubmit_(o) {
     // Stops double-clicks and resends of the same reply within a minute.
     const cache = CacheService.getScriptCache();
     const dupKey = "rsvpdup:" + slug + ":" + Utilities.base64EncodeWebSafe(
-      Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [name.toLowerCase(), attending, guests, meal].join("|")));
+      Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, [name.toLowerCase(), attending, reply, guests, meal].join("|")));
     if (cache.get(dupKey)) return json_({ ok: true });
     cache.put(dupKey, "1", 60);
 
@@ -2538,7 +2541,8 @@ function handleRsvpSubmit_(o) {
     rsvpRepliesSheet_().appendRow([
       new Date(), slug, safe(name), attending ? "Yes" : "No", guests, safe(meal),
       safe(email), safe(phone), safe(note), Utilities.getUuid().slice(0, 8),
-      Object.keys(answers).length ? JSON.stringify(answers) : ""
+      Object.keys(answers).length ? JSON.stringify(answers) : "",
+      safe(reply)
     ]);
     return json_({ ok: true });
   } catch (err) {
@@ -2556,7 +2560,8 @@ function rsvpReplies_(slug) {
       created: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "yyyy-MM-dd HH:mm") : String(r[0]),
       name: String(r[2]), attending: String(r[3]) === "Yes", guests: Number(r[4]) || 0,
       meal: String(r[5]), email: String(r[6]), phone: String(r[7]), note: String(r[8]),
-      answers: rsvpParseAnswers_(r[10])
+      answers: rsvpParseAnswers_(r[10]),
+      reply: String(r[11] == null ? "" : r[11])
     }));
 }
 

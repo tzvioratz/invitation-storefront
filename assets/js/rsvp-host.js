@@ -18,6 +18,9 @@ function prettyDate(iso) {
     return y && m && d ? new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" }) : iso;
 }
 
+// The choice the guest picked ("Dinner", "Chuppah only"…), or Accepts / Declines.
+const replyText = (r) => r.reply || (r.attending ? "Accepts" : "Declines");
+
 const nameKey = (n) => String(n).trim().toLowerCase().replace(/\s+/g, " ");
 
 function el(tag, text, className) {
@@ -91,6 +94,9 @@ function draw() {
 
     // Answer counts: meals (by people), then pick-one / pick-any / yes-no questions (by reply).
     const groups = [];
+    const coming = {};
+    yes.forEach((r) => { const t = replyText(r); coming[t] = (coming[t] || 0) + (r.guests || 1); });
+    if (Object.keys(coming).length > 1) groups.push(["Guests coming to", coming]);
     const meals = {};
     yes.forEach((r) => { if (r.meal) meals[r.meal] = (meals[r.meal] || 0) + (r.guests || 1); });
     if (Object.keys(meals).length) groups.push(["Meals", meals]);
@@ -142,8 +148,8 @@ function makeColumns() {
     const cols = [
         { key: "name", label: "Name", text: (r) => r.name, dir: "auto", cls: "host-cell-name",
           render: (r, td) => { td.append(r.name); if (r.replaced) td.append(el("span", "Older reply", "host-old-tag")); } },
-        { key: "reply", label: "Reply", text: (r) => (r.attending ? "Accepts" : "Declines"), list: true,
-          render: (r, td) => td.append(el("span", r.attending ? "Accepts" : "Declines", "host-badge " + (r.attending ? "is-yes" : "is-no"))) },
+        { key: "reply", label: "Reply", text: replyText, list: true,
+          render: (r, td) => td.append(el("span", replyText(r), "host-badge " + (r.attending ? "is-yes" : "is-no"))) },
         { key: "guests", label: headcountQuestions(questions).length ? "Total" : "Guests", text: (r) => (r.attending ? String(r.guests || 1) : "—"),
           sortBy: (r) => (r.attending ? r.guests || 1 : 0), list: true, cls: "host-cell-num", sum: true },
         ...(anyMeal ? [{ key: "meal", label: "Meal", text: (r) => r.meal, list: true }] : []),
@@ -328,8 +334,14 @@ function drawTotals(rows) {
         if (c.key === "name") {
             td.append(el("span", "Total", "host-foot-label"), el("small", `${rows.length} repl${rows.length === 1 ? "y" : "ies"}`));
         } else if (c.key === "reply") {
-            const yes = rows.filter((r) => r.attending).length;
-            td.append(el("small", `${yes} accept`), el("small", `${rows.length - yes} decline`));
+            const counts = {};
+            rows.forEach((r) => { const t = replyText(r); counts[t] = (counts[t] || 0) + 1; });
+            Object.entries(counts).sort((a, b) => b[1] - a[1]).forEach(([t, n]) => {
+                const line = el("small");
+                line.dir = "auto";
+                line.append(t + " ", el("b", String(n)));
+                td.append(line);
+            });
         } else if (c.sum) {
             const by = c.sortBy || ((r) => Number(c.text(r)));
             const total = rows.reduce((n, r) => { const v = by(r); return n + (Number.isFinite(v) ? v : 0); }, 0);
