@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.625in" height="3.375in" viewBox="0 0 333 243">
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@500&display=swap");
+  ]]></style>
+</defs>
+    <rect x="0" y="0" width="333" height="243" fill="#ffffff"/>
+    <text x="166.5" y="50" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a" text-anchor="middle"
+          data-field="reply_heading" data-label="Heading" data-maxlength="48" data-editor-hidden="true">YOUR PRESENCE WILL ENHANCE OUR SIMCHA</text>
+
+    <!-- RSVP code (drawn by rsvp.js; 0.7in square including its white border), in the open space above the name line -->
+    <rect data-rsvp="qr" x="141.5" y="64" width="50" height="50" fill="none"/>
+
+    <!-- RSVP link: the customer types the name; the rest is fixed. Not hidden: the customer has to fill it in. -->
+    <text x="166.5" y="127" font-family="'Montserrat', sans-serif" font-size="6" font-weight="500" letter-spacing="0.8" fill="#1a1a1a" text-anchor="middle">REPLY ONLINE AT simchatations.com/rsvp/<tspan
+          data-field="rsvpSlug" data-label="RSVP link name" data-placeholder="yournames" data-maxlength="26"
+          data-advanced="false" data-required="true">yournames</tspan></text>
+
+    <line x1="40" y1="159" x2="293" y2="159" stroke="#1a1a1a" stroke-width="0.6"/>
+    <text x="121" y="192" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a" text-anchor="end"
+          data-field="reply_will" data-label="Before the line" data-maxlength="14" data-editor-hidden="true">WILL</text>
+    <line x1="127" y1="193" x2="187" y2="193" stroke="#1a1a1a" stroke-width="0.6"/>
+    <text x="193" y="192" font-family="'Montserrat', sans-serif" font-size="7.5" font-weight="500" letter-spacing="1.3" fill="#1a1a1a" text-anchor="start"
+          data-field="reply_attend" data-label="After the line" data-maxlength="14" data-editor-hidden="true">ATTEND</text>
+</svg>

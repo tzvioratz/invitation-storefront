@@ -229,9 +229,11 @@ export function calculateAddOnTotal(addOn, design, quantity) {
 
   let designTotal = 0;
 
-  if (design?.priceAdjustmentType === "perUnit") {
+  // "perOrder" / "perUnit", in any capitalization (addons-data.js lowercases it when loading).
+  const type = String(design?.priceAdjustmentType || "").trim().toLowerCase();
+  if (type === "perunit") {
     designTotal = adjustment * qty;
-  } else if (design?.priceAdjustmentType === "perOrder") {
+  } else if (type === "perorder") {
     designTotal = adjustment;
   }
 

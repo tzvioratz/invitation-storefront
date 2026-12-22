@@ -1737,7 +1737,7 @@ const tiers = parseCatalog_(
     );
 
     const adjustment = catalogNumber_(
-      design.priceAdjustment || 0,
+      String(design.priceAdjustment || 0).replace(/[$,\s]/g, "") || 0,   // "$25.00" typed as text works too
       "Add-on Design Adjustment"
     );
 
@@ -1746,10 +1746,12 @@ const tiers = parseCatalog_(
     }
 
     let designTotal = 0;
+    // "perOrder" / "perUnit" in any capitalization; blank = perOrder (same as the site).
+    const adjustmentType = String(design.priceAdjustmentType || "perOrder").trim().toLowerCase();
 
-    if (design.priceAdjustmentType === "perOrder") {
+    if (adjustmentType === "perorder") {
       designTotal = adjustment;
-    } else if (design.priceAdjustmentType === "perUnit") {
+    } else if (adjustmentType === "perunit") {
       designTotal = adjustment * quantity;
     } else {
       throw new Error(
