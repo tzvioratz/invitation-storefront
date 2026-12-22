@@ -55,11 +55,12 @@ async function load() {
 
         document.title = `RSVPs · ${event.title || slug}`;
         $("#hostTitle").textContent = event.title || slug;
-        $("#hostMeta").textContent = [
-            event.dateText,
-            event.deadline ? `Reply by ${prettyDate(event.deadline)}` : "",
-            j.open ? "Open for replies" : "Closed to new replies"
-        ].filter(Boolean).join(" · ");
+        const meta = $("#hostMeta");
+        meta.replaceChildren(el("span", j.open ? "Open for replies" : "Closed to new replies", "host-status " + (j.open ? "is-open" : "is-closed")));
+        [event.dateText, event.deadline ? `Reply by ${prettyDate(event.deadline)}` : ""].filter(Boolean).forEach((t) => {
+            meta.append(el("span", null, "host-meta-sep"), el("span", t));
+        });
+        $("#hostActions").hidden = false;
         $("#hostBody").hidden = false;
         draw();
     } catch (e) {
@@ -78,90 +79,229 @@ function draw() {
     const stats = $("#hostStats");
     stats.replaceChildren();
     [
-        [people, people === 1 ? "person attending" : "people attending"],
-        [yes.length, yes.length === 1 ? "reply accepting" : "replies accepting"],
-        [current.length - yes.length, "can't attend"],
-        [current.length, current.length === 1 ? "reply in all" : "replies in all"]
-    ].forEach(([n, label]) => {
-        const box = el("div", null, "rsvp-stat");
-        box.append(el("strong", String(n)), el("span", label));
+        ["Attending", people, people === 1 ? "guest coming" : "guests coming", true],
+        ["Accepted", yes.length, yes.length === 1 ? "reply" : "replies"],
+        ["Declined", current.length - yes.length, current.length - yes.length === 1 ? "reply" : "replies"],
+        ["Replies", current.length, "in all"]
+    ].forEach(([label, n, small, main]) => {
+        const box = el("div", null, "host-stat" + (main ? " is-main" : ""));
+        box.append(el("span", label, "host-stat-label"), el("strong", String(n)), el("small", small));
         stats.append(box);
     });
 
+    // Answer counts: meals (by people), then pick-one / pick-any / yes-no questions (by reply).
+    const groups = [];
     const meals = {};
     yes.forEach((r) => { if (r.meal) meals[r.meal] = (meals[r.meal] || 0) + (r.guests || 1); });
-    const mealList = Object.entries(meals);
-    $("#hostMeals").textContent = mealList.length
-        ? "Meals: " + mealList.map(([m, n]) => `${m} ${n}`).join(" · ")
-        : "";
-    $("#hostMeals").hidden = !mealList.length;
-    const anyMeal = replies.some((r) => r.meal);
-    $("#mealHead").hidden = !anyMeal;
-
-    // Counts for pick-one / pick-any / yes-no questions (newest replies only).
-    const tallies = $("#hostTallies");
-    tallies.replaceChildren();
+    if (Object.keys(meals).length) groups.push(["Meals", meals]);
     questions.filter((q) => ["choice", "multi", "yesno"].includes(q.type)).forEach((q) => {
         const counts = {};
+        (q.options.length ? q.options : q.type === "yesno" ? ["Yes", "No"] : []).forEach((o) => { counts[o] = 0; });
+        let any = false;
         current.forEach((r) => {
             const v = r.answers?.[q.id];
-            (Array.isArray(v) ? v : v ? [v] : []).forEach((x) => { counts[x] = (counts[x] || 0) + 1; });
+            (Array.isArray(v) ? v : v ? [v] : []).forEach((x) => { counts[x] = (counts[x] || 0) + 1; any = true; });
         });
-        const list = Object.entries(counts);
-        if (!list.length) return;
-        const p = el("p");
-        p.append(el("strong", q.label + ": "), list.map(([a, n]) => `${a} ${n}`).join(" · "));
-        tallies.append(p);
+        if (any) groups.push([q.label, counts]);
     });
+    const breakdown = $("#hostBreakdown");
+    breakdown.replaceChildren(...groups.map(([title, counts]) => {
+        const g = el("div", null, "host-group");
+        const t = el("p", title, "host-group-title");
+        t.dir = "auto";
+        const chips = el("div", null, "host-chips");
+        Object.entries(counts).forEach(([answer, n]) => {
+            const chip = el("span", null, "host-chip");
+            chip.dir = "auto";
+            chip.append(answer, el("b", String(n)));
+            chips.append(chip);
+        });
+        g.append(t, chips);
+        return g;
+    }));
 
-    // A column per extra question, after Meal.
-    document.querySelectorAll("th.q-col").forEach((th) => th.remove());
-    const contactHead = $("#contactHead");
-    questions.forEach((q) => {
-        const th = el("th", q.label, "q-col");
-        th.dir = "auto";
-        contactHead.before(th);
+    buildHead();
+    drawRows();
+}
+
+// ---------------------------------------------------------------------------
+// The table: columns, sorting and filters
+// ---------------------------------------------------------------------------
+
+let columns = [];
+let shown = [];                     // the replies the table shows now, in its order (the CSV uses this)
+let sort = { key: "", dir: 0 };     // dir: 1 A→Z, -1 Z→A, 0 = newest first
+const filters = {};                 // column key -> chosen value (lists) or text (contains)
+const BLANK = "\u0000blank";
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+// One entry per column: label, the cell's text, what it sorts by, and how it filters.
+function makeColumns() {
+    const anyMeal = replies.some((r) => r.meal);
+    const cols = [
+        { key: "name", label: "Name", text: (r) => r.name, dir: "auto", cls: "host-cell-name",
+          render: (r, td) => { td.append(r.name); if (r.replaced) td.append(el("span", "Older reply", "host-old-tag")); } },
+        { key: "reply", label: "Reply", text: (r) => (r.attending ? "Accepts" : "Declines"), list: true,
+          render: (r, td) => td.append(el("span", r.attending ? "Accepts" : "Declines", "host-badge " + (r.attending ? "is-yes" : "is-no"))) },
+        { key: "guests", label: "Guests", text: (r) => (r.attending ? String(r.guests || 1) : "—"),
+          sortBy: (r) => (r.attending ? r.guests || 1 : 0), list: true, cls: "host-cell-num" },
+        ...(anyMeal ? [{ key: "meal", label: "Meal", text: (r) => r.meal, list: true }] : []),
+        ...questions.map((q) => ({
+            key: "q:" + q.id, label: q.label, dir: "auto",
+            text: (r) => answerText(r.answers?.[q.id]),
+            values: (r) => { const v = r.answers?.[q.id]; return Array.isArray(v) ? v : v ? [String(v)] : []; },
+            sortBy: q.type === "number" ? (r) => Number(r.answers?.[q.id] ?? -Infinity) : null,
+            cls: q.type === "number" ? "host-cell-num" : "",
+            // Set answers: a dropdown. Typed answers: a "contains" box. Numbers: decided by how many there are.
+            list: ["choice", "multi", "yesno"].includes(q.type) ? true : q.type === "number" ? undefined : false,
+            options: q.options
+        })),
+        { key: "contact", label: "Contact", text: (r) => [r.email, r.phone].filter(Boolean).join(" · ") },
+        { key: "note", label: "Note", text: (r) => r.note, dir: "auto", cls: "host-cell-note" },
+        { key: "created", label: "Received", text: (r) => r.created, cls: "host-cell-muted" }
+    ];
+    // Columns nobody has answered yet are left out (Name, Reply and Guests always show).
+    const keep = new Set(["name", "reply", "guests"]);
+    const used = cols.filter((c) => keep.has(c.key) || replies.some((r) => {
+        const t = c.text(r);
+        return t !== "" && t !== "—";
+    }));
+    cols.length = 0;
+    cols.push(...used);
+
+    // A column becomes a dropdown filter when its answers are a short list (12 or fewer).
+    cols.forEach((c) => {
+        c.values ||= (r) => { const t = c.text(r); return t && t !== "—" ? [t] : []; };
+        if (c.list === undefined || c.list === null) {
+            const distinct = new Set(replies.flatMap(c.values));
+            c.list = distinct.size > 0 && distinct.size <= 12 && c.key !== "name" && c.key !== "note" && c.key !== "created";
+        }
     });
+    return cols;
+}
 
+function buildHead() {
+    columns = makeColumns();
+    Object.keys(filters).forEach((k) => { if (!columns.some((c) => c.key === k)) delete filters[k]; });
+    if (sort.key && !columns.some((c) => c.key === sort.key)) sort = { key: "", dir: 0 };
+
+    const titles = el("tr");
+    const controls = el("tr", null, "host-filter-row");
+
+    columns.forEach((c) => {
+        const th = el("th", null, c.cls === "host-cell-num" ? "host-cell-num" : "");
+        th.setAttribute("aria-sort", sort.key === c.key ? (sort.dir > 0 ? "ascending" : "descending") : "none");
+        const b = el("button", null, "host-sort");
+        b.type = "button";
+        b.dir = c.dir || "";
+        b.append(c.label, el("span", sort.key === c.key ? (sort.dir > 0 ? "\u25B2" : "\u25BC") : "", "host-sort-mark"));
+        b.title = "Sort by " + c.label;
+        b.addEventListener("click", () => {
+            if (sort.key !== c.key) sort = { key: c.key, dir: 1 };
+            else sort = sort.dir === 1 ? { key: c.key, dir: -1 } : { key: "", dir: 0 };
+            buildHead();
+            drawRows();
+        });
+        th.append(b);
+        titles.append(th);
+
+        const fh = el("th");
+        if (c.list) {
+            const sel = el("select");
+            sel.setAttribute("aria-label", "Filter " + c.label);
+            const found = new Set(replies.flatMap(c.values));
+            const ordered = [...new Set([...(c.options || []).filter((o) => found.has(o)), ...[...found].sort(collator.compare)])];
+            sel.append(new Option("All", ""), ...ordered.map((v) => new Option(v, v)));
+            if (replies.some((r) => !c.values(r).length)) sel.append(new Option("(blank)", BLANK));
+            sel.value = filters[c.key] || "";
+            if (sel.value !== (filters[c.key] || "")) delete filters[c.key];   // that answer is gone
+            sel.classList.toggle("is-active", !!sel.value);
+            sel.addEventListener("change", () => {
+                if (sel.value) filters[c.key] = sel.value; else delete filters[c.key];
+                sel.classList.toggle("is-active", !!sel.value);
+                drawRows();
+            });
+            fh.append(sel);
+        } else {
+            const input = el("input");
+            input.type = "search";
+            input.placeholder = "Filter…";
+            input.dir = "auto";
+            input.setAttribute("aria-label", "Filter " + c.label);
+            input.value = filters[c.key] || "";
+            input.classList.toggle("is-active", !!input.value.trim());
+            input.addEventListener("input", () => {
+                if (input.value.trim()) filters[c.key] = input.value; else delete filters[c.key];
+                input.classList.toggle("is-active", !!input.value.trim());
+                drawRows();
+            });
+            fh.append(input);
+        }
+        controls.append(fh);
+    });
+    $("#hostHead").replaceChildren(titles, controls);
+}
+
+function matches(r) {
+    if ($("#hostNewestOnly").checked && r.replaced) return false;
     const words = $("#hostSearch").value.toLowerCase().split(/\s+/).filter(Boolean);
+    if (words.length) {
+        const all = columns.map((c) => c.text(r)).join(" ").toLowerCase();
+        if (!words.every((w) => all.includes(w))) return false;
+    }
+    return columns.every((c) => {
+        const f = filters[c.key];
+        if (!f) return true;
+        if (!c.list) return c.text(r).toLowerCase().includes(f.trim().toLowerCase());
+        const vals = c.values(r);
+        return f === BLANK ? !vals.length : vals.includes(f);
+    });
+}
+
+function drawRows() {
+    let list = replies.filter(matches);
+    if (sort.key) {
+        const c = columns.find((x) => x.key === sort.key);
+        const by = c.sortBy || c.text;
+        list = list
+            .map((r, i) => ({ r, i, v: by(r) }))
+            .sort((a, b) => {
+                // Blanks always last, whichever way.
+                const ea = a.v === "" || a.v === -Infinity, eb = b.v === "" || b.v === -Infinity;
+                if (ea !== eb) return ea ? 1 : -1;
+                const d = typeof a.v === "number" && typeof b.v === "number" ? a.v - b.v : collator.compare(String(a.v), String(b.v));
+                return d * sort.dir || a.i - b.i;
+            })
+            .map((x) => x.r);
+    }
+
+    shown = list;
     const rows = $("#hostRows");
     rows.replaceChildren();
-    replies
-        .filter((r) => words.every((w) =>
-            `${r.name} ${r.note} ${r.email} ${r.phone} ${Object.values(r.answers || {}).map(answerText).join(" ")}`
-                .toLowerCase().includes(w)))
-        .forEach((r) => {
-            const tr = el("tr", null, r.replaced ? "is-replaced" : "");
-            const name = el("td", r.name);
-            name.dir = "auto";
-            if (r.replaced) name.title = "Replaced by a newer reply";
-            const meal = el("td", r.meal);
-            meal.hidden = !anyMeal;
-            const note = el("td", r.note);
-            note.dir = "auto";
-            tr.append(
-                name,
-                el("td", r.attending ? "Accepts" : "Declines", r.attending ? "is-yes" : "is-no"),
-                el("td", r.attending ? String(r.guests || 1) : "—"),
-                meal,
-                ...questions.map((q) => {
-                    const td = el("td", answerText(r.answers?.[q.id]));
-                    td.dir = "auto";
-                    return td;
-                }),
-                el("td", [r.email, r.phone].filter(Boolean).join(" · ")),
-                note,
-                el("td", r.created)
-            );
-            rows.append(tr);
+    list.forEach((r) => {
+        const tr = el("tr", null, r.replaced ? "is-replaced" : "");
+        if (r.replaced) tr.title = "Replaced by a newer reply from the same name";
+        columns.forEach((c) => {
+            const td = el("td", null, c.cls || "");
+            if (c.render) c.render(r, td);
+            else td.textContent = c.text(r);
+            if (c.dir) td.dir = c.dir;
+            tr.append(td);
         });
-    if (!rows.children.length) {
-        const tr = el("tr");
-        const td = el("td", replies.length ? "No replies match." : "No replies yet.");
-        td.colSpan = 7 + questions.length;
+        rows.append(tr);
+    });
+    if (!list.length) {
+        const tr = el("tr", null, "host-empty");
+        const td = el("td", replies.length ? "No replies match these filters." : "No replies yet. They'll appear here as guests respond.");
+        td.colSpan = columns.length;
         tr.append(td);
         rows.append(tr);
     }
+
+    const filtering = Object.keys(filters).length || $("#hostSearch").value.trim() || $("#hostNewestOnly").checked;
+    $("#hostShowing").textContent = filtering ? `${list.length} of ${replies.length} shown` : `${replies.length} repl${replies.length === 1 ? "y" : "ies"}`;
+    $("#hostClear").hidden = !Object.keys(filters).length && !$("#hostSearch").value.trim() && !sort.key;
 }
 
 function download(name, text, type) {
@@ -179,12 +319,20 @@ function csvCell(v) {
 }
 
 $("#hostRefresh").addEventListener("click", load);
-$("#hostSearch").addEventListener("input", draw);
+$("#hostSearch").addEventListener("input", drawRows);
+$("#hostNewestOnly").addEventListener("change", drawRows);
+$("#hostClear").addEventListener("click", () => {
+    Object.keys(filters).forEach((k) => delete filters[k]);
+    $("#hostSearch").value = "";
+    sort = { key: "", dir: 0 };
+    buildHead();
+    drawRows();
+});
 
 $("#hostCsv").addEventListener("click", () => {
     const head = ["Name", "Reply", "Attending", "Meal", ...questions.map((q) => q.label),
         "Email", "Phone", "Note", "Received", "Counted"];
-    const lines = [head, ...replies.map((r) => [
+    const lines = [head, ...shown.map((r) => [
         r.name, r.attending ? "Accepts" : "Declines", r.attending ? r.guests || 1 : 0, r.meal,
         ...questions.map((q) => answerText(r.answers?.[q.id])),
         r.email, r.phone, r.note, r.created, r.replaced ? "No (newer reply)" : "Yes"
@@ -195,9 +343,10 @@ $("#hostCsv").addEventListener("click", () => {
 
 $("#hostCopy").addEventListener("click", async (e) => {
     const b = e.currentTarget;
-    try { await navigator.clipboard.writeText(rsvpUrl(slug)); b.textContent = "Copied"; }
+    const label = b.querySelector("span");
+    try { await navigator.clipboard.writeText(rsvpUrl(slug)); label.textContent = "Copied"; }
     catch { window.prompt("Copy this link:", rsvpUrl(slug)); }
-    setTimeout(() => { b.textContent = "Copy guest link"; }, 1500);
+    setTimeout(() => { label.textContent = "Copy guest link"; }, 1500);
 });
 
 $("#hostQr").addEventListener("click", () => {

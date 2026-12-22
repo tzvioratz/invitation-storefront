@@ -1,4 +1,4 @@
-/* RSVP page (rsvp/index.html) and the host's list (rsvp-host/index.html). Loaded after site.css. */
+/* Guest RSVP page (rsvp/index.html) and the print page's RSVP panel. The host dashboard has its own file: rsvp-host.css. */
 
 .rsvp-body { background: #f0ece4; }
 
@@ -72,32 +72,6 @@
     cursor: pointer; font: 12px "DM Sans"; padding: 12px;
 }
 
-/* Host list */
-.rsvp-host h1 { overflow-wrap: anywhere; }
-.rsvp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin: 24px 0 12px; }
-.rsvp-stat { padding: 16px; background: var(--paper); border: 1px solid var(--line); }
-.rsvp-stat strong { display: block; font: 500 38px/1 "Cormorant Garamond", serif; color: var(--navy); }
-.rsvp-stat span { font-size: 12px; color: var(--muted); }
-.rsvp-meals { font-size: 13px; margin: 0 0 12px; }
-
-.rsvp-host-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 18px 0; }
-.rsvp-host-actions .button-light { border: 1px solid var(--navy); }
-.rsvp-host-actions .text-button {
-    background: none; border: 0; color: #7b6745; text-decoration: underline;
-    cursor: pointer; font: 12px "DM Sans"; padding: 4px 0;
-}
-.rsvp-search { max-width: 320px; }
-
-.rsvp-table-wrap { overflow-x: auto; background: var(--paper); border: 1px solid var(--line); }
-.rsvp-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.rsvp-table th, .rsvp-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
-.rsvp-table th { font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); font-weight: 700; white-space: nowrap; }
-.rsvp-table td:last-child { white-space: nowrap; color: var(--muted); }
-.rsvp-table .is-yes { color: #16803c; }
-.rsvp-table .is-no { color: #a33; }
-.rsvp-table tr.is-replaced td { opacity: .45; text-decoration: line-through; }
-.rsvp-table tr.is-replaced td:last-child { text-decoration: none; }
-
 /* Print page: RSVP panel */
 .rsvp-panel-status { font-size: 12px; }
 .rsvp-panel-status.is-error { color: #a33; }
@@ -105,11 +79,9 @@
 .rsvp-links { display: grid; gap: 6px; margin: 10px 0; font-size: 12px; }
 .rsvp-links a { overflow-wrap: anywhere; color: var(--navy); }
 .rsvp-links .text-button { justify-self: start; }
-.rsvp-host .field-help { font-size: 11px; color: var(--muted); margin-top: 10px; }
 
 /* Extra questions */
 .rsvp-question { margin-bottom: 14px; }
-.rsvp-meals p { margin: 0 0 4px; }
 
 /* Print page: question editor */
 .rsvp-q-block { margin: 16px 0; padding: 12px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
@@ -127,4 +99,4 @@
 .rsvp-q-empty { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
 
 /* site.css gives label/textarea a display, which would beat the hidden attribute. */
-.rsvp-form [hidden], .rsvp-card [hidden], .rsvp-host [hidden], .rsvp-q [hidden], #rsvpSection [hidden] { display: none !important; }
+.rsvp-form [hidden], .rsvp-card [hidden], .rsvp-q [hidden], #rsvpSection [hidden] { display: none !important; }

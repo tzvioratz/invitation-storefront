@@ -8,44 +8,66 @@
 <meta name="referrer" content="no-referrer">
 <title>Your RSVPs</title>
 <link rel="stylesheet" href="/assets/css/site.css">
-<link rel="stylesheet" href="/assets/css/rsvp.css">
+<link rel="stylesheet" href="/assets/css/rsvp-host.css">
 </head>
-<body class="rsvp-body">
+<body class="host-body">
 <header class="site-header">
   <a class="brand" href="/"><img src="/assets/images/logo2(small).png" alt="Simchatations"></a>
 </header>
 
-<main class="page-wrap rsvp-host">
-  <p class="eyebrow">YOUR RSVPS</p>
-  <h1 id="hostTitle" dir="auto">Loading…</h1>
-  <p id="hostMeta" class="muted"></p>
-  <p id="hostError" class="rsvp-error" role="alert"></p>
+<main class="host">
+  <section class="host-top">
+    <div class="host-heading">
+      <p class="eyebrow">YOUR RSVPS</p>
+      <h1 id="hostTitle" dir="auto">Loading…</h1>
+      <div id="hostMeta" class="host-meta"></div>
+    </div>
+    <div class="host-actions" id="hostActions" hidden>
+      <button id="hostRefresh" class="host-btn" type="button" title="Load the newest replies">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Refresh
+      </button>
+      <button id="hostCopy" class="host-btn" type="button" title="Copy the link guests use to reply">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span>Copy guest link</span>
+      </button>
+      <button id="hostQr" class="host-btn" type="button" title="Download the RSVP QR code">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 18h2v2h-2zM14 18h2v2h-2zM18 14h2v2h-2z"/></svg>QR code
+      </button>
+      <button id="hostCsv" class="host-btn host-btn-primary" type="button" title="Download the rows shown below as a spreadsheet">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/></svg>Download CSV
+      </button>
+    </div>
+  </section>
+
+  <p id="hostError" class="host-error" role="alert"></p>
 
   <section id="hostBody" hidden>
-    <div class="rsvp-stats" id="hostStats"></div>
-    <div id="hostMeals" class="rsvp-meals"></div>
-    <div id="hostTallies" class="rsvp-meals"></div>
+    <div class="host-stats" id="hostStats"></div>
+    <div class="host-breakdown" id="hostBreakdown"></div>
 
-    <div class="rsvp-host-actions">
-      <button id="hostRefresh" class="button" type="button">Refresh</button>
-      <button id="hostCsv" class="button button-light" type="button">Download spreadsheet (CSV)</button>
-      <button id="hostCopy" class="text-button" type="button">Copy guest link</button>
-      <button id="hostQr" class="text-button" type="button">Download QR code</button>
+    <div class="host-card">
+      <div class="host-toolbar">
+        <label class="host-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+          <input id="hostSearch" type="search" placeholder="Search names, notes and answers" dir="auto" aria-label="Search">
+        </label>
+        <label class="host-switch">
+          <input id="hostNewestOnly" type="checkbox">
+          <span class="host-switch-track" aria-hidden="true"></span>
+          Newest reply per person
+        </label>
+        <span class="host-toolbar-end">
+          <button id="hostClear" class="host-link" type="button" hidden>Clear filters</button>
+          <span id="hostShowing" class="host-showing"></span>
+        </span>
+      </div>
+      <div class="host-table-wrap">
+        <table class="host-table">
+          <thead id="hostHead"></thead>
+          <tbody id="hostRows"></tbody>
+        </table>
+      </div>
     </div>
-
-    <label class="rsvp-search">Search
-      <input id="hostSearch" type="search" placeholder="Name, note or answer" dir="auto">
-    </label>
-
-    <div class="rsvp-table-wrap">
-      <table class="rsvp-table">
-        <thead>
-          <tr><th>Name</th><th>Reply</th><th>Attending</th><th id="mealHead">Meal</th><th id="contactHead">Contact</th><th>Note</th><th>Received</th></tr>
-        </thead>
-        <tbody id="hostRows"></tbody>
-      </table>
-    </div>
-    <p class="field-help">When someone replies more than once, only their newest reply is counted. Older ones are shown faded.</p>
+    <p class="host-footnote">Click a column title to sort. When someone replies more than once, only their newest reply is counted; older ones are marked and faded.</p>
   </section>
 </main>
 
