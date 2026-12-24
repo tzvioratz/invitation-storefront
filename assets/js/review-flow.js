@@ -88,7 +88,7 @@ function rsvpBox(rsvp) {
     };
     box.append(
         row("Guests reply at", rsvpUrl(rsvp.slug), rsvpDisplay(rsvp.slug), "It's live now. The QR code on your card goes here."),
-        row("Your private replies page", hostUrl, "Open your RSVP list", "Save this link and keep it to yourself: anyone with it can see the replies.")
+        //row("Your private replies page", hostUrl, "Open your RSVP list", "Save this link and keep it to yourself: anyone with it can see the replies.")
     );
     return box;
 }
