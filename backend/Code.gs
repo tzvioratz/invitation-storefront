@@ -2294,7 +2294,7 @@ function rsvpSettings_(raw) {
   const max = Math.round(Number(o.maxGuests));
   return {
     maxGuests: isFinite(max) ? Math.min(100, Math.max(0, max)) : 45,
-    meals: Array.isArray(o.meals) ? o.meals.map(m => String(m).trim().slice(0, 60)).filter(Boolean).slice(0, 8) : [],
+    meals: [],   // the meal question was removed; older events that had meals no longer ask
     askPhone: !!o.askPhone,
     askEmail: !!o.askEmail,
     askNote: o.askNote !== false,

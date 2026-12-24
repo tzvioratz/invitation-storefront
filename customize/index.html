@@ -157,6 +157,9 @@
                     <div class="control-section rsvp-editor" id="rsvpSection" hidden>
                         <h2>Online RSVP</h2>
                         <p class="muted">The QR code and link on <span id="rsvpWhere">your card</span> take guests to your own RSVP page. Set it up here.</p>
+                        <label>Your RSVP link
+                            <input id="rsvpSlugInput" type="text" maxlength="26" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="e.g. cohen-levy" />
+                        </label>
                         <p id="rsvpLinkLine" class="rsvp-link-line"></p>
 
                         <label>Title on the page
@@ -176,9 +179,6 @@
                         </label>
                         <p class="field-help">A blank line starts a new paragraph. Web addresses and emails become links; for your own link wording write [Registry](https://…).</p>
 
-                        <label>Meal choices (optional, separated by commas)
-                            <input id="rsvpMeals" type="text" dir="auto" placeholder="Meat, Fish, Vegetarian" />
-                        </label>
                         <label class="check"><input type="checkbox" id="rsvpAskNote" /> Ask for a note</label>
                         <label class="check"><input type="checkbox" id="rsvpAskEmail" /> Ask for email</label>
                         <label class="check"><input type="checkbox" id="rsvpAskPhone" /> Ask for phone</label>

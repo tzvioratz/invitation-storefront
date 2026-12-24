@@ -2,7 +2,8 @@
 //
 // The customer's "Online RSVP" section in the editor (customize/index.html).
 // Shown when the design, or an add-on the customer chose (e.g. a reply card with a QR code),
-// has the RSVP link name field (rsvpSlug). The customer sets up their RSVP page here; it's
+// has the RSVP link name field (rsvpSlug). The customer types the link name and sets up their
+// RSVP page here (the link name box is left out of the wording lists); it's
 // saved with drafts, share links and the order, and the backend makes the page when the
 // order comes in. You can still change anything on the print page.
 //
@@ -17,6 +18,9 @@ import {
     cleanQuestion, blankRsvp, cleanRsvp
 } from "./rsvp.js";
 import { questionEditor } from "./rsvp-settings-ui.js";
+import { updateRenderedWording } from "./template-renderer.js";
+import { drawPages } from "./preview.js";
+import { redrawAddOns } from "./addons-panel.js";
 
 const $ = (s) => document.querySelector(s);
 const GUEST_LIMIT = 45;
@@ -26,12 +30,26 @@ editor.rsvp = blankRsvp();
 // Where the RSVP link is: the invitation, or a chosen add-on's design. null if nowhere.
 export function rsvpCard() {
     if (editor.rendered?.fields?.some((f) => f.id === SLUG_FIELD)) {
-        return { title: editor.invitation?.title || "your invitation", fields: editor.rendered.fields, wording: editor.wording };
+        return {
+            title: editor.invitation?.title || "your invitation", fields: editor.rendered.fields, wording: editor.wording,
+            set: (value) => {
+                editor.wording[SLUG_FIELD] = value;
+                updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
+                drawPages();
+            }
+        };
     }
     for (const addOn of editor.availableAddOns || []) {
         const st = editor.selectedAddOns?.[addOn.id];
         if (!st?.enabled || !st.rendered?.fields?.some((f) => f.id === SLUG_FIELD)) continue;
-        return { title: addOn.title, fields: st.rendered.fields, wording: st.wordingByDesign?.[st.design] || {} };
+        return {
+            title: addOn.title, fields: st.rendered.fields, wording: st.wordingByDesign?.[st.design] || {},
+            set: (value) => {
+                st.wordingByDesign ||= {};
+                (st.wordingByDesign[st.design] ||= {})[SLUG_FIELD] = value;
+                redrawAddOns();
+            }
+        };
     }
     return null;
 }
@@ -51,9 +69,9 @@ export function rsvpProblem() {
     if (!card) return null;
     const slug = currentSlug();
     const problem = slugProblem(slug);
-    if (problem) return `Online RSVP: ${problem} It's the "RSVP link name" on ${card.title}.`;
+    if (problem) return `Online RSVP: ${problem} Type it in "Your RSVP link" in the Online RSVP section.`;
     if (check.slug === slug && check.state === "taken") {
-        return `Online RSVP: "${slug}" is already taken. Please choose another RSVP link name on ${card.title}.`;
+        return `Online RSVP: "${slug}" is already taken. Please choose another name in "Your RSVP link" in the Online RSVP section.`;
     }
     const unusable = panel?.questions.unusable() || [];
     if (unusable.length) return `Online RSVP: add at least one answer to choose from for: ${unusable.join(", ")}.`;
@@ -110,8 +128,9 @@ export function mountRsvpEditor() {
             const el = $(sel);
             if (el && el !== document.activeElement) el.value = path.length === 1 ? r[path[0]] : r.settings[path[1]];
         }
-        const meals = $("#rsvpMeals");
-        if (meals && meals !== document.activeElement) meals.value = r.settings.meals.join(", ");
+        const slugBox = $("#rsvpSlugInput");
+        const card = rsvpCard();
+        if (slugBox && card && slugBox !== document.activeElement) slugBox.value = currentSlug() || "";
         for (const [sel, key] of Object.entries(ticks)) if ($(sel)) $(sel).checked = r.settings[key];
         questions.set(r.settings);
     }
@@ -122,8 +141,11 @@ export function mountRsvpEditor() {
             else editor.rsvp.settings[path[1]] = e.target.value;
         });
     }
-    $("#rsvpMeals")?.addEventListener("input", (e) => {
-        editor.rsvp.settings.meals = e.target.value.split(",").map((m) => m.trim()).filter(Boolean);
+    // The link name: saved in the card's wording (field rsvpSlug), so the QR code and link on the
+    // card update as it's typed.
+    $("#rsvpSlugInput")?.addEventListener("input", (e) => {
+        rsvpCard()?.set(e.target.value);
+        checkSlug();
     });
     for (const [sel, key] of Object.entries(ticks)) {
         $(sel)?.addEventListener("change", (e) => { editor.rsvp.settings[key] = e.target.checked; });
@@ -139,7 +161,7 @@ export function mountRsvpEditor() {
         line.replaceChildren();
         line.className = "rsvp-link-line";
         if (problem) {
-            line.append(`Fill in the "RSVP link name" on ${card.title} to choose your link.`);
+            line.append(slug ? problem : "Type a name above to choose your link.");
             line.classList.add("is-waiting");
             return;
         }
@@ -179,6 +201,8 @@ export function mountRsvpEditor() {
             loadDefaults().then((list) => questions.setDefaults(list));
         }
         $("#rsvpWhere").textContent = card.title;
+        const slugBox = $("#rsvpSlugInput");
+        if (slugBox && slugBox !== document.activeElement) slugBox.value = currentSlug() || "";
         checkSlug();
     }
 

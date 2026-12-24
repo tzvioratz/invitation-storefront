@@ -19,6 +19,7 @@ import { isAddOnAvailableForInvitation } from "./addons-data.js";
 
 
 import { getHiddenFieldGroups } from "./field-discovery.js";
+import { SLUG_FIELD } from "./rsvp.js";
 
 
 
@@ -1035,7 +1036,9 @@ function buildAddOnWordingFields(state, rendered, wording, container) {
 
 
 
-    const hiddenGroups = getHiddenFieldGroups(rendered.fields);
+    // The RSVP link name is typed in the Online RSVP section (rsvp-editor.js), not here.
+    const fields = rendered.fields.filter((field) => field.id !== SLUG_FIELD);
+    const hiddenGroups = getHiddenFieldGroups(fields);
 
 
 
@@ -1055,7 +1058,7 @@ function buildAddOnWordingFields(state, rendered, wording, container) {
 
 
 
-    rendered.fields.forEach((field) => {
+    fields.forEach((field) => {
 
         if (field.hiddenFromEditor && !revealedIds.has(field.id)) {
 
@@ -1211,7 +1214,7 @@ function buildAddOnWordingFields(state, rendered, wording, container) {
 
 
 
-    const revealedFields = rendered.fields.filter((field) => field.hiddenFromEditor && revealedIds.has(field.id));
+    const revealedFields = fields.filter((field) => field.hiddenFromEditor && revealedIds.has(field.id));
 
 
 

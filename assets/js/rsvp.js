@@ -189,7 +189,7 @@ export function qrSvgString(url, size = 300, color = "#000000") {
 // Defaults for a new event. Stored as JSON in the RsvpEvents tab.
 export const DEFAULT_SETTINGS = {
     maxGuests: 45,         // most people one reply can count (0 = just yes/no); not shown to customers
-    meals: [],             // e.g. ["Meat", "Fish", "Vegetarian"]; empty = don't ask
+    meals: [],             // no longer used: the meal question was removed (always empty)
     askPhone: false,
     askEmail: false,
     askNote: true,
@@ -288,7 +288,7 @@ export function cleanSettings(s) {
     const questions = (Array.isArray(o.questions) ? o.questions : []).map(cleanQuestion).filter(Boolean).slice(0, 20);
     return {
         maxGuests: Number.isFinite(max) ? Math.min(100, Math.max(0, max)) : DEFAULT_SETTINGS.maxGuests,
-        meals: Array.isArray(o.meals) ? o.meals.map((m) => String(m).trim()).filter(Boolean).slice(0, 8) : [],
+        meals: [],   // the meal question was removed; older events that had meals no longer ask
         askPhone: !!o.askPhone,
         askEmail: !!o.askEmail,
         askNote: o.askNote !== false,

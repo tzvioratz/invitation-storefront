@@ -50,7 +50,6 @@ export function mountRsvpPanel(opts) {
         $("#rsvpDeadline").value = ev?.deadline || "";
         $("#rsvpStatus").value = ev?.status || "open";
         $("#rsvpMaxGuests").value = s.maxGuests;
-        $("#rsvpMeals").value = s.meals.join(", ");
         $("#rsvpMessageText").value = s.message;
         $("#rsvpAfterText").value = s.after;
         $("#rsvpAskNote").checked = s.askNote;
@@ -194,7 +193,6 @@ export function mountRsvpPanel(opts) {
 
         const settings = cleanSettings({
             maxGuests: $("#rsvpMaxGuests").value,
-            meals: $("#rsvpMeals").value.split(","),
             askNote: $("#rsvpAskNote").checked,
             askEmail: $("#rsvpAskEmail").checked,
             askPhone: $("#rsvpAskPhone").checked,
