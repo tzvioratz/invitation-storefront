@@ -289,6 +289,51 @@
   margin-inline-start: 6px; padding: 1px 6px; border-radius: 999px;
   background: rgba(30, 41, 59, .08); font-size: 11px; font-weight: 500; white-space: nowrap;
 }
+/* ── Trash, restore and "Add reply" (append to the end of rsvp-host.css) ── */
+
+.host-sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* Trash switch in the toolbar */
+.host-trash-btn { gap: 6px; }
+.host-trash-btn.is-active { background: #1e293b; color: #fff; border-color: #1e293b; }
+.host-trash-count {
+  min-width: 1.4em; padding: 0 5px; border-radius: 999px;
+  background: rgba(0, 0, 0, .08); font-size: 12px; line-height: 1.5; text-align: center;
+}
+.host-trash-note { font-size: 13px; opacity: .75; }
+.host-card.is-trash .host-table tbody tr { background: rgba(180, 35, 24, .03); }
+
+/* The per-row action column: pinned to the right edge, so the trash button shows
+   even when the table is wider than the screen and scrolls sideways. */
+.host-cell-act {
+  width: 1%; white-space: nowrap; text-align: end;
+  position: sticky; inset-inline-end: 0; z-index: 1;
+  background: #fff;
+  box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .15);
+}
+[dir="rtl"] .host-cell-act { box-shadow: 8px 0 8px -8px rgba(0, 0, 0, .15); }
+.host-row-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+  min-width: 32px; height: 32px; padding: 0 8px;
+  border: 1px solid rgba(0, 0, 0, .15); border-radius: 8px;
+  background: transparent; color: inherit; cursor: pointer; opacity: .8;
+  font: inherit; font-size: 13px;
+}
+.host-row-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.host-row-btn + .host-row-btn { margin-inline-start: 6px; }
+.host-row-btn:hover, .host-row-btn:focus-visible { opacity: 1; background: rgba(0, 0, 0, .05); }
+.host-row-btn.is-delete:hover, .host-row-btn.is-delete:focus-visible { background: rgba(180, 35, 24, .08); color: #b42318; }
+.host-row-btn.is-restore { opacity: 1; border-color: currentColor; }
+.host-row-btn.is-restore:hover { background: rgba(0, 0, 0, .05); color: inherit; }
+.host-row-btn:disabled { opacity: .3; cursor: default; }
+
+.host-added-tag {
+  margin-inline-start: 6px; padding: 1px 6px; border-radius: 999px;
+  background: rgba(30, 41, 59, .08); font-size: 11px; font-weight: 500; white-space: nowrap;
+}
 
 /* "Add reply" dialog */
 .host-dialog {

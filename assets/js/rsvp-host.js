@@ -18,6 +18,7 @@ let eventQuestions = [];  // what the RSVP page asks (the "Add reply" form uses 
 let questions = [];       // table columns: the event's questions, plus any answered ones no longer asked
 
 const TRASH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+const EDIT_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13 7l4 4"/></svg>';
 
 function prettyDate(iso) {
     const [y, m, d] = String(iso).split("-").map(Number);
@@ -347,24 +348,28 @@ function matches(r) {
     });
 }
 
-// The last cell of a row: move to trash, or restore.
+// The last cell of a row: edit or move to trash; in the trash, restore.
 function actionCell(r) {
     const td = el("td", null, "host-cell-act");
     if (!r.id) return td;   // a row without an ID (typed into the sheet by hand) can't be changed here
-    const b = el("button", null, "host-row-btn" + (viewTrash ? " is-restore" : ""));
-    b.type = "button";
-    b.disabled = !!r.busy;
+    const button = (html, cls, title, label, onClick) => {
+        const b = el("button", null, "host-row-btn " + cls);
+        b.type = "button";
+        b.disabled = !!r.busy;
+        b.innerHTML = html;
+        b.title = title;
+        if (label) b.setAttribute("aria-label", label);
+        b.addEventListener("click", onClick);
+        td.append(b);
+    };
     if (viewTrash) {
-        b.textContent = "Restore";
-        b.title = "Put this reply back in the list";
-        b.addEventListener("click", () => setDeleted(r, false));
+        button("Restore", "is-restore", "Put this reply back in the list", "", () => setDeleted(r, false));
     } else {
-        b.innerHTML = TRASH_ICON ;
-        b.title = "Move to trash (you can restore it from the Trash)";
-        b.setAttribute("aria-label", "Move " + r.name + "'s reply to trash");
-        b.addEventListener("click", () => setDeleted(r, true));
+        button(EDIT_ICON + "<span>Edit</span>", "is-edit", "Change this reply",
+            "Edit " + r.name + "'s reply", () => openAdd(r));
+        button(TRASH_ICON + "<span>Delete</span>", "is-delete", "Move to trash (you can restore it from the Trash)",
+            "Move " + r.name + "'s reply to trash", () => setDeleted(r, true));
     }
-    td.append(b);
     return td;
 }
 
@@ -517,6 +522,7 @@ $("#hostTrash").addEventListener("click", () => {
 // ---------------------------------------------------------------------------
 
 let addChoices = [];
+let editing = null;   // the reply being edited, or null when adding a new one
 
 // The reply choices to offer: the ones guests have picked, plus Accepts / Declines if none of that kind.
 function replyChoices() {
@@ -589,10 +595,18 @@ function questionField(q) {
     return field(q.label, c);
 }
 
-function openAdd() {
+// r: a reply to edit (the form opens filled in with it), or nothing to add a new one.
+// Saving an edit adds the changed reply and moves the old one to the trash.
+function openAdd(r) {
+    editing = r && r.id ? r : null;
     const box = $("#hostAddFields");
     box.replaceChildren();
     $("#hostAddError").textContent = "";
+    $("#hostAddTitle").textContent = editing ? "Edit reply" : "Add a reply";
+    $(".host-dialog-note").textContent = editing
+        ? "Change anything below. The old version goes to the Trash, so you can restore it if needed."
+        : "For guests who replied by mail or phone. Only the name is needed; leave anything you don't know blank.";
+    $("#hostAddSave").textContent = editing ? "Save changes" : "Add reply";
     addChoices = replyChoices();
 
     const name = el("input");
@@ -649,6 +663,7 @@ function openAdd() {
         const yes = addChoices[sel.value]?.kind === "yes";
         box.querySelectorAll("[data-attending]").forEach((n) => { n.hidden = !yes; });
     };
+    if (editing) fillForm(editing, $("#hostAddForm"));
     sel.addEventListener("change", sync);
     sync();
 
@@ -656,7 +671,29 @@ function openAdd() {
     name.focus();
 }
 
-$("#hostAddOpen").addEventListener("click", openAdd);
+// Puts a reply's answers into the form.
+function fillForm(r, f) {
+    const set = (n, v) => { if (f.elements[n]) f.elements[n].value = v == null ? "" : String(v); };
+    set("name", r.name);
+    const i = addChoices.findIndex((c) => c.text === replyText(r));
+    if (i >= 0) set("reply", i);
+    if (r.attending && !headcountQuestions(eventQuestions).length) set("guests", r.guests || 1);
+    eventQuestions.forEach((q) => {
+        const v = r.answers?.[q.id];
+        if (v == null || v === "") return;
+        if (q.type === "multi") {
+            const picked = Array.isArray(v) ? v.map(String) : [String(v)];
+            f.querySelectorAll(`input[name="q:${q.id}"]`).forEach((cb) => { cb.checked = picked.includes(cb.value); });
+        } else {
+            set("q:" + q.id, answerText(v));   // a pick-one answer that's no longer an option stays blank
+        }
+    });
+    set("email", r.email);
+    set("phone", r.phone);
+    set("note", r.note);
+}
+
+$("#hostAddOpen").addEventListener("click", () => openAdd());
 $("#hostAddCancel").addEventListener("click", () => $("#hostAdd").close());
 
 $("#hostAddForm").addEventListener("submit", async (e) => {
@@ -678,9 +715,17 @@ $("#hostAddForm").addEventListener("submit", async (e) => {
         }
     });
 
+    // Answers to questions the event no longer asks are kept as they were.
+    if (editing) {
+        Object.entries(editing.answers || {}).forEach(([id, v]) => {
+            if (!eventQuestions.some((q) => q.id === id)) answers[id] = v;
+        });
+    }
+
+    const old = editing;
     const save = $("#hostAddSave");
     save.disabled = true;
-    save.textContent = "Adding…";
+    save.textContent = old ? "Saving…" : "Adding…";
     $("#hostAddError").textContent = "";
     try {
         const j = await call({
@@ -690,17 +735,31 @@ $("#hostAddForm").addEventListener("submit", async (e) => {
             email: val("email"), phone: val("phone"), note: val("note")
         });
         all.push(j.reply);
+        // An edit: the new version is saved, so the old one goes to the trash.
+        let oldError = "";
+        if (old) {
+            try {
+                const d = await call({ action: "rsvpHostDelete", slug, token, id: old.id, deleted: true });
+                old.deleted = d.deleted || "just now";
+            } catch (err) {
+                oldError = friendly(err);
+            }
+        }
         addAnsweredQuestions();
         derive();
         viewTrash = false;
         draw();
         $("#hostAdd").close();
-        toast(`Added ${j.reply.name}'s reply.`);
+        if (oldError) {
+            $("#hostError").textContent = `The changes were saved, but the old version of ${old.name}'s reply ` +
+                `couldn't be moved to trash (${oldError}). Please delete it yourself.`;
+        }
+        toast(old ? `Saved changes to ${j.reply.name}'s reply.` : `Added ${j.reply.name}'s reply.`);
     } catch (err) {
         $("#hostAddError").textContent = friendly(err);
     } finally {
         save.disabled = false;
-        save.textContent = "Add reply";
+        save.textContent = old ? "Save changes" : "Add reply";
     }
 });
 
