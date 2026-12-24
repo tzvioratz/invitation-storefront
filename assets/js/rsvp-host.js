@@ -359,8 +359,8 @@ function actionCell(r) {
         b.title = "Put this reply back in the list";
         b.addEventListener("click", () => setDeleted(r, false));
     } else {
-        b.innerHTML = TRASH_ICON;
-        b.title = "Move to trash";
+        b.innerHTML = TRASH_ICON + "<span>Delete</span>";
+        b.title = "Move to trash (you can restore it from the Trash)";
         b.setAttribute("aria-label", "Move " + r.name + "'s reply to trash");
         b.addEventListener("click", () => setDeleted(r, true));
     }

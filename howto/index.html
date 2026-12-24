@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How-To Guides | Simchatations</title>
+<meta name="description" content="Short video guides for every step of creating your invitation on Simchatations: choosing a design, colors, fonts, wording, add-ons, online RSVP and ordering.">
+<meta property="og:title" content="How-To Guides | Simchatations">
+<meta property="og:description" content="Short video guides for every step of creating your Simchatations invitation.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=DM+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #16315c;
+    --tan: #b8a48c;
+    --cream: #f8f4ed;
+    --paper: #fffdf9;
+    --ink: #2a2f3a;
+    --muted: #6b6f78;
+    --line: #e6ddd0;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--cream);
+    color: var(--ink);
+    font: 17px/1.65 "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  a { color: var(--navy); }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 22px; }
+
+  .site-header {
+    display: flex; align-items: center; justify-content: space-between;
+    height: 72px; padding: 0 clamp(18px, 4vw, 48px);
+    background: var(--paper); border-bottom: 1px solid var(--line);
+  }
+  .site-header .brand img { height: 40px; width: auto; display: block; }
+  .site-header nav a { font-size: 14px; color: var(--ink); text-decoration: none; margin-left: 24px; }
+  .site-header nav a:hover, .site-header nav a[aria-current="page"] { color: var(--navy); text-decoration: underline; text-underline-offset: 5px; text-decoration-color: var(--tan); }
+  @media (max-width: 560px) { .site-header nav a { margin-left: 14px; font-size: 13px; } .site-header .brand img { height: 32px; } }
+
+  .crumbs { font-size: 13px; color: var(--muted); margin: 28px 0 6px; }
+  .crumbs a { color: var(--muted); text-decoration: none; }
+  .eyebrow { font-size: 12px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--tan); font-weight: 500; }
+  h1 {
+    font-family: "Cormorant Garamond", Georgia, serif;
+    font-weight: 500; color: var(--navy);
+    font-size: clamp(36px, 6vw, 54px); line-height: 1.1;
+    margin: 6px 0 14px;
+  }
+  .lede { font-size: 19px; color: var(--muted); margin: 0 0 28px; max-width: 680px; }
+
+  /* video */
+  .video {
+    position: relative; aspect-ratio: 16 / 9; width: 100%;
+    background: #fff; border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
+    box-shadow: 0 18px 40px -22px rgba(22, 49, 92, .35);
+  }
+  .video iframe, .video #yt-player { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+  .video .loading {
+    position: absolute; inset: 0; display: grid; place-items: center;
+    color: var(--muted); font-size: 14px; background: var(--paper);
+  }
+  .video-note { font-size: 13px; color: var(--muted); margin-top: 10px; }
+
+  h2 {
+    font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600;
+    color: var(--navy); font-size: 32px; margin: 48px 0 14px;
+  }
+
+  ol.steps { list-style: none; counter-reset: s; padding: 0; margin: 0; }
+  ol.steps li {
+    counter-increment: s; position: relative;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 12px;
+    padding: 18px 20px 18px 74px; margin-bottom: 12px;
+  }
+  ol.steps li::before {
+    content: counter(s); position: absolute; left: 20px; top: 18px;
+    width: 36px; height: 36px; border-radius: 50%;
+    background: var(--navy); color: #fff; font-weight: 500;
+    display: grid; place-items: center; font-size: 16px;
+  }
+  ol.steps h3 { margin: 0 0 4px; font-size: 18px; color: var(--navy); font-weight: 500; }
+  ol.steps p { margin: 0; }
+  .jump {
+    display: inline-block; margin-top: 8px; font-size: 13px; color: var(--tan);
+    background: none; border: 0; padding: 0; cursor: pointer; font-family: inherit;
+  }
+  .jump:hover { color: var(--navy); }
+
+  ul.tips { padding-left: 20px; }
+  ul.tips li { margin-bottom: 8px; }
+
+  .next {
+    display: flex; justify-content: space-between; align-items: center; gap: 16px;
+    margin: 48px 0 0; padding: 22px 24px; border-radius: 14px;
+    background: var(--navy); color: #fff; text-decoration: none;
+  }
+  .next small { display: block; color: var(--tan); letter-spacing: 2px; font-size: 12px; text-transform: uppercase; }
+  .next strong { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 500; font-size: 24px; }
+  .next span.arrow { font-size: 26px; }
+
+  .cta { text-align: center; margin: 40px 0 0; }
+  .btn {
+    display: inline-block; background: var(--navy); color: #fff; text-decoration: none;
+    font-size: 13px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 500;
+    padding: 14px 26px; border-radius: 4px;
+  }
+  footer { margin-top: 64px; padding: 28px 0 40px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); text-align: center; }
+
+  .wrap.wide { max-width: 1120px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 22px; margin-top: 30px; }
+  .guide { display: block; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; text-decoration: none; color: var(--ink); transition: transform .15s, box-shadow .15s; }
+  .guide:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -18px rgba(22,49,92,.4); }
+  .guide img { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; border-bottom: 1px solid var(--line); }
+  .g-body { padding: 16px 18px 20px; }
+  .g-num { font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--tan); }
+  .guide h2 { font-size: 24px; margin: 6px 0 6px; }
+  .guide p { margin: 0; font-size: 15px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <a class="brand" href="../index.html"><img src="../assets/images/logo2(small).png" alt="Simchatations"></a>
+  <nav>
+    <a href="../occasions/">Shop Invitations</a>
+    <a href="./" aria-current="page">How-To</a>
+    <a href="../faq/">FAQ</a>
+    <a href="../contact/">Contact</a>
+  </nav>
+</header>
+
+<main class="wrap wide">
+  <div class="crumbs"><a href="../index.html">Home</a> › How-To Guides</div>
+  <div class="eyebrow">How-To Guides</div>
+  <h1>Create your invitation, step by step</h1>
+  <p class="lede">Short videos (no sound needed) and simple written steps for everything from choosing your design to tracking your RSVPs.</p>
+  <div class="grid">
+    <a class="guide" href="1%20-%20How%20to%20Choose%20Your%20Invitation%20Design/">
+      <img src="1%20-%20How%20to%20Choose%20Your%20Invitation%20Design/thumbnail.jpg" alt="How to Choose Your Invitation Design" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 01 · 35 sec</span><h2>How to Choose Your Invitation Design</h2><p>Go from our homepage to the design editor in under a minute: pick your occasion, filter and browse styles, and open your design.</p></div>
+    </a>
+    <a class="guide" href="2%20-%20How%20to%20Choose%20Your%20Quantity%20and%20See%20Your%20Price/">
+      <img src="2%20-%20How%20to%20Choose%20Your%20Quantity%20and%20See%20Your%20Price/thumbnail.jpg" alt="How to Choose Your Quantity and See Your Price" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 02 · 29 sec</span><h2>How to Choose Your Quantity and See Your Price</h2><p>The first choice in the Simchatations editor is how many invitations you need. Every option shows its price up front, and your order total updates the moment you choose.</p></div>
+    </a>
+    <a class="guide" href="3%20-%20Choosing%20Card%20Format%20and%20Paper/">
+      <img src="3%20-%20Choosing%20Card%20Format%20and%20Paper/thumbnail.jpg" alt="Choosing Card Format and Paper" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 03 · 39 sec</span><h2>Choosing Card Format and Paper</h2><p>Under Invitation Options you can pick how your invitation is made: a flat card or a folded one, and the weight of the paper. Each option shows what it adds or saves per invitation, so you always know what you’re paying for.</p></div>
+    </a>
+    <a class="guide" href="4%20-%20How%20to%20Change%20Your%20Invitation%20Colors/">
+      <img src="4%20-%20How%20to%20Change%20Your%20Invitation%20Colors/thumbnail.jpg" alt="How to Change Your Invitation Colors" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 04 · 51 sec</span><h2>How to Change Your Invitation Colors</h2><p>You can print your invitation in classic black or add your own colors. Pick a color option, choose any shade, and decide exactly where each color goes: the whole invitation, only the artwork, only the text, or only the names.</p></div>
+    </a>
+    <a class="guide" href="5%20-%20How%20to%20Change%20Fonts%20on%20Your%20Invitation/">
+      <img src="5%20-%20How%20to%20Change%20Fonts%20on%20Your%20Invitation/thumbnail.jpg" alt="How to Change Fonts on Your Invitation" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 05 · 54 sec</span><h2>How to Change Fonts on Your Invitation</h2><p>Every font on your invitation can be changed, either for a whole group of text at once or for a single line. The font picker shows each font in your own wording, so you can see exactly how it will look before you choose.</p></div>
+    </a>
+    <a class="guide" href="6%20-%20Previewing%20the%20English%20Hebrew%20and%20Envelope%20Pages/">
+      <img src="6%20-%20Previewing%20the%20English%20Hebrew%20and%20Envelope%20Pages/thumbnail.jpg" alt="Previewing the English, Hebrew and Envelope Pages" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 06 · 30 sec</span><h2>Previewing the English, Hebrew and Envelope Pages</h2><p>Your invitation has more than one page: the English side, the Hebrew side and the envelope. The live preview lets you check each one as you design.</p></div>
+    </a>
+    <a class="guide" href="7%20-%20Adding%20Your%20Date%20and%20Event%20Times/">
+      <img src="7%20-%20Adding%20Your%20Date%20and%20Event%20Times/thumbnail.jpg" alt="Adding Your Date and Event Times" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 07 · 38 sec</span><h2>Adding Your Date and Event Times</h2><p>You don’t have to type out dates and times in English and Hebrew. Pick your date and times once, and Simchatations fills in the matching lines on your invitation for you.</p></div>
+    </a>
+    <a class="guide" href="8%20-%20Editing%20Names%20and%20Wording/">
+      <img src="8%20-%20Editing%20Names%20and%20Wording/thumbnail.jpg" alt="Editing Names and Wording" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 08 · 47 sec</span><h2>Editing Names and Wording</h2><p>Your invitation comes with wording already in place, so you only change what you need to. Choose ready-made wording, type your names into each line, and watch the preview highlight exactly what you’re editing.</p></div>
+    </a>
+    <a class="guide" href="9%20-%20Fine-Tuning%20a%20Line%20Size%20Case%20Spacing%20and%20Color/">
+      <img src="9%20-%20Fine-Tuning%20a%20Line%20Size%20Case%20Spacing%20and%20Color/thumbnail.jpg" alt="Fine-Tuning a Line: Size, Case, Spacing and Color" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 09 · 44 sec</span><h2>Fine-Tuning a Line: Size, Case, Spacing and Color</h2><p>Every line on your invitation has its own Advanced settings. Use them to make one line bigger, change its capitals, adjust its spacing or give it its own color, without touching the rest of your design.</p></div>
+    </a>
+    <a class="guide" href="10%20-%20Adding%20Response%20Cards%20and%20Other%20Add-Ons/">
+      <img src="10%20-%20Adding%20Response%20Cards%20and%20Other%20Add-Ons/thumbnail.jpg" alt="Adding Response Cards and Other Add-Ons" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 10 · 42 sec</span><h2>Adding Response Cards and Other Add-Ons</h2><p>Complete your order with matching cards. Under Optional Add-ons you can add Response Cards, Chosson Cards and Afruf Cards, each designed to go with your invitation.</p></div>
+    </a>
+    <a class="guide" href="11%20-%20How%20to%20Set%20Up%20Your%20Online%20RSVP%20Page/">
+      <img src="11%20-%20How%20to%20Set%20Up%20Your%20Online%20RSVP%20Page/thumbnail.jpg" alt="How to Set Up Your Online RSVP Page" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 11 · 52 sec</span><h2>How to Set Up Your Online RSVP Page</h2><p>With Online RSVP, the QR code and link on your response cards take guests to your own RSVP page. Setting it up takes a minute, right in the editor.</p></div>
+    </a>
+    <a class="guide" href="12%20-%20How%20to%20Submit%20Your%20Order/">
+      <img src="12%20-%20How%20to%20Submit%20Your%20Order/thumbnail.jpg" alt="How to Submit Your Order" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 12 · 39 sec</span><h2>How to Submit Your Order</h2><p>When your design is ready, submitting your order takes just a few clicks. You’ll review everything before you send it, and you’ll get a proof to approve before anything is printed.</p></div>
+    </a>
+    <a class="guide" href="13%20-%20What%20Your%20Guests%20See%20When%20They%20RSVP/">
+      <img src="13%20-%20What%20Your%20Guests%20See%20When%20They%20RSVP/thumbnail.jpg" alt="What Your Guests See When They RSVP" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 13 · 39 sec</span><h2>What Your Guests See When They RSVP</h2><p>Wondering what your guests will see? Here’s the online RSVP page from their side, from scanning the QR code to the thank-you message.</p></div>
+    </a>
+    <a class="guide" href="14%20-%20How%20to%20Track%20RSVPs%20in%20Your%20Dashboard/">
+      <img src="14%20-%20How%20to%20Track%20RSVPs%20in%20Your%20Dashboard/thumbnail.jpg" alt="How to Track RSVPs in Your Dashboard" loading="lazy">
+      <div class="g-body"><span class="g-num">Guide 14 · 36 sec</span><h2>How to Track RSVPs in Your Dashboard</h2><p>Every online reply lands in your private RSVP dashboard. See how many guests are coming, who said what, and download everything as a spreadsheet whenever you like.</p></div>
+    </a>
+  </div>
+  <div class="cta"><a class="btn" href="../occasions/">Explore the collection</a></div>
+</main>
+
+<footer><div class="wrap">© Simchatations</div></footer>
+</body>
+</html>
