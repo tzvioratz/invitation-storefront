@@ -26,6 +26,9 @@
       <button id="hostRefresh" class="host-btn" type="button" title="Load the newest replies">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Refresh
       </button>
+      <button id="hostAddOpen" class="host-btn" type="button" title="Add a reply that came by mail or phone">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add reply
+      </button>
       <button id="hostCopy" class="host-btn" type="button" title="Copy the link guests use to reply">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg><span>Copy guest link</span>
       </button>
@@ -50,14 +53,18 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
           <input id="hostSearch" type="search" placeholder="Search names, notes and answers" dir="auto" aria-label="Search">
         </label>
-        <label class="host-switch">
+        <label class="host-switch" id="hostNewestSwitch">
           <input id="hostNewestOnly" type="checkbox">
           <span class="host-switch-track" aria-hidden="true"></span>
           Newest reply per person
         </label>
+        <span id="hostTrashNote" class="host-trash-note" hidden>Deleted replies aren't counted anywhere. Restore one to count it again.</span>
         <span class="host-toolbar-end">
           <button id="hostClear" class="host-link" type="button" hidden>Clear filters</button>
           <span id="hostShowing" class="host-showing"></span>
+          <button id="hostTrash" class="host-btn host-trash-btn" type="button" aria-pressed="false" title="See deleted replies and restore them">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span id="hostTrashLabel">Trash</span><b id="hostTrashCount" class="host-trash-count" hidden></b>
+          </button>
         </span>
       </div>
       <div class="host-table-wrap">
@@ -68,9 +75,27 @@
         </table>
       </div>
     </div>
-    <p class="host-footnote">Click a column title to sort. The bottom row totals the replies shown, so filter first to total just those. When someone replies more than once, only their newest reply is counted; older ones are marked and faded.</p>
+    <p class="host-footnote">Click a column title to sort. The bottom row totals the replies shown, so filter first to total just those. When someone replies more than once, only their newest reply is counted; older ones are marked and faded. Deleted replies go to the Trash, where you can restore them.</p>
   </section>
 </main>
+
+<dialog id="hostAdd" class="host-dialog" aria-labelledby="hostAddTitle">
+  <form id="hostAddForm">
+    <h2 id="hostAddTitle">Add a reply</h2>
+    <p class="host-dialog-note">For guests who replied by mail or phone. Only the name is needed; leave anything you don't know blank.</p>
+    <div id="hostAddFields" class="host-form"></div>
+    <p id="hostAddError" class="host-error" role="alert"></p>
+    <div class="host-dialog-actions">
+      <button id="hostAddCancel" class="host-btn" type="button">Cancel</button>
+      <button id="hostAddSave" class="host-btn host-btn-primary" type="submit">Add reply</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="hostToast" class="host-toast" role="status" hidden>
+  <span id="hostToastText"></span>
+  <button id="hostToastUndo" class="host-toast-undo" type="button" hidden>Undo</button>
+</div>
 
 <footer>SIMCHATATIONS</footer>
 <script type="module" src="/assets/js/rsvp-host.js"></script>

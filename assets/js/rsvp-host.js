@@ -1,5 +1,5 @@
 // The host's private RSVP list: /rsvp-host/?e=<slug>&t=<token>
-// One backend call each time it's opened or refreshed.
+// One backend call each time it's opened or refreshed, plus one per trash / restore / added reply.
 
 import { CONFIG } from "./config.js";
 import { normalizeSlug, rsvpUrl, qrSvgString, answerText, headcountQuestions } from "./rsvp.js";
@@ -9,9 +9,15 @@ const params = new URLSearchParams(location.search);
 const slug = normalizeSlug(params.get("e"));
 const token = String(params.get("t") || "");
 
-let replies = [];   // newest first, each with .replaced when a newer reply has the same name
+let all = [];          // every reply from the sheet, oldest first, trashed ones included
+let replies = [];      // not in the trash: newest first, each with .replaced when a newer reply has the same name
+let trash = [];        // in the trash, newest first
+let viewTrash = false; // the table shows the trash instead of the replies
 let event = null;
-let questions = [];   // extra questions: the event's, plus any answered ones no longer asked
+let eventQuestions = [];  // what the RSVP page asks (the "Add reply" form uses these)
+let questions = [];       // table columns: the event's questions, plus any answered ones no longer asked
+
+const TRASH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
 
 function prettyDate(iso) {
     const [y, m, d] = String(iso).split("-").map(Number);
@@ -31,31 +37,58 @@ function el(tag, text, className) {
     return n;
 }
 
+const friendly = (e) => (/fetch|network/i.test(e.message) ? "Couldn't connect. Please try again." : e.message);
+
+async function call(body) {
+    const res = await fetch(CONFIG.backendUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(body)
+    });
+    const j = await res.json();
+    if (!j.ok) throw new Error(j.error || "Something went wrong. Please try again.");
+    return j;
+}
+
+// Splits the replies into the list and the trash, and marks older replies from the same name.
+// Trashed replies never replace anyone.
+function derive() {
+    const seen = new Set();
+    replies = [];
+    trash = [];
+    all.slice().reverse().forEach((r) => {
+        if (r.deleted) {
+            r.replaced = false;
+            trash.push(r);
+            return;
+        }
+        const key = nameKey(r.name);
+        r.replaced = seen.has(key);
+        seen.add(key);
+        replies.push(r);
+    });
+}
+
+// Answers to questions the event no longer asks still get a column.
+function addAnsweredQuestions() {
+    all.forEach((r) => Object.keys(r.answers || {}).forEach((id) => {
+        if (!questions.some((q) => q.id === id)) questions.push({ id, label: id, type: "text", options: [] });
+    }));
+}
+
 async function load() {
     $("#hostError").textContent = "";
     $("#hostRefresh").disabled = true;
     try {
         if (!slug || !token) throw new Error("This link is incomplete. Please use the full link you were sent.");
-        const res = await fetch(CONFIG.backendUrl, {
-            method: "POST",
-            headers: { "Content-Type": "text/plain;charset=utf-8" },
-            body: JSON.stringify({ action: "rsvpList", slug, token })
-        });
-        const j = await res.json();
-        if (!j.ok) throw new Error(j.error || "Could not load the replies.");
+        const j = await call({ action: "rsvpList", slug, token });
 
         event = j.event;
-        questions = (j.questions || []).slice();
-        j.replies.forEach((r) => Object.keys(r.answers || {}).forEach((id) => {
-            if (!questions.some((q) => q.id === id)) questions.push({ id, label: id, type: "text", options: [] });
-        }));
-        const seen = new Set();
-        replies = j.replies.slice().reverse().map((r) => {
-            const key = nameKey(r.name);
-            const replaced = seen.has(key);
-            seen.add(key);
-            return { ...r, replaced };
-        });
+        eventQuestions = j.questions || [];
+        questions = eventQuestions.slice();
+        all = j.replies.slice();
+        addAnsweredQuestions();
+        derive();
 
         document.title = `RSVPs · ${event.title || slug}`;
         $("#hostTitle").textContent = event.title || slug;
@@ -69,7 +102,7 @@ async function load() {
         draw();
     } catch (e) {
         $("#hostTitle").textContent = "Your RSVPs";
-        $("#hostError").textContent = /fetch|network/i.test(e.message) ? "Couldn't connect. Please try again." : e.message;
+        $("#hostError").textContent = friendly(e);
     } finally {
         $("#hostRefresh").disabled = false;
     }
@@ -138,6 +171,17 @@ function draw() {
         return g;
     }));
 
+    // The trash switch, and the toolbar for the view shown.
+    const tb = $("#hostTrash");
+    tb.classList.toggle("is-active", viewTrash);
+    tb.setAttribute("aria-pressed", String(viewTrash));
+    $("#hostTrashLabel").textContent = viewTrash ? "Back to replies" : "Trash";
+    $("#hostTrashCount").textContent = viewTrash || !trash.length ? "" : String(trash.length);
+    $("#hostTrashCount").hidden = viewTrash || !trash.length;
+    $("#hostNewestSwitch").hidden = viewTrash;
+    $("#hostTrashNote").hidden = !viewTrash;
+    document.querySelector(".host-card").classList.toggle("is-trash", viewTrash);
+
     buildHead();
     drawRows();
 }
@@ -154,12 +198,20 @@ const BLANK = "\u0000blank";
 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
+// The replies the table is about: the list, or the trash.
+const source = () => (viewTrash ? trash : replies);
+
 // One entry per column: label, the cell's text, what it sorts by, and how it filters.
 function makeColumns() {
-    const anyMeal = replies.some((r) => r.meal);
+    const rows = source();
+    const anyMeal = rows.some((r) => r.meal);
     const cols = [
         { key: "name", label: "Name", text: (r) => r.name, dir: "auto", cls: "host-cell-name",
-          render: (r, td) => { td.append(r.name); if (r.replaced) td.append(el("span", "Older reply", "host-old-tag")); } },
+          render: (r, td) => {
+              td.append(r.name);
+              if (r.replaced) td.append(el("span", "Older reply", "host-old-tag"));
+              if (r.source === "host") td.append(el("span", "Added by you", "host-added-tag"));
+          } },
         { key: "reply", label: "Reply", text: replyText, list: true,
           render: (r, td) => td.append(el("span", replyText(r), "host-badge " + replyTone(r))) },
         { key: "guests", label: headcountQuestions(questions).length ? "Total" : "Guests", text: (r) => (r.attending ? String(r.guests || 1) : "—"),
@@ -178,7 +230,8 @@ function makeColumns() {
         })),
         { key: "contact", label: "Contact", text: (r) => [r.email, r.phone].filter(Boolean).join(" · ") },
         { key: "note", label: "Note", text: (r) => r.note, dir: "auto", cls: "host-cell-note" },
-        { key: "created", label: "Received", text: (r) => r.created, cls: "host-cell-muted" }
+        { key: "created", label: "Received", text: (r) => r.created, cls: "host-cell-muted" },
+        ...(viewTrash ? [{ key: "deleted", label: "Deleted", text: (r) => r.deleted, cls: "host-cell-muted" }] : [])
     ];
     // With headcount questions (males + females), their total sits right after them.
     const heads = headcountQuestions(questions);
@@ -190,7 +243,7 @@ function makeColumns() {
 
     // Columns nobody has answered yet are left out (Name, Reply and Guests always show).
     const keep = new Set(["name", "reply", "guests"]);
-    const used = cols.filter((c) => keep.has(c.key) || replies.some((r) => {
+    const used = cols.filter((c) => keep.has(c.key) || rows.some((r) => {
         const t = c.text(r);
         return t !== "" && t !== "—";
     }));
@@ -201,8 +254,8 @@ function makeColumns() {
     cols.forEach((c) => {
         c.values ||= (r) => { const t = c.text(r); return t && t !== "—" ? [t] : []; };
         if (c.list === undefined || c.list === null) {
-            const distinct = new Set(replies.flatMap(c.values));
-            c.list = distinct.size > 0 && distinct.size <= 12 && c.key !== "name" && c.key !== "note" && c.key !== "created";
+            const distinct = new Set(rows.flatMap(c.values));
+            c.list = distinct.size > 0 && distinct.size <= 12 && !["name", "note", "created", "deleted"].includes(c.key);
         }
     });
     return cols;
@@ -210,6 +263,7 @@ function makeColumns() {
 
 function buildHead() {
     columns = makeColumns();
+    const rows = source();
     Object.keys(filters).forEach((k) => { if (!columns.some((c) => c.key === k)) delete filters[k]; });
     if (sort.key && !columns.some((c) => c.key === sort.key)) sort = { key: "", dir: 0 };
 
@@ -237,10 +291,10 @@ function buildHead() {
         if (c.list) {
             const sel = el("select");
             sel.setAttribute("aria-label", "Filter " + c.label);
-            const found = new Set(replies.flatMap(c.values));
+            const found = new Set(rows.flatMap(c.values));
             const ordered = [...new Set([...(c.options || []).filter((o) => found.has(o)), ...[...found].sort(collator.compare)])];
             sel.append(new Option("All", ""), ...ordered.map((v) => new Option(v, v)));
-            if (replies.some((r) => !c.values(r).length)) sel.append(new Option("(blank)", BLANK));
+            if (rows.some((r) => !c.values(r).length)) sel.append(new Option("(blank)", BLANK));
             sel.value = filters[c.key] || "";
             if (sel.value !== (filters[c.key] || "")) delete filters[c.key];   // that answer is gone
             sel.classList.toggle("is-active", !!sel.value);
@@ -267,11 +321,18 @@ function buildHead() {
         }
         controls.append(fh);
     });
+
+    // The trash / restore buttons' column.
+    const act = el("th", null, "host-cell-act");
+    act.append(el("span", "Actions", "host-sr-only"));
+    titles.append(act);
+    controls.append(el("th", null, "host-cell-act"));
+
     $("#hostHead").replaceChildren(titles, controls);
 }
 
 function matches(r) {
-    if ($("#hostNewestOnly").checked && r.replaced) return false;
+    if (!viewTrash && $("#hostNewestOnly").checked && r.replaced) return false;
     const words = $("#hostSearch").value.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) {
         const all = columns.map((c) => c.text(r)).join(" ").toLowerCase();
@@ -286,8 +347,30 @@ function matches(r) {
     });
 }
 
+// The last cell of a row: move to trash, or restore.
+function actionCell(r) {
+    const td = el("td", null, "host-cell-act");
+    if (!r.id) return td;   // a row without an ID (typed into the sheet by hand) can't be changed here
+    const b = el("button", null, "host-row-btn" + (viewTrash ? " is-restore" : ""));
+    b.type = "button";
+    b.disabled = !!r.busy;
+    if (viewTrash) {
+        b.textContent = "Restore";
+        b.title = "Put this reply back in the list";
+        b.addEventListener("click", () => setDeleted(r, false));
+    } else {
+        b.innerHTML = TRASH_ICON;
+        b.title = "Move to trash";
+        b.setAttribute("aria-label", "Move " + r.name + "'s reply to trash");
+        b.addEventListener("click", () => setDeleted(r, true));
+    }
+    td.append(b);
+    return td;
+}
+
 function drawRows() {
-    let list = replies.filter(matches);
+    const rowsAll = source();
+    let list = rowsAll.filter(matches);
     if (sort.key) {
         const c = columns.find((x) => x.key === sort.key);
         const by = c.sortBy || c.text;
@@ -316,20 +399,28 @@ function drawRows() {
             if (c.dir) td.dir = c.dir;
             tr.append(td);
         });
+        tr.append(actionCell(r));
         rows.append(tr);
     });
     if (!list.length) {
         const tr = el("tr", null, "host-empty");
-        const td = el("td", replies.length ? "No replies match these filters." : "No replies yet. They'll appear here as guests respond.");
-        td.colSpan = columns.length;
+        const text = viewTrash
+            ? (rowsAll.length ? "No deleted replies match these filters." : "The trash is empty. Replies you delete go here, and you can restore them any time.")
+            : (rowsAll.length ? "No replies match these filters." : "No replies yet. They'll appear here as guests respond.");
+        const td = el("td", text);
+        td.colSpan = columns.length + 1;
         tr.append(td);
         rows.append(tr);
     }
 
-    drawTotals(list.filter((r) => !r.replaced));
+    if (viewTrash) $("#hostFoot").replaceChildren();
+    else drawTotals(list.filter((r) => !r.replaced));
 
-    const filtering = Object.keys(filters).length || $("#hostSearch").value.trim() || $("#hostNewestOnly").checked;
-    $("#hostShowing").textContent = filtering ? `${list.length} of ${replies.length} shown` : `${replies.length} repl${replies.length === 1 ? "y" : "ies"}`;
+    const total = rowsAll.length;
+    const filtering = Object.keys(filters).length || $("#hostSearch").value.trim() || (!viewTrash && $("#hostNewestOnly").checked);
+    $("#hostShowing").textContent = filtering ? `${list.length} of ${total} shown`
+        : viewTrash ? `${total} in trash`
+        : `${total} repl${total === 1 ? "y" : "ies"}`;
     $("#hostClear").hidden = !Object.keys(filters).length && !$("#hostSearch").value.trim() && !sort.key;
 }
 
@@ -373,8 +464,249 @@ function drawTotals(rows) {
         }
         tr.append(td);
     });
+    tr.append(el("td", null, "host-cell-act"));
     foot.append(tr);
 }
+
+// ---------------------------------------------------------------------------
+// Trash and restore
+// ---------------------------------------------------------------------------
+
+let toastTimer = 0;
+function toast(text, undo) {
+    const t = $("#hostToast");
+    $("#hostToastText").textContent = text;
+    const u = $("#hostToastUndo");
+    u.hidden = !undo;
+    u.onclick = undo ? () => { t.hidden = true; undo(); } : null;
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.hidden = true; }, 7000);
+}
+
+// The list changes at once; if the sheet can't be updated, it changes back.
+async function setDeleted(r, del) {
+    if (r.busy) return;
+    const before = r.deleted;
+    r.deleted = del ? (r.deleted || "just now") : "";
+    r.busy = true;
+    derive();
+    draw();
+    toast(del ? `${r.name}'s reply moved to trash.` : `${r.name}'s reply restored.`, () => setDeleted(r, !del));
+    try {
+        const j = await call({ action: "rsvpHostDelete", slug, token, id: r.id, deleted: del });
+        r.deleted = del ? (j.deleted || r.deleted) : "";
+    } catch (e) {
+        r.deleted = before;
+        $("#hostToast").hidden = true;
+        $("#hostError").textContent = (del ? "Couldn't move that reply to trash: " : "Couldn't restore that reply: ") + friendly(e);
+    } finally {
+        r.busy = false;
+        derive();
+        draw();
+    }
+}
+
+$("#hostTrash").addEventListener("click", () => {
+    viewTrash = !viewTrash;
+    draw();
+});
+
+// ---------------------------------------------------------------------------
+// Add a reply by hand (mailed-in cards, phone calls…). Nothing but the name is required.
+// ---------------------------------------------------------------------------
+
+let addChoices = [];
+
+// The reply choices to offer: the ones guests have picked, plus Accepts / Declines if none of that kind.
+function replyChoices() {
+    const map = new Map();
+    all.forEach((r) => {
+        const text = replyText(r);
+        if (!map.has(text)) map.set(text, { text, reply: r.reply, kind: r.attending ? "yes" : r.other ? "other" : "no" });
+    });
+    const list = [...map.values()];
+    if (!list.some((c) => c.kind === "yes")) list.push({ text: "Accepts", reply: "", kind: "yes" });
+    if (!list.some((c) => c.kind === "no")) list.push({ text: "Declines", reply: "", kind: "no" });
+    const order = { yes: 0, other: 1, no: 2 };
+    return list.sort((a, b) => order[a.kind] - order[b.kind]);
+}
+
+let fieldSeq = 0;
+function field(labelText, control) {
+    const wrap = el("div", null, "host-field");
+    control.id ||= "hostAddField" + ++fieldSeq;
+    const label = el("label", labelText);
+    label.htmlFor = control.id;
+    label.dir = "auto";
+    wrap.append(label, control);
+    return wrap;
+}
+
+function questionField(q) {
+    const name = "q:" + q.id;
+    if (q.type === "multi") {
+        const fs = el("fieldset", null, "host-field host-field-group");
+        const lg = el("legend", q.label);
+        lg.dir = "auto";
+        fs.append(lg);
+        q.options.forEach((o) => {
+            const lab = el("label", null, "host-check");
+            lab.dir = "auto";
+            const cb = el("input");
+            cb.type = "checkbox";
+            cb.name = name;
+            cb.value = o;
+            lab.append(cb, " " + o);
+            fs.append(lab);
+        });
+        return fs;
+    }
+    let c;
+    if (q.type === "choice" || q.type === "yesno") {
+        c = el("select");
+        c.append(new Option("—", ""), ...(q.type === "yesno" ? ["Yes", "No"] : q.options).map((o) => new Option(o, o)));
+        c.dir = "auto";
+    } else if (q.type === "long") {
+        c = el("textarea");
+        c.rows = 3;
+        c.maxLength = 2000;
+        c.dir = "auto";
+    } else if (q.type === "number") {
+        c = el("input");
+        c.type = "number";
+        c.min = "0";
+        c.max = "9999";
+        c.step = q.countsGuests ? "1" : "any";
+        c.inputMode = q.countsGuests ? "numeric" : "decimal";
+    } else {
+        c = el("input");
+        c.type = "text";
+        c.maxLength = 500;
+        c.dir = "auto";
+    }
+    c.name = name;
+    return field(q.label, c);
+}
+
+function openAdd() {
+    const box = $("#hostAddFields");
+    box.replaceChildren();
+    $("#hostAddError").textContent = "";
+    addChoices = replyChoices();
+
+    const name = el("input");
+    name.name = "name";
+    name.required = true;
+    name.maxLength = 120;
+    name.autocomplete = "off";
+    name.dir = "auto";
+    box.append(field("Name", name));
+
+    const sel = el("select");
+    sel.name = "reply";
+    sel.dir = "auto";
+    addChoices.forEach((c, i) => sel.append(new Option(c.text, String(i))));
+    box.append(field("Reply", sel));
+
+    if (!headcountQuestions(eventQuestions).length) {
+        const g = el("input");
+        g.type = "number";
+        g.name = "guests";
+        g.min = "1";
+        g.max = "9999";
+        g.step = "1";
+        g.inputMode = "numeric";
+        g.placeholder = "1";
+        const f = field("Number attending", g);
+        f.dataset.attending = "";
+        box.append(f);
+    }
+
+    eventQuestions.forEach((q) => {
+        const f = questionField(q);
+        if (q.onlyIfAttending) f.dataset.attending = "";
+        box.append(f);
+    });
+
+    const email = el("input");
+    email.type = "email";
+    email.name = "email";
+    email.maxLength = 200;
+    const phone = el("input");
+    phone.type = "tel";
+    phone.name = "phone";
+    phone.maxLength = 40;
+    const note = el("textarea");
+    note.name = "note";
+    note.rows = 2;
+    note.maxLength = 1000;
+    note.dir = "auto";
+    box.append(field("Email", email), field("Phone", phone), field("Note", note));
+
+    // Questions only asked of guests who are coming show only for a "coming" reply.
+    const sync = () => {
+        const yes = addChoices[sel.value]?.kind === "yes";
+        box.querySelectorAll("[data-attending]").forEach((n) => { n.hidden = !yes; });
+    };
+    sel.addEventListener("change", sync);
+    sync();
+
+    $("#hostAdd").showModal();
+    name.focus();
+}
+
+$("#hostAddOpen").addEventListener("click", openAdd);
+$("#hostAddCancel").addEventListener("click", () => $("#hostAdd").close());
+
+$("#hostAddForm").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const choice = addChoices[f.elements.reply.value] || addChoices[0];
+    const yes = choice.kind === "yes";
+    const val = (n) => String(f.elements[n]?.value || "").trim();
+
+    const answers = {};
+    eventQuestions.forEach((q) => {
+        if (q.onlyIfAttending && !yes) return;
+        if (q.type === "multi") {
+            const v = [...f.querySelectorAll(`input[name="q:${q.id}"]:checked`)].map((x) => x.value);
+            if (v.length) answers[q.id] = v;
+        } else {
+            const v = val("q:" + q.id);
+            if (v) answers[q.id] = v;
+        }
+    });
+
+    const save = $("#hostAddSave");
+    save.disabled = true;
+    save.textContent = "Adding…";
+    $("#hostAddError").textContent = "";
+    try {
+        const j = await call({
+            action: "rsvpHostAdd", slug, token,
+            name: val("name"), attending: choice.kind, reply: choice.reply,
+            guests: yes ? val("guests") : "", answers,
+            email: val("email"), phone: val("phone"), note: val("note")
+        });
+        all.push(j.reply);
+        addAnsweredQuestions();
+        derive();
+        viewTrash = false;
+        draw();
+        $("#hostAdd").close();
+        toast(`Added ${j.reply.name}'s reply.`);
+    } catch (err) {
+        $("#hostAddError").textContent = friendly(err);
+    } finally {
+        save.disabled = false;
+        save.textContent = "Add reply";
+    }
+});
+
+// ---------------------------------------------------------------------------
+// Downloads and links
+// ---------------------------------------------------------------------------
 
 function download(name, text, type) {
     const url = URL.createObjectURL(new Blob([text], { type }));
@@ -404,12 +736,13 @@ $("#hostClear").addEventListener("click", () => {
 $("#hostCsv").addEventListener("click", () => {
     // The table's columns, in its order, for the rows it shows (plus whether each reply counts).
     const cell = (c, r) => (c.key === "guests" ? (r.attending ? r.guests || 1 : 0) : c.text(r));
+    const counted = (r) => (r.deleted ? "No (in trash)" : r.replaced ? "No (newer reply)" : "Yes");
     const lines = [
         [...columns.map((c) => c.label), "Counted"],
-        ...shown.map((r) => [...columns.map((c) => cell(c, r)), r.replaced ? "No (newer reply)" : "Yes"])
+        ...shown.map((r) => [...columns.map((c) => cell(c, r)), counted(r)])
     ].map((row) => row.map(csvCell).join(","));
     // The BOM makes Excel read Hebrew names correctly.
-    download(`rsvps-${slug}.csv`, "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");
+    download(`rsvps-${slug}${viewTrash ? "-trash" : ""}.csv`, "\uFEFF" + lines.join("\r\n"), "text/csv;charset=utf-8");
 });
 
 $("#hostCopy").addEventListener("click", async (e) => {

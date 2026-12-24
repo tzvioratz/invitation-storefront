@@ -103,6 +103,8 @@ function doPost(e) {
     if (order.action === 'orderSave') return handleOrderSave_(order);
     if (order.action === 'rsvpSubmit') return handleRsvpSubmit_(order);
     if (order.action === 'rsvpList') return handleRsvpList_(order);
+    if (order.action === 'rsvpHostDelete') return handleRsvpHostDelete_(order);
+    if (order.action === 'rsvpHostAdd') return handleRsvpHostAdd_(order);
     if (order.action === 'rsvpAdminGet') return handleRsvpAdminGet_(order);
     if (order.action === 'rsvpAdminSave') return handleRsvpAdminSave_(order);
 
@@ -2248,7 +2250,9 @@ const RSVP_EVENT_HEADERS = ["Slug", "Token", "Created", "Updated", "Order Refere
   "Title", "Date Text", "Deadline", "Status", "Settings JSON"];
 // "Reply" is the name of the choice the guest picked when the page offers more than yes/no
 // (e.g. "Dinner", "Chuppah only", "Can't attend"); "Attending" says whether it counts as coming.
-const RSVP_REPLY_HEADERS = ["Created", "Slug", "Name", "Attending", "Guests", "Meal", "Email", "Phone", "Note", "ID", "Answers JSON", "Reply"];
+// "Deleted": when the host moved the reply to the trash (blank = not deleted). Restoring clears it.
+// "Source": "Host" for replies the host typed in (e.g. mailed-in cards); blank = the guest replied online.
+const RSVP_REPLY_HEADERS = ["Created", "Slug", "Name", "Attending", "Guests", "Meal", "Email", "Phone", "Note", "ID", "Answers JSON", "Reply", "Deleted", "Source"];
 const RSVP_SITE_URL = "https://simchatations.com";   // same as siteUrl in config.js (links in the order email)
 const RSVP_QUESTIONS_TAB = "RsvpQuestions";   // catalog spreadsheet: questions every RSVP page asks
 // countsGuests: TRUE on number questions whose answers add up to the reply's guest count
@@ -2378,7 +2382,8 @@ function rsvpEventQuestions_(settings, defaults) {
 
 // Checks a reply's answers. Known questions are checked strictly; answers to a question the
 // script doesn't know yet (just added to the sheet, cache not refreshed) are kept as plain text.
-function rsvpAnswers_(raw, questions, attending) {
+// lenient: nothing is required (the host typing in a mailed reply).
+function rsvpAnswers_(raw, questions, attending, lenient) {
   const given = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
   const out = {};
   questions.forEach(q => {
@@ -2386,13 +2391,13 @@ function rsvpAnswers_(raw, questions, attending) {
     let v = given[q.id];
     if (q.type === "multi") {
       v = (Array.isArray(v) ? v : []).map(String).filter(x => q.options.indexOf(x) >= 0);
-      if (q.required && !v.length) throw new Error("Please answer: " + q.label);
+      if (q.required && !lenient && !v.length) throw new Error("Please answer: " + q.label);
       if (v.length) out[q.id] = v;
       return;
     }
     v = String(v == null ? "" : v).trim();
     if (!v) {
-      if (q.required) throw new Error("Please answer: " + q.label);
+      if (q.required && !lenient) throw new Error("Please answer: " + q.label);
       return;
     }
     if (q.type === "choice" && q.options.indexOf(v) < 0) throw new Error("Please choose an answer for: " + q.label);
@@ -2588,13 +2593,22 @@ function rsvpReplies_(slug) {
   const tz = Session.getScriptTimeZone();
   return sheet.getRange(2, 1, sheet.getLastRow() - 1, RSVP_REPLY_HEADERS.length).getValues()
     .filter(r => String(r[1]) === slug)
-    .map(r => ({
-      created: r[0] instanceof Date ? Utilities.formatDate(r[0], tz, "yyyy-MM-dd HH:mm") : String(r[0]),
-      name: String(r[2]), attending: String(r[3]) === "Yes", other: String(r[3]) === "Other", guests: Number(r[4]) || 0,
-      meal: String(r[5]), email: String(r[6]), phone: String(r[7]), note: String(r[8]),
-      answers: rsvpParseAnswers_(r[10]),
-      reply: String(r[11] == null ? "" : r[11])
-    }));
+    .map(r => rsvpReplyObject_(r, tz));
+}
+
+// One Rsvps row (array, in RSVP_REPLY_HEADERS order) as the host page sees it.
+function rsvpReplyObject_(r, tz) {
+  const when = v => v instanceof Date ? Utilities.formatDate(v, tz, "yyyy-MM-dd HH:mm") : String(v == null ? "" : v);
+  return {
+    id: String(r[9] == null ? "" : r[9]),
+    created: when(r[0]),
+    name: String(r[2]), attending: String(r[3]) === "Yes", other: String(r[3]) === "Other", guests: Number(r[4]) || 0,
+    meal: String(r[5]), email: String(r[6]), phone: String(r[7]), note: String(r[8]),
+    answers: rsvpParseAnswers_(r[10]),
+    reply: String(r[11] == null ? "" : r[11]),
+    deleted: when(r[12]),
+    source: String(r[13] == null ? "" : r[13]).trim().toLowerCase()
+  };
 }
 
 function rsvpParseAnswers_(text) {
@@ -2609,14 +2623,105 @@ function rsvpParseAnswers_(text) {
 // POST { action: "rsvpList", slug, token }: the host's page.
 function handleRsvpList_(o) {
   try {
-    const slug = rsvpSlug_(o.slug);
-    const ev = rsvpFindEvent_(rsvpEventsSheet_(), slug);
-    if (!ev || !o.token || String(o.token) !== String(ev.Token)) throw new Error("This link isn't valid.");
+    const ev = rsvpHostEvent_(o);
+    const slug = String(ev.Slug);
     const pub = rsvpPublic_(ev);
     return json_({
       ok: true, event: pub, open: rsvpIsOpen_(pub), replies: rsvpReplies_(slug),
       questions: rsvpEventQuestions_(ev.settings, rsvpDefaults_())
     });
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// The event a host link (slug + token) belongs to. Throws if the link isn't valid.
+function rsvpHostEvent_(o) {
+  const slug = rsvpSlug_(o.slug);
+  const ev = rsvpFindEvent_(rsvpEventsSheet_(), slug);
+  if (!ev || !o.token || String(o.token) !== String(ev.Token)) throw new Error("This link isn't valid.");
+  return ev;
+}
+
+// POST { action: "rsvpHostDelete", slug, token, id, deleted }: the host moves a reply to the
+// trash (deleted: true) or restores it (deleted: false). The row is never removed from the sheet.
+function handleRsvpHostDelete_(o) {
+  try {
+    const ev = rsvpHostEvent_(o);
+    const slug = String(ev.Slug);
+    const id = String(o.id || "").trim();
+    if (!/^[A-Za-z0-9-]{1,40}$/.test(id)) throw new Error("This reply can't be changed.");
+    const del = o.deleted !== false;
+
+    const lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      const sheet = rsvpRepliesSheet_();
+      if (sheet.getLastRow() < 2) throw new Error("That reply wasn't found. Please refresh.");
+      const idCol = RSVP_REPLY_HEADERS.indexOf("ID") + 1;
+      const slugCol = RSVP_REPLY_HEADERS.indexOf("Slug") + 1;
+      const delCol = RSVP_REPLY_HEADERS.indexOf("Deleted") + 1;
+      const cell = sheet.getRange(2, idCol, sheet.getLastRow() - 1, 1)
+        .createTextFinder(id).matchEntireCell(true).findAll()
+        .find(c => String(sheet.getRange(c.getRow(), slugCol).getValue()) === slug);
+      if (!cell) throw new Error("That reply wasn't found. Please refresh.");
+      const when = del ? new Date() : "";
+      sheet.getRange(cell.getRow(), delCol).setValue(when);
+      return json_({
+        ok: true,
+        deleted: when ? Utilities.formatDate(when, Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm") : ""
+      });
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (err) {
+    return json_({ ok: false, error: err.message });
+  }
+}
+
+// POST { action: "rsvpHostAdd", slug, token, name, attending ("yes" | "no" | "other"), reply,
+//        guests, answers, email, phone, note }: the host types in a reply (mailed card, phone call…).
+// Same checks as a guest's reply, except nothing but the name is required, and it works after
+// the deadline or when the page is closed.
+function handleRsvpHostAdd_(o) {
+  try {
+    const ev = rsvpHostEvent_(o);
+    const slug = String(ev.Slug);
+    const s = ev.settings;
+
+    const name = String(o.name || "").trim().replace(/\s+/g, " ").slice(0, 120);
+    if (!name) throw new Error("Please enter the guest's name.");
+
+    const attending = o.attending === true || o.attending === "yes";
+    const other = !attending && o.attending === "other";
+    const reply = String(o.reply || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    const questions = rsvpEventQuestions_(s, rsvpDefaults_());
+    const answers = rsvpAnswers_(o.answers, questions, attending, true);
+
+    let guests = 0;
+    if (attending) {
+      const heads = questions.filter(q => q.countsGuests);
+      guests = heads.length
+        ? heads.reduce((n, q) => n + (Number(answers[q.id]) || 0), 0)
+        : Math.round(Number(o.guests));
+      if (!isFinite(guests) || guests < 1) guests = 1;   // not filled in: counts as one
+      guests = Math.min(guests, 9999);
+    }
+
+    const email = String(o.email || "").trim().slice(0, 200);
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("Please check the email address.");
+    const phone = String(o.phone || "").trim().slice(0, 40);
+    const note = String(o.note || "").trim().slice(0, 1000);
+
+    const row = [
+      new Date(), slug, name, attending ? "Yes" : other ? "Other" : "No", guests, "",
+      email, phone, note, Utilities.getUuid().slice(0, 8),
+      Object.keys(answers).length ? JSON.stringify(answers) : "",
+      reply, "", "Host"
+    ];
+    // A leading = + - @ would make the sheet treat the text as a formula.
+    rsvpRepliesSheet_().appendRow(row.map(v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v));
+    return json_({ ok: true, reply: rsvpReplyObject_(row, Session.getScriptTimeZone()) });
   } catch (err) {
     return json_({ ok: false, error: err.message });
   }
@@ -2637,7 +2742,7 @@ function handleRsvpAdminGet_(o) {
       token: String(ev.Token),
       reference: String(ev["Order Reference"] || ""),
       customer: String(ev.Customer || ""),
-      replyCount: replies.length,
+      replyCount: replies.filter(r => !r.deleted).length,
       defaults: rsvpDefaults_()
     });
   } catch (err) {
