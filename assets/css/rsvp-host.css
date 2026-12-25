@@ -1,14 +1,20 @@
 /* The host's RSVP dashboard (rsvp-host/index.html). Loaded after site.css. */
 
-.host-body { background: var(--cream); }
-.host [hidden] { display: none !important; }   /* site.css gives labels a display that would beat [hidden] */
-
-.host {
+.host-body {
     --host-green: #2f7a4b;
     --host-green-bg: #e9f2ec;
     --host-rose: #a2493f;
     --host-rose-bg: #f6e8e5;
     --host-soft: #f6f2ea;
+    --host-row-line: #efe9df;
+    --host-hover: #fcfaf6;
+    --host-foot: #fbf8f2;
+    background: var(--cream);
+}
+/* site.css gives labels a display that would beat [hidden] */
+.host [hidden], .host-dialog [hidden], .host-toast[hidden] { display: none !important; }
+
+.host {
     max-width: 1240px;
     margin: 0 auto;
     padding: clamp(32px, 5vw, 56px) clamp(16px, 4vw, 28px) 80px;
@@ -172,8 +178,8 @@
 .host-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .host-table th, .host-table td { padding: 12px 14px; text-align: start; vertical-align: top; }
 .host-table thead tr:first-child th { padding-bottom: 6px; }
-.host-table tbody tr { border-top: 1px solid #efe9df; }
-.host-table tbody tr:hover { background: #fcfaf6; }
+.host-table tbody tr { border-top: 1px solid var(--host-row-line); }
+.host-table tbody tr:hover { background: var(--host-hover); }
 
 .host-sort {
     display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0; background: none; cursor: pointer;
@@ -218,7 +224,7 @@
 }
 
 /* Totals row */
-.host-table tfoot tr { border-top: 2px solid var(--line); background: #fbf8f2; }
+.host-table tfoot tr { border-top: 2px solid var(--line); background: var(--host-foot); }
 .host-table tfoot td { padding-top: 12px; padding-bottom: 14px; vertical-align: top; }
 .host-table tfoot strong { font: 600 18px/1.1 "Cormorant Garamond", serif; color: var(--navy); }
 .host-table tfoot small { display: block; font-size: 11px; line-height: 1.6; color: var(--muted); white-space: nowrap; }
@@ -243,129 +249,215 @@
     .host-toolbar-end { margin-left: 0; }
 }
 
-@media (prefers-reduced-motion: reduce) {
-    .host-switch-track, .host-switch-track::after, .host-btn { transition: none; }
-}
-/* ── Trash, restore and "Add reply" (append to the end of rsvp-host.css) ── */
-
+/* ---- Small labels used in several places ---- */
 .host-sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
-
-/* Trash switch in the toolbar */
-.host-trash-btn { gap: 6px; }
-.host-trash-btn.is-active { background: #1e293b; color: #fff; border-color: #1e293b; }
-.host-trash-count {
-  min-width: 1.4em; padding: 0 5px; border-radius: 999px;
-  background: rgba(0, 0, 0, .08); font-size: 12px; line-height: 1.5; text-align: center;
-}
-.host-trash-note { font-size: 13px; opacity: .75; }
-.host-card.is-trash .host-table tbody tr { background: rgba(180, 35, 24, .03); }
-
-/* The per-row action column: pinned to the right edge, so the trash button shows
-   even when the table is wider than the screen and scrolls sideways. */
-.host-cell-act {
-  width: 1%; white-space: nowrap; text-align: end;
-  position: sticky; inset-inline-end: 0; z-index: 1;
-  background: #fff;
-  box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .15);
-}
-[dir="rtl"] .host-cell-act { box-shadow: 8px 0 8px -8px rgba(0, 0, 0, .15); }
-.host-row-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-width: 32px; height: 32px; padding: 0 8px;
-  border: 1px solid rgba(0, 0, 0, .15); border-radius: 8px;
-  background: transparent; color: inherit; cursor: pointer; opacity: .8;
-  font: inherit; font-size: 13px;
-}
-.host-row-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.host-row-btn:hover, .host-row-btn:focus-visible { opacity: 1; background: rgba(180, 35, 24, .08); color: #b42318; }
-.host-row-btn.is-restore { opacity: 1; border-color: currentColor; }
-.host-row-btn.is-restore:hover { background: rgba(0, 0, 0, .05); color: inherit; }
-.host-row-btn:disabled { opacity: .3; cursor: default; }
-
 .host-added-tag {
-  margin-inline-start: 6px; padding: 1px 6px; border-radius: 999px;
-  background: rgba(30, 41, 59, .08); font-size: 11px; font-weight: 500; white-space: nowrap;
-}
-/* ── Trash, restore and "Add reply" (append to the end of rsvp-host.css) ── */
-
-.host-sr-only {
-  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
-  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px;
+    background: var(--host-soft); font-size: 9px; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: #7b6745; vertical-align: 1px; white-space: nowrap;
 }
 
-/* Trash switch in the toolbar */
-.host-trash-btn { gap: 6px; }
-.host-trash-btn.is-active { background: #1e293b; color: #fff; border-color: #1e293b; }
-.host-trash-count {
-  min-width: 1.4em; padding: 0 5px; border-radius: 999px;
-  background: rgba(0, 0, 0, .08); font-size: 12px; line-height: 1.5; text-align: center;
+/* ---- New since the last visit ---- */
+.host-new {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+    margin: 28px 0 -12px; padding: 12px 16px;
+    background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--gold);
+    font-size: 13px; color: var(--ink);
 }
-.host-trash-note { font-size: 13px; opacity: .75; }
-.host-card.is-trash .host-table tbody tr { background: rgba(180, 35, 24, .03); }
+.host-new-dot {
+    display: inline-block; flex: none; width: 7px; height: 7px; margin-right: 8px; border-radius: 50%;
+    background: var(--gold); vertical-align: 2px;
+}
+.host-new .host-new-dot { margin-right: 0; }
+.host-table tr.is-new td { background: #fdf9ef; }
 
-/* The per-row action column: pinned to the right edge, so the trash button shows
-   even when the table is wider than the screen and scrolls sideways. */
-.host-cell-act {
-  width: 1%; white-space: nowrap; text-align: end;
-  position: sticky; inset-inline-end: 0; z-index: 1;
-  background: #fff;
-  box-shadow: -8px 0 8px -8px rgba(0, 0, 0, .15);
+/* ---- Who hasn't replied (the host's own guest list) ---- */
+.host-guests { margin: 0 0 28px; padding: 18px 20px 14px; }
+.host-guests-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+.host-guests .host-guests-title {
+    margin: 0; font: 700 10px/1.4 "DM Sans", sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--gold);
 }
-[dir="rtl"] .host-cell-act { box-shadow: 8px 0 8px -8px rgba(0, 0, 0, .15); }
+.host-guests-tools { display: inline-flex; align-items: center; gap: 14px; }
+.host-guests-empty {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px;
+    margin-top: 14px; padding: 16px 18px; border: 1px dashed var(--line); background: #fdfbf7;
+}
+.host-guests-empty p { margin: 0; max-width: 560px; font-size: 13px; color: var(--muted); }
+
+.host-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 14px 0 4px; }
+.host-tab {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 4px 4px 4px 12px; border: 0; border-radius: 999px;
+    background: var(--host-soft); color: var(--ink);
+    font: 12px "DM Sans", sans-serif; cursor: pointer;
+}
+.host-tab b {
+    min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #fff;
+    font-weight: 600; text-align: center; color: var(--navy);
+}
+.host-tab:hover { background: #efe8dc; }
+.host-tab.is-active { background: var(--navy); color: #fff; }
+.host-tab.is-active b { background: rgba(255, 255, 255, .16); color: #fff; }
+.host-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+
+.host-guest-list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; }
+.host-guest {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    margin: 0; padding: 11px 2px; border-top: 1px solid var(--host-row-line);
+}
+.host-guest:first-child { border-top: 0; }
+.host-guest-who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; }
+.host-guest-name { font-size: 14px; font-weight: 600; color: var(--navy); }
+.host-guest-who > small { font-size: 12px; color: var(--muted); }
+.host-guest-how { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.host-guest-acts { display: flex; flex: none; gap: 6px; }
+.host-guest-acts .host-link,
 .host-row-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-width: 32px; height: 32px; padding: 0 8px;
-  border: 1px solid rgba(0, 0, 0, .15); border-radius: 8px;
-  background: transparent; color: inherit; cursor: pointer; opacity: .8;
-  font: inherit; font-size: 13px;
+    display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+    height: 28px; padding: 0 10px;
+    border: 1px solid var(--line); background: var(--paper); color: var(--navy);
+    font: 600 10px "DM Sans", sans-serif; letter-spacing: .06em; text-transform: uppercase;
+    text-decoration: none; white-space: nowrap; cursor: pointer;
+    transition: border-color .15s ease, background .15s ease, color .15s ease;
 }
-.host-row-btn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.host-row-btn + .host-row-btn { margin-inline-start: 6px; }
-.host-row-btn:hover, .host-row-btn:focus-visible { opacity: 1; background: rgba(0, 0, 0, .05); }
-.host-row-btn.is-delete:hover, .host-row-btn.is-delete:focus-visible { background: rgba(180, 35, 24, .08); color: #b42318; }
-.host-row-btn.is-restore { opacity: 1; border-color: currentColor; }
-.host-row-btn.is-restore:hover { background: rgba(0, 0, 0, .05); color: inherit; }
-.host-row-btn:disabled { opacity: .3; cursor: default; }
+.host-guest-acts .host-link:hover { border-color: var(--gold); }
+.host-guest-empty { padding: 14px 2px; font-size: 13px; color: var(--muted); }
+.host-guests-foot { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
 
-.host-added-tag {
-  margin-inline-start: 6px; padding: 1px 6px; border-radius: 999px;
-  background: rgba(30, 41, 59, .08); font-size: 11px; font-weight: 500; white-space: nowrap;
+/* ---- Toolbar: trash and phone sort ---- */
+.host-trash-btn.is-active { background: var(--navy); border-color: var(--navy); color: #fff; }
+.host-trash-count {
+    min-width: 18px; padding: 1px 6px; border-radius: 999px; box-sizing: border-box;
+    background: var(--host-soft); color: var(--navy); font-size: 10px; text-align: center; letter-spacing: 0;
+}
+.host-trash-note { font-size: 12px; color: var(--muted); }
+.host-card.is-trash .host-table tbody tr { background: #fdf8f6; }
+
+.host-mobile-only { display: none; }
+.host-sort-mobile {
+    margin: 0; padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+    background-color: var(--host-soft); color: var(--ink); font: 12px "DM Sans", sans-serif;
 }
 
-/* "Add reply" dialog */
+/* ---- Row buttons (edit / delete / restore) ----
+   The column is pinned to the right edge, so the buttons show even when the table scrolls sideways. */
+.host-cell-act {
+    width: 1%; white-space: nowrap; text-align: end !important;
+    position: sticky; right: 0; z-index: 1;
+    background: var(--paper);
+    box-shadow: -10px 0 10px -10px rgba(0, 0, 0, .14);
+}
+.host-table tbody tr:hover .host-cell-act { background: var(--host-hover); }
+.host-table tr.is-new .host-cell-act { background: #fdf9ef; }
+.host-card.is-trash .host-table tbody .host-cell-act { background: #fdf8f6; }
+.host-table tfoot .host-cell-act { background: var(--host-foot); }
+.host-row-btn + .host-row-btn { margin-left: 6px; }
+.host-row-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.host-row-btn:hover { border-color: var(--gold); }
+.host-row-btn.is-delete:hover { border-color: var(--host-rose); color: var(--host-rose); background: var(--host-rose-bg); }
+.host-row-btn.is-restore { border-color: var(--navy); }
+.host-row-btn.is-restore:hover { background: var(--navy); color: #fff; }
+.host-row-btn:disabled { opacity: .4; cursor: wait; }
+
+/* ---- Dialogs: add / edit a reply, the guest list ---- */
 .host-dialog {
-  width: min(520px, calc(100vw - 24px)); max-height: calc(100vh - 32px);
-  padding: 0; border: none; border-radius: 14px;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, .25);
+    width: min(540px, calc(100vw - 24px)); max-height: calc(100vh - 32px);
+    padding: 0; border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+    box-shadow: 0 24px 60px rgba(26, 38, 56, .22);
 }
-.host-dialog::backdrop { background: rgba(15, 23, 42, .45); }
-.host-dialog form { display: flex; flex-direction: column; gap: 12px; padding: 22px; }
-.host-dialog h2 { margin: 0; font-size: 20px; }
-.host-dialog-note { margin: 0; font-size: 14px; opacity: .75; }
-.host-dialog .host-error:empty { display: none; }
-.host-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.host-dialog::backdrop { background: rgba(26, 38, 56, .45); }
+.host-dialog form { display: flex; flex-direction: column; gap: 14px; padding: 26px 28px 24px; }
+.host-dialog h2 { margin: 0; font: 500 32px/1.1 "Cormorant Garamond", serif; color: var(--navy); }
+.host-dialog-note { margin: 0; font-size: 13px; color: var(--muted); }
+.host-dialog .host-error { margin: 0; }
+.host-dialog-actions {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px;
+    margin-top: 4px; padding-top: 16px; border-top: 1px solid var(--line);
+}
+.host-add-done {
+    margin: 0; padding: 9px 12px; border-left: 3px solid var(--host-green);
+    background: var(--host-green-bg); color: var(--host-green); font-size: 12px; font-weight: 600;
+}
 
-.host-form { display: flex; flex-direction: column; gap: 12px; }
-.host-field { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; border: 0; min-width: 0; }
-.host-field[hidden] { display: none; }
-.host-field > label, .host-field > legend { font-size: 13px; font-weight: 600; padding: 0; }
-.host-field input:not([type="checkbox"]), .host-field select, .host-field textarea {
-  width: 100%; box-sizing: border-box; padding: 8px 10px;
-  border: 1px solid rgba(0, 0, 0, .2); border-radius: 8px; font: inherit; background: #fff;
+.host-form { display: flex; flex-direction: column; gap: 14px; }
+.host-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.host-field > label, .host-field > legend {
+    display: block; margin: 0; padding: 0;
+    font: 700 10px/1.4 "DM Sans", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted);
+}
+.host-field input:not([type="checkbox"]), .host-field select, .host-field textarea, .host-list-text {
+    width: 100%; box-sizing: border-box; margin: 0; padding: 9px 11px;
+    border: 1px solid var(--line); border-radius: 6px; background: var(--cream);
+    color: var(--ink); font: 14px "DM Sans", sans-serif;
+}
+.host-field input:focus, .host-field select:focus, .host-field textarea:focus, .host-list-text:focus {
+    outline: none; border-color: var(--gold); background: #fff;
 }
 .host-field textarea { resize: vertical; }
-.host-field-group { gap: 6px; }
-.host-check { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 400; }
+.host-field-group { gap: 7px; }
+.host-check { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 14px; color: var(--ink); cursor: pointer; }
+.host-check input { margin: 0; accent-color: var(--navy); }
 
-/* "Moved to trash · Undo" message */
+.host-list-text { min-height: 230px; resize: vertical; line-height: 1.5; }
+.host-list-actions .host-link { font-size: 12px; }
+.host-spacer { flex: 1; }
+.host-file { cursor: pointer; }
+
+/* ---- "Moved to trash · Undo" ---- */
 .host-toast {
-  position: fixed; inset-inline: 0; bottom: 20px; z-index: 50;
-  display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100vw - 24px);
-  margin: 0 auto; padding: 10px 16px; border-radius: 10px;
-  background: #1e293b; color: #fff; font-size: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, .2);
+    position: fixed; left: 0; right: 0; bottom: 22px; z-index: 50;
+    display: flex; align-items: center; gap: 16px;
+    width: max-content; max-width: calc(100vw - 24px); margin: 0 auto; padding: 11px 18px;
+    background: var(--navy); color: #fff; font-size: 13px;
+    box-shadow: 0 10px 28px rgba(26, 38, 56, .25);
 }
-.host-toast[hidden] { display: none; }
-.host-toast-undo { border: 0; background: none; color: #fde68a; font: inherit; font-weight: 600; cursor: pointer; padding: 0; }
+.host-toast-undo {
+    padding: 0; border: 0; background: none; color: var(--gold); cursor: pointer;
+    font: 700 11px "DM Sans", sans-serif; letter-spacing: .08em; text-transform: uppercase;
+}
+
+/* ---- Phones: one card per reply ---- */
+@media (max-width: 760px) {
+    .host-mobile-only { display: revert; }
+    .host-guest { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .host-dialog form { padding: 22px 18px 18px; }
+    .host-dialog-actions .host-btn { flex: 1 1 auto; justify-content: center; }
+
+    .host-table-wrap { overflow: visible; }
+    .host-table, .host-table tbody, .host-table tfoot, .host-table tr { display: block; width: auto; }
+    .host-table thead { display: none; }
+    .host-table tbody tr, .host-table tfoot tr {
+        margin: 10px 12px; padding: 12px 14px; border: 1px solid var(--line); background: var(--paper);
+    }
+    .host-table tbody tr:hover { background: var(--paper); }
+    .host-table tfoot tr { background: var(--host-foot); }
+    .host-table td {
+        display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px;
+        padding: 4px 0; text-align: start !important;
+    }
+    .host-table td::before {
+        content: attr(data-label); flex: 0 0 36%;
+        font: 700 9px/1.6 "DM Sans", sans-serif; letter-spacing: .12em; text-transform: uppercase;
+        color: var(--muted); overflow-wrap: anywhere;
+    }
+    .host-table td.is-blank { display: none; }
+    .host-table td.host-cell-name { padding-bottom: 8px; font-size: 15px; }
+    .host-table td.host-cell-name::before,
+    .host-table td.host-cell-act::before,
+    .host-table tr.host-empty td::before { content: none; display: none; }
+    .host-table tr.host-empty { border: 0; background: none; }
+    .host-cell-note { max-width: none; }
+    .host-cell-act {
+        position: static; justify-content: flex-end; width: auto;
+        margin-top: 6px; padding-top: 10px !important; border-top: 1px solid var(--host-row-line);
+        background: none !important; box-shadow: none;
+    }
+    .host-table tfoot small { white-space: normal; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .host-switch-track, .host-switch-track::after, .host-btn, .host-row-btn, .host-guest-acts .host-link { transition: none; }
+}

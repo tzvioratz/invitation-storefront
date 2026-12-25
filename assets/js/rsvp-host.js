@@ -191,9 +191,10 @@ function drawGuests(list) {
     $("#hostGuestsCopy").hidden = !waiting.length;
     $("#hostGuestsEdit").textContent = list.length ? "Edit list" : "Add guest list";
 
-    const tabs = [["waiting", `Not replied (${waiting.length})`], ["done", `Replied (${done.length})`]];
-    $("#hostGuestTabs").replaceChildren(...tabs.map(([id, label]) => {
-        const b = el("button", label, "host-tab" + (guestTab === id ? " is-active" : ""));
+    const tabs = [["waiting", "Not replied", waiting.length], ["done", "Replied", done.length]];
+    $("#hostGuestTabs").replaceChildren(...tabs.map(([id, label, n]) => {
+        const b = el("button", null, "host-tab" + (guestTab === id ? " is-active" : ""));
+        b.append(label, el("b", String(n)));
         b.type = "button";
         b.setAttribute("role", "tab");
         b.setAttribute("aria-selected", String(guestTab === id));
