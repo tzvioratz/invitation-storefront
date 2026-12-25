@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Corinthia"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Corinthia:wght@400&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Corinthia:wght@400&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<g transform="rotate(-14.75 14.89 103.83)">
+  <text x="14.89" y="103.83" font-family="'Corinthia', cursive" font-size="84" font-weight="400" font-style="normal" fill="#231F20" text-anchor="start">Moshe</text>
+  <text x="68.9" y="149.84" font-family="'Corinthia', cursive" font-size="54" font-weight="400" font-style="normal" fill="#231F20" text-anchor="start">and</text>
+  <text x="111.7" y="213.83" font-family="'Corinthia', cursive" font-size="84" font-weight="400" font-style="normal" fill="#231F20" text-anchor="start">Tzipi</text>
+  <text x="104.9" y="272.84" font-family="'Corinthia', cursive" font-size="84" font-weight="400" font-style="normal" fill="#231F20" text-anchor="start">Berger</text>
+</g>
+</svg>

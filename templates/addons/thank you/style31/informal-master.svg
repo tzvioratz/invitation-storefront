@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Josefin Sans"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@600&amp;display=swap"
+    data-font-weight="600"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Pinyon Script"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Pinyon+Script&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Josefin+Sans:wght@600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Pinyon+Script&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<text x="174.96" y="214.16" xml:space="preserve" font-family="'Josefin Sans', sans-serif" font-size="19" font-weight="600" font-style="normal" fill="#231F20" text-anchor="middle"><tspan>Moshe</tspan><tspan font-family="'Pinyon Script', cursive" font-size="50" font-weight="400" word-spacing="-5"> &amp; </tspan><tspan>Tzipi</tspan><tspan> Berger</tspan></text>
+</svg>

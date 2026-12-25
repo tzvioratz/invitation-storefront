@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Cormorant Garamond"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;500&amp;display=swap"
+    data-font-weight="300"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Cormorant Garamond"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;500&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;500&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<text x="170.13" y="122.02" font-family="'Cormorant Garamond', serif" font-size="42.11" font-weight="300" font-style="normal" fill="#231F20" text-anchor="end">M</text>
+<line x1="176.50" y1="82.62" x2="176.50" y2="137.88" stroke="#231F20" stroke-width="1.2"/>
+<text x="180.19" y="122.02" font-family="'Cormorant Garamond', serif" font-size="42.11" font-weight="300" font-style="normal" fill="#231F20" text-anchor="start">T</text>
+<text x="179.93" y="222.46" xml:space="preserve" font-family="'Cormorant Garamond', serif" font-size="14" font-weight="500" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="0.56"><tspan>MOSHE</tspan><tspan> AND </tspan><tspan>TZIPI</tspan><tspan> BERGER</tspan></text>
+</svg>

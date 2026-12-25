@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Italianno"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Italianno&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Mukta"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Mukta:wght@300&amp;display=swap"
+    data-font-weight="300"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Italianno&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Mukta:wght@300&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<text x="204.2" y="184.7" xml:space="preserve" font-family="'Italianno', cursive" font-size="52" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle"><tspan>Moshe</tspan><tspan> &amp; </tspan><tspan>Tzipi</tspan></text>
+<line x1="121.38" y1="197.44" x2="285.25" y2="197.44" stroke="#231F20" stroke-width="0.4"/>
+<text x="208.88" y="223.7" font-family="'Mukta', sans-serif" font-size="18" font-weight="300" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="9.35">BERGER</text>
+</svg>

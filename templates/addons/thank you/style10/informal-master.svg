@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Alegreya Sans SC"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Alegreya+Sans+SC:wght@400&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Pinyon Script"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Pinyon+Script&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Alegreya+Sans+SC:wght@400&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Pinyon+Script&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<text x="194.6" y="226.9" font-family="'Pinyon Script', cursive" font-size="100" font-weight="400" font-style="normal" fill="#BDBCBC" text-anchor="middle">B</text>
+<text x="175.5" y="210.44" xml:space="preserve" font-family="'Alegreya Sans SC', sans-serif" font-size="26" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle"><tspan>Moshe</tspan><tspan> and </tspan><tspan>Tzipi</tspan><tspan> Berger</tspan></text>
+</svg>

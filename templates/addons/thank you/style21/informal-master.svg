@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Oswald"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Oswald:wght@300&amp;display=swap"
+    data-font-weight="300"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Oswald:wght@300&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<line x1="65.30" y1="122.94" x2="85.80" y2="122.94" stroke="#231F20" stroke-width="0.4"/>
+<text x="176.8" y="128.53" xml:space="preserve" font-family="'Oswald', sans-serif" font-size="21" font-weight="300" font-style="normal" fill="#231F20" text-anchor="middle"><tspan>MOSHE</tspan><tspan> AND </tspan><tspan>TZIPI</tspan><tspan> BERGER</tspan></text>
+<line x1="267.80" y1="122.94" x2="288.30" y2="122.94" stroke="#231F20" stroke-width="0.4"/>
+</svg>

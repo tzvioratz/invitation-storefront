@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252" data-flow-top="26" data-flow-bottom="226">
+<metadata>
+  <font-declaration
+    data-font-family="Playpen Sans Hebrew"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Playpen+Sans+Hebrew:wght@400&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Playpen+Sans+Hebrew:wght@400&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<g><path d="M 30.75 19.50 L 30.75 26.75 L 24.25 26.75 L 24.25 24.25 L 26.75 24.25 L 26.75 30.75 L 18.75 30.75 L 18.75 219.81 L 26.75 219.81 L 26.75 226.31 L 24.25 226.31 L 24.25 223.81 L 30.75 223.81 L 30.75 231.81 L 320.25 231.81 L 320.25 223.81 L 326.75 223.81 L 326.75 226.31 L 324.25 226.31 L 324.25 219.81 L 332.25 219.81 L 332.25 30.75 L 324.25 30.75 L 324.25 24.25 L 326.75 24.25 L 326.75 26.75 L 320.25 26.75 L 320.25 18.75 L 30.75 18.75 Z" fill="none" stroke="#231F20" stroke-width="1.5" stroke-linejoin="miter" stroke-miterlimit="4"/><path d="M 32.75 20.75 L 32.75 28.75 L 22.25 28.75 L 22.25 22.25 L 28.75 22.25 L 28.75 32.75 L 20.75 32.75 L 20.75 217.81 L 28.75 217.81 L 28.75 228.31 L 22.25 228.31 L 22.25 221.81 L 32.75 221.81 L 32.75 229.81 L 318.25 229.81 L 318.25 221.81 L 328.75 221.81 L 328.75 228.31 L 322.25 228.31 L 322.25 217.81 L 330.25 217.81 L 330.25 32.75 L 322.25 32.75 L 322.25 22.25 L 328.75 22.25 L 328.75 28.75 L 318.25 28.75 L 318.25 20.75 Z" fill="none" stroke="#231F20" stroke-width="0.501" stroke-linejoin="miter" stroke-miterlimit="4"/></g>
+<text x="175.6" y="136.62" xml:space="preserve" font-family="'Playpen Sans Hebrew', sans-serif" font-size="28" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" direction="rtl" data-block="names"><tspan id="heb_informal_chosson" data-field="heb_informal_chosson" data-label="Chosson's Name" data-required="true">משה</tspan><tspan id="heb_informal_names_connector" data-field="heb_informal_names_connector" data-label="Names Connector" data-editor-hidden="true" data-name="false"> ו</tspan><tspan id="heb_informal_kallah" data-field="heb_informal_kallah" data-label="Kallah's Name" data-required="true">ציפי</tspan><tspan id="heb_informal_surname" data-field="heb_informal_surname" data-label="Family Name"> בערגער</tspan></text>
+</svg>

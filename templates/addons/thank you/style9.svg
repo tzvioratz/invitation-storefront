@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252" data-flow-top="24" data-flow-bottom="228">
+<metadata>
+  <font-declaration
+    data-font-family="Cormorant Garamond"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<path d="M 30.50 18.50 C 30.50 18.50 18.50 18.50 18.50 30.50 L 18.50 221.50 C 18.50 221.50 18.50 233.50 30.50 233.50 L 320.50 233.50 C 320.50 233.50 332.50 233.50 332.50 221.50 L 332.50 30.50 C 332.50 30.50 332.50 18.50 320.50 18.50 Z" fill="none" stroke="#231F20" stroke-width="1" stroke-linejoin="miter" stroke-miterlimit="4"/>
+<text x="175.5" y="130.84" xml:space="preserve" font-family="'Cormorant Garamond', serif" font-size="15" font-weight="500" font-style="normal" fill="#231F20" text-anchor="middle" data-block="names"><tspan id="eng_informal_chosson" data-field="eng_informal_chosson" data-label="Chosson's Name" data-required="true">MOSHE</tspan><tspan id="eng_informal_names_connector" data-field="eng_informal_names_connector" data-label="Names Connector" data-editor-hidden="true" data-name="false"> AND </tspan><tspan id="eng_informal_kallah" data-field="eng_informal_kallah" data-label="Kallah's Name" data-required="true">TZIPI</tspan><tspan id="eng_informal_surname" data-field="eng_informal_surname" data-label="Family Name"> BERGER</tspan></text>
+</svg>

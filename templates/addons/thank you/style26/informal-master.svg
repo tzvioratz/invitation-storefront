@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Montserrat"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Montserrat:wght@300&amp;display=swap"
+    data-font-weight="300"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Montserrat:wght@300&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<line x1="62.64" y1="199.94" x2="287.64" y2="199.94" stroke="#231F20" stroke-width="1"/>
+<text x="175.5" y="219.05" xml:space="preserve" font-family="'Montserrat', sans-serif" font-size="14.6" font-weight="300" font-style="normal" fill="#231F20" text-anchor="middle"><tspan>MOSHE</tspan><tspan> AND </tspan><tspan>TZIPI</tspan><tspan> BERGER</tspan></text>
+<line x1="66.06" y1="230.00" x2="291.06" y2="230.00" stroke="#231F20" stroke-width="1"/>
+</svg>

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252" data-flow-top="4" data-flow-bottom="250">
+<metadata>
+  <font-declaration
+    data-font-family="Corinthia"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Corinthia:wght@400&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Corinthia:wght@400&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<g transform="rotate(-14.75 14.89 103.83)">
+  <text id="eng_informal_chosson" data-field="eng_informal_chosson" data-label="Chosson's Name" data-required="true" x="14.89" y="103.83" font-family="'Corinthia', cursive" font-size="84" font-weight="400" font-style="normal" fill="#231F20" text-anchor="start" data-block="names">Moshe</text>
+  <text id="eng_informal_names_connector" data-field="eng_informal_names_connector" data-label="Names Connector" data-editor-hidden="true" data-name="false" x="68.9" y="149.84" font-family="'Corinthia', cursive" font-size="54" font-weight="400" font-style="normal" fill="#231F20" text-anchor="start" data-block="names">and</text>
+  <text id="eng_informal_kallah" data-field="eng_informal_kallah" data-label="Kallah's Name" data-required="true" x="111.7" y="213.83" font-family="'Corinthia', cursive" font-size="84" font-weight="400" font-style="normal" fill="#231F20" text-anchor="start" data-block="names">Tzipi</text>
+  <text id="eng_informal_surname" data-field="eng_informal_surname" data-label="Family Name" x="104.9" y="272.84" font-family="'Corinthia', cursive" font-size="84" font-weight="400" font-style="normal" fill="#231F20" text-anchor="start" data-block="names">Berger</text>
+</g>
+</svg>

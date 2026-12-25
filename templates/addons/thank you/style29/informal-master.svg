@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Monsieur La Doulaise"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Monsieur+La+Doulaise&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Poppins"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Poppins:wght@500&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Monsieur+La+Doulaise&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Poppins:wght@500&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<text x="77.7" y="206.75" font-family="'Monsieur La Doulaise', cursive" font-size="100" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle">B</text>
+<text x="114.95" y="228.72" xml:space="preserve" font-family="'Poppins', sans-serif" font-size="12.5" font-weight="500" font-style="normal" fill="#231F20" text-anchor="start" letter-spacing="1.2"><tspan>MOSHE</tspan><tspan> AND </tspan><tspan>TZIPI</tspan><tspan> BERGER</tspan></text>
+</svg>

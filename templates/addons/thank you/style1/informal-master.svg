@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252">
+<metadata>
+  <font-declaration
+    data-font-family="Cormorant SC"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@600&amp;display=swap"
+    data-font-weight="600"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+SC:wght@600&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<path d="M 85.50 225.00 H 27.00 V 27.00 H 324.00 V 225.00 H 265.50" fill="none" stroke="#231F20" stroke-width="1" stroke-linejoin="miter" stroke-miterlimit="4"/>
+<text x="175.98" y="227.98" xml:space="preserve" font-family="'Cormorant SC', serif" font-size="12.7" font-weight="600" font-style="normal" fill="#231F20" text-anchor="middle" letter-spacing="0.96"><tspan>Moshe</tspan><tspan> and </tspan><tspan>Tzipi</tspan><tspan> Berger</tspan></text>
+</svg>

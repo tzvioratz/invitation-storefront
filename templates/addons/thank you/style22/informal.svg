@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252" data-flow-top="30" data-flow-bottom="238">
+<metadata>
+  <font-declaration
+    data-font-family="David Libre"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=David+Libre:wght@400&amp;display=swap"
+    data-font-weight="400"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=David+Libre:wght@400&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<path d="M 99.10 229.54 H 23.36 V 22.46 H 327.28 V 229.54 H 252.10" fill="none" stroke="#231F20" stroke-width="1" stroke-linejoin="miter" stroke-miterlimit="4"/>
+<text x="175.6" y="227.17" xml:space="preserve" font-family="'David Libre', serif" font-size="16" font-weight="400" font-style="normal" fill="#231F20" text-anchor="middle" direction="rtl" letter-spacing="0.96" data-block="names"><tspan id="heb_informal_chosson" data-field="heb_informal_chosson" data-label="Chosson's Name" data-required="true">משה</tspan><tspan id="heb_informal_names_connector" data-field="heb_informal_names_connector" data-label="Names Connector" data-editor-hidden="true" data-name="false"> ו</tspan><tspan id="heb_informal_kallah" data-field="heb_informal_kallah" data-label="Kallah's Name" data-required="true">ציפי</tspan><tspan id="heb_informal_surname" data-field="heb_informal_surname" data-label="Family Name"> בערגער</tspan></text>
+</svg>

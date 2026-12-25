@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="4.875in" height="3.5in" viewBox="0 0 351 252" data-flow-top="26" data-flow-bottom="226">
+<metadata>
+  <font-declaration
+    data-font-family="Frank Ruhl Libre"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@900&amp;display=swap"
+    data-font-weight="900"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@900&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="351" height="252" fill="#FFFFFF"/>
+<g><path d="M 30.62 18.62 L 18.25 30.98 L 18.25 221.02 L 30.98 233.75 L 320.02 233.75 L 332.75 221.02 L 332.75 30.98 L 320.02 18.25 L 30.98 18.25 Z" fill="none" stroke="#231F20" stroke-width="0.5" stroke-linejoin="miter" stroke-miterlimit="4"/><path d="M 31.50 19.51 C 27.50 23.51 23.51 27.51 19.51 31.51 L 19.51 220.50 L 31.51 232.49 L 319.50 232.49 L 331.49 220.49 L 331.49 31.50 L 319.49 19.51 C 223.50 19.51 127.50 19.51 31.50 19.51 Z" fill="none" stroke="#231F20" stroke-width="0.5" stroke-linejoin="miter" stroke-miterlimit="4"/><path d="M 32.02 20.75 C 28.26 24.50 24.50 28.26 20.75 32.02 L 20.75 219.98 C 24.50 223.74 28.26 227.50 32.02 231.25 L 318.98 231.25 C 322.74 227.50 326.50 223.74 330.25 219.98 L 330.25 32.02 C 326.50 28.26 322.74 24.50 318.98 20.75 Z" fill="none" stroke="#231F20" stroke-width="0.5" stroke-linejoin="miter" stroke-miterlimit="4"/></g>
+<text x="175.5" y="138" xml:space="preserve" font-family="'Frank Ruhl Libre', serif" font-size="30" font-weight="900" font-style="normal" fill="#231F20" text-anchor="middle" direction="rtl" data-block="names"><tspan id="heb_informal_chosson" data-field="heb_informal_chosson" data-label="Chosson's Name" data-required="true">משה</tspan><tspan id="heb_informal_names_connector" data-field="heb_informal_names_connector" data-label="Names Connector" data-editor-hidden="true" data-name="false"> ו</tspan><tspan id="heb_informal_kallah" data-field="heb_informal_kallah" data-label="Kallah's Name" data-required="true">ציפי</tspan><tspan id="heb_informal_surname" data-field="heb_informal_surname" data-label="Family Name"> בערגער</tspan></text>
+</svg>
