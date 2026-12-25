@@ -1,74 +1,156 @@
 <!doctype html>
+
 <html lang="en">
+
     <head>
+
         <meta charset="utf-8" />
+
         <meta name="viewport" content="width=device-width,initial-scale=1" />
-        <title>Mix &amp; Match · Simchatations</title>
+
+        <title>Mix &amp; Match English and Hebrew Invitation Sides | Simchatations</title>
+        <meta name="description" content="Pair the English side of one design with the Hebrew side of another to create your own Jewish wedding or bar mitzvah invitation with Simchatations." />
+        <link rel="canonical" href="https://simchatations.com/mix/" />
+        <meta property="og:type" content="website" />
+        <meta property="og:site_name" content="Simchatations" />
+        <meta property="og:title" content="Mix &amp; Match English and Hebrew Invitation Sides | Simchatations" />
+        <meta property="og:description" content="Pair the English side of one design with the Hebrew side of another to create your own Jewish wedding or bar mitzvah invitation with Simchatations." />
+        <meta property="og:url" content="https://simchatations.com/mix/" />
+        <meta property="og:image" content="https://simchatations.com/assets/images/hero-invite.jpg" />
+        <meta name="twitter:card" content="summary_large_image" />
+
         <link rel="stylesheet" href="../assets/css/site.css" />
+
         <link rel="stylesheet" href="../assets/css/mix.css" />
+
         <link rel="preconnect" href="https://fonts.googleapis.com" />
+
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+
     </head>
+
     <body>
+
         <header class="site-header">
+
             <a class="brand" href="../index.html"><img src="../assets/images/logo2(small).png" alt="Simchatations"></a>
+
             <nav>
+
                 <a href="../occasions/">Shop Invitations</a>
-                <a href="../howto" >How-To</a>
+
+                <a href="../howto/">How-To</a>
+
                 <a href="../faq/">FAQ</a>
+
                 <a href="../contact/">Contact</a>
+
             </nav>
+
         </header>
 
+
+
         <main class="page-wrap">
+
             <p class="eyebrow">MIX &amp; MATCH</p>
+
             <h1>Pair your two sides.</h1>
+
             <p class="muted mix-intro">
+
                 Choose the English side from one design and the Hebrew side from another, then personalize it.
+
             </p>
 
+
+
             <label class="mix-occasion" hidden>Occasion
+
                 <select id="mixOccasion"></select>
+
             </label>
+
+
 
             <p id="mixMessage" class="message" hidden></p>
 
+
+
             <section class="mix-stage" id="mixStage" hidden aria-label="Your pairing">
+
                 <figure class="mix-side">
+
                     <span class="mix-side-label">English side</span>
+
                     <div class="mix-page" id="preview-english"></div>
+
                     <figcaption class="mix-side-name" id="name-english"></figcaption>
+
                 </figure>
+
                 <figure class="mix-side">
+
                     <span class="mix-side-label">Hebrew side</span>
+
                     <div class="mix-page" id="preview-hebrew"></div>
+
                     <figcaption class="mix-side-name" id="name-hebrew"></figcaption>
+
                 </figure>
+
             </section>
 
+
+
             <div class="mix-summary" id="mixSummary" hidden>
+
                 <div>
+
                     <p class="mix-price" id="mixPrice"></p>
+
                     <p class="muted mix-note" id="mixNote"></p>
+
                 </div>
+
                 <a id="mixCustomize" class="button" href="#">Customize this pairing</a>
+
             </div>
+
+
 
             <div class="mix-pickers" id="mixPickers" hidden>
+
                 <section class="mix-picker">
+
                     <h2>English side</h2>
+
                     <p class="muted">Pick the design for the English side.</p>
+
                     <div class="mix-options" id="picker-english"></div>
+
                 </section>
+
                 <section class="mix-picker">
+
                     <h2>Hebrew side</h2>
+
                     <p class="muted">Pick the design for the Hebrew side.</p>
+
                     <div class="mix-options" id="picker-hebrew"></div>
+
                 </section>
+
             </div>
+
         </main>
 
+
+
         <footer>SIMCHATATIONS</footer>
+
         <script type="module" src="../assets/js/mix-page.js"></script>
+
     </body>
+
 </html>
