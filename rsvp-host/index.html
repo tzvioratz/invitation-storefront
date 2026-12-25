@@ -26,7 +26,7 @@
       <button id="hostRefresh" class="host-btn" type="button" title="Load the newest replies">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>Refresh
       </button>
-      <button id="hostAddOpen" class="host-btn" type="button" title="Add a reply that came by mail or phone">
+      <button id="hostAddOpen" class="host-btn" type="button" title="Add replies that came by mail or phone">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add reply
       </button>
       <button id="hostCopy" class="host-btn" type="button" title="Copy the link guests use to reply">
@@ -44,8 +44,34 @@
   <p id="hostError" class="host-error" role="alert"></p>
 
   <section id="hostBody" hidden>
+    <div id="hostNew" class="host-new" role="status" hidden>
+      <span class="host-new-dot" aria-hidden="true"></span>
+      <span id="hostNewText"></span>
+      <button id="hostNewToggle" class="host-link" type="button"></button>
+    </div>
+
     <div class="host-stats" id="hostStats"></div>
     <div class="host-breakdown" id="hostBreakdown"></div>
+
+    <!-- The host's guest list. Kept only in this browser; never sent anywhere. -->
+    <section class="host-card host-guests" aria-labelledby="hostGuestsTitle">
+      <div class="host-guests-head">
+        <h2 id="hostGuestsTitle">Who hasn't replied</h2>
+        <span class="host-guests-tools">
+          <button id="hostGuestsCopy" class="host-link" type="button" hidden title="Copy the names of everyone who hasn't replied">Copy names</button>
+          <button id="hostGuestsEdit" class="host-btn" type="button">Add guest list</button>
+        </span>
+      </div>
+      <div id="hostGuestsEmpty" class="host-guests-empty">
+        <p>Paste your guest list to see who hasn't replied yet. It's saved only in this browser, on this device, and never sent anywhere.</p>
+        <button id="hostGuestsStart" class="host-btn host-btn-primary" type="button">Add guest list</button>
+      </div>
+      <div id="hostGuestsMain" hidden>
+        <div id="hostGuestTabs" class="host-tabs" role="tablist"></div>
+        <ul id="hostGuestList" class="host-guest-list"></ul>
+        <p class="host-guests-foot">Names are matched to replies automatically. If one was matched wrong, choose "Not them". Saved only in this browser.</p>
+      </div>
+    </section>
 
     <div class="host-card">
       <div class="host-toolbar">
@@ -58,6 +84,12 @@
           <span class="host-switch-track" aria-hidden="true"></span>
           Newest reply per person
         </label>
+        <select id="hostSortMobile" class="host-mobile-only host-sort-mobile" aria-label="Sort">
+          <option value="">Newest first</option>
+          <option value="name:1">Name A–Z</option>
+          <option value="reply:1">By reply</option>
+          <option value="guests:-1">Most guests</option>
+        </select>
         <span id="hostTrashNote" class="host-trash-note" hidden>Deleted replies aren't counted anywhere. Restore one to count it again.</span>
         <span class="host-toolbar-end">
           <button id="hostClear" class="host-link" type="button" hidden>Clear filters</button>
@@ -82,12 +114,30 @@
 <dialog id="hostAdd" class="host-dialog" aria-labelledby="hostAddTitle">
   <form id="hostAddForm">
     <h2 id="hostAddTitle">Add a reply</h2>
-    <p class="host-dialog-note">For guests who replied by mail or phone. Only the name is needed; leave anything you don't know blank.</p>
+    <p id="hostAddNote" class="host-dialog-note"></p>
+    <p id="hostAddDone" class="host-add-done" role="status" hidden></p>
     <div id="hostAddFields" class="host-form"></div>
     <p id="hostAddError" class="host-error" role="alert"></p>
     <div class="host-dialog-actions">
       <button id="hostAddCancel" class="host-btn" type="button">Cancel</button>
+      <button id="hostAddAnother" class="host-btn" type="submit">Add &amp; add another</button>
       <button id="hostAddSave" class="host-btn host-btn-primary" type="submit">Add reply</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="hostList" class="host-dialog" aria-labelledby="hostListTitle">
+  <form id="hostListForm">
+    <h2 id="hostListTitle">Your guest list</h2>
+    <p class="host-dialog-note">One name per line, written the way guests will probably sign their reply. To note how many are invited, add a comma and a number: <em>Cohen family, 4</em>. You can also paste two columns straight from a spreadsheet.</p>
+    <textarea id="hostListText" class="host-list-text" rows="12" dir="auto" spellcheck="false" aria-label="Guest list"></textarea>
+    <p class="host-dialog-note">Saved only in this browser. To use it on another device, download it here and load it there.</p>
+    <div class="host-dialog-actions host-list-actions">
+      <label class="host-link host-file">Load from file<input id="hostListFile" type="file" accept=".txt,.csv,text/plain,text/csv" hidden></label>
+      <button id="hostListDownload" class="host-link" type="button">Download</button>
+      <span class="host-spacer"></span>
+      <button id="hostListCancel" class="host-btn" type="button">Cancel</button>
+      <button class="host-btn host-btn-primary" type="submit">Save list</button>
     </div>
   </form>
 </dialog>

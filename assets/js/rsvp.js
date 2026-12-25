@@ -196,8 +196,41 @@ export const DEFAULT_SETTINGS = {
     message: "",           // text at the top of the page, before the form (e.g. wedding info)
     after: "",             // text at the bottom, after the form (e.g. a registry link)
     questions: [],         // this event's own extra questions (see cleanQuestion)
-    skipDefaults: []       // ids of every-event questions this event doesn't ask
+    skipDefaults: [],      // ids of every-event questions this event doesn't ask
+    choices: []            // the reply choices (see cleanChoices); empty = plain accept / decline
 };
+
+// ---------------------------------------------------------------------------
+// Reply choices: what a guest picks at the top of the form.
+//   [{ label: "Dinner", kind: "yes" }, { label: "Chuppah only", kind: "other" },
+//    { label: "Can't attend", kind: "no" }]
+//   kind: "yes" = coming (counted, asked the "if attending" questions),
+//         "other" = replied but not counted (no questions), "no" = not coming.
+// The guest page sends { attending: kind, reply: label }. When the label is one of the stored
+// choices, the backend takes the kind from here. Same rules as rsvpChoices_() in Code.gs.
+// ---------------------------------------------------------------------------
+
+export const REPLY_KINDS = [["yes", "Coming"], ["other", "Coming, not counted"], ["no", "Not coming"]];
+const KIND_IDS = REPLY_KINDS.map(([k]) => k);
+
+export function cleanChoices(raw) {
+    const out = [], seen = new Set();
+    (Array.isArray(raw) ? raw : []).forEach((c) => {
+        if (!c || typeof c !== "object") return;
+        const label = String(c.label || "").trim().replace(/\s+/g, " ").slice(0, 80);
+        const kind = KIND_IDS.includes(String(c.kind)) ? String(c.kind) : "yes";
+        if (!label || seen.has(label.toLowerCase())) return;
+        seen.add(label.toLowerCase());
+        out.push({ label, kind });
+    });
+    return out.slice(0, 8);
+}
+
+// The choices a page offers: the event's own, or plain accept / decline.
+export function replyChoices(settings) {
+    const own = cleanChoices(settings?.choices);
+    return own.length ? own : [{ label: "Accepts", kind: "yes" }, { label: "Declines", kind: "no" }];
+}
 
 // ---------------------------------------------------------------------------
 // Extra questions
@@ -295,7 +328,8 @@ export function cleanSettings(s) {
         message: String(o.message || "").slice(0, 3000),
         after: String(o.after || "").slice(0, 3000),
         questions,
-        skipDefaults: (Array.isArray(o.skipDefaults) ? o.skipDefaults : []).map(questionId).filter(Boolean).slice(0, 50)
+        skipDefaults: (Array.isArray(o.skipDefaults) ? o.skipDefaults : []).map(questionId).filter(Boolean).slice(0, 50),
+        choices: cleanChoices(o.choices)
     };
 }
 

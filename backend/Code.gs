@@ -2246,8 +2246,9 @@ const RSVP_EVENTS_TAB = "RsvpEvents";
 const RSVP_REPLIES_TAB = "Rsvps";
 const RSVP_PUBLIC_TAB = "RsvpPublic";
 // Columns are found by these header names, so their order doesn't matter and extra columns are ignored.
+// "Archived": when the event's replies were first moved to the RsvpsArchive tab (see rsvpArchiveOld).
 const RSVP_EVENT_HEADERS = ["Slug", "Token", "Created", "Updated", "Order Reference", "Customer",
-  "Title", "Date Text", "Deadline", "Status", "Settings JSON"];
+  "Title", "Date Text", "Deadline", "Status", "Settings JSON", "Archived"];
 // "Reply" is the name of the choice the guest picked when the page offers more than yes/no
 // (e.g. "Dinner", "Chuppah only", "Can't attend"); "Attending" says whether it counts as coming.
 // "Deleted": when the host moved the reply to the trash (blank = not deleted). Restoring clears it.
@@ -2282,6 +2283,10 @@ function rsvpTab_(ss, name, headers) {
 const rsvpPrivate_ = () => SpreadsheetApp.openById(requiredProp_("ORDERS_SPREADSHEET_ID"));
 const rsvpEventsSheet_ = () => rsvpTab_(rsvpPrivate_(), RSVP_EVENTS_TAB, RSVP_EVENT_HEADERS);
 const rsvpRepliesSheet_ = () => rsvpTab_(rsvpPrivate_(), RSVP_REPLIES_TAB, RSVP_REPLY_HEADERS);
+// Replies of events with no activity for RSVP_ARCHIVE_DAYS are moved here, so the Rsvps tab stays small.
+const RSVP_ARCHIVE_TAB = "RsvpsArchive";
+const RSVP_ARCHIVE_DAYS = 120;
+const rsvpArchiveSheet_ = () => rsvpTab_(rsvpPrivate_(), RSVP_ARCHIVE_TAB, RSVP_REPLY_HEADERS);
 const rsvpPublicSheet_ = () => rsvpTab_(
   SpreadsheetApp.openById(requiredProp_("CATALOG_SPREADSHEET_ID")), RSVP_PUBLIC_TAB, RSVP_PUBLIC_HEADERS);
 
@@ -2305,8 +2310,46 @@ function rsvpSettings_(raw) {
     message: String(o.message || "").slice(0, 3000),   // text at the top of the RSVP page
     after: String(o.after || "").slice(0, 3000),       // text at the bottom (e.g. registry link)
     questions: (Array.isArray(o.questions) ? o.questions : []).map(rsvpQuestion_).filter(Boolean).slice(0, 20),
-    skipDefaults: (Array.isArray(o.skipDefaults) ? o.skipDefaults : []).map(rsvpQuestionId_).filter(Boolean).slice(0, 50)
+    skipDefaults: (Array.isArray(o.skipDefaults) ? o.skipDefaults : []).map(rsvpQuestionId_).filter(Boolean).slice(0, 50),
+    choices: rsvpChoices_(o.choices)
   };
+}
+
+// The event's reply choices: [{ label: "Dinner", kind: "yes" }, { label: "Chuppah only", kind: "other" },
+// { label: "Can't attend", kind: "no" }]. kind: "yes" = coming (counted), "other" = not counted,
+// "no" = not coming. Empty = the page's plain accept / decline. Same as cleanChoices() in rsvp.js.
+function rsvpChoices_(raw) {
+  const out = [], seen = [];
+  (Array.isArray(raw) ? raw : []).forEach(c => {
+    if (!c || typeof c !== "object") return;
+    const label = String(c.label || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    const kind = ["yes", "other", "no"].indexOf(String(c.kind)) >= 0 ? String(c.kind) : "yes";
+    if (!label || seen.indexOf(label.toLowerCase()) >= 0) return;
+    seen.push(label.toLowerCase());
+    out.push({ label: label, kind: kind });
+  });
+  return out.slice(0, 8);
+}
+
+// Whether a reply counts as coming / other. When the reply is one of the event's stored choices,
+// the choice decides (not what the page sent).
+function rsvpReplyKind_(o, settings, reply) {
+  const choice = (settings.choices || []).filter(c => c.label === reply)[0];
+  const attending = choice ? choice.kind === "yes" : (o.attending === true || o.attending === "yes");
+  const other = choice ? choice.kind === "other" : (!attending && o.attending === "other");
+  return { attending: attending, other: other };
+}
+
+// Adds one reply row under the script lock (so it can't land while rsvpArchiveOld rewrites the tab).
+function rsvpAppendReply_(row) {
+  const safe = v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v;
+  const lock = LockService.getScriptLock();
+  lock.waitLock(15000);
+  try {
+    rsvpRepliesSheet_().appendRow(row.map(safe));
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // ── Extra questions. Same rules as cleanQuestion() in assets/js/rsvp.js. Keep the two in step. ──
@@ -2537,9 +2580,8 @@ function handleRsvpSubmit_(o) {
 
     // "yes" = coming (counted, asked the "if attending" questions); "no" = not coming;
     // "other" = a choice that isn't a meal yes or a no, e.g. "Chuppah only": not counted, no questions.
-    const attending = o.attending === true || o.attending === "yes";
-    const other = !attending && o.attending === "other";
     const reply = String(o.reply || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    const { attending, other } = rsvpReplyKind_(o, s, reply);
     const questions = rsvpEventQuestions_(s, rsvpDefaults_());
     const answers = rsvpAnswers_(o.answers, questions, attending);
     // Headcount questions (countsGuests) replace "Number attending": their answers add up to it.
@@ -2573,13 +2615,12 @@ function handleRsvpSubmit_(o) {
     if (cache.get(dupKey)) return json_({ ok: true });
     cache.put(dupKey, "1", 60);
 
-    // A leading = + - @ would make the sheet treat a guest's text as a formula.
-    const safe = v => /^[=+\-@]/.test(String(v)) ? "'" + v : v;
-    rsvpRepliesSheet_().appendRow([
-      new Date(), slug, safe(name), attending ? "Yes" : other ? "Other" : "No", guests, safe(meal),
-      safe(email), safe(phone), safe(note), Utilities.getUuid().slice(0, 8),
+    // (rsvpAppendReply_ stores text that starts with = + - @ as plain text, not a formula.)
+    rsvpAppendReply_([
+      new Date(), slug, name, attending ? "Yes" : other ? "Other" : "No", guests, meal,
+      email, phone, note, Utilities.getUuid().slice(0, 8),
       Object.keys(answers).length ? JSON.stringify(answers) : "",
-      safe(reply)
+      reply
     ]);
     return json_({ ok: true });
   } catch (err) {
@@ -2587,13 +2628,46 @@ function handleRsvpSubmit_(o) {
   }
 }
 
-function rsvpReplies_(slug) {
-  const sheet = rsvpRepliesSheet_();
-  if (sheet.getLastRow() < 2) return [];
+// One event's replies, oldest first. ev: its RsvpEvents row (says whether to look in the archive too).
+// Only the Slug column is read in full; then just the block of rows between the event's first and
+// last reply (an event's replies come in over a few weeks, so that block is small).
+function rsvpReplies_(slug, ev) {
   const tz = Session.getScriptTimeZone();
-  return sheet.getRange(2, 1, sheet.getLastRow() - 1, RSVP_REPLY_HEADERS.length).getValues()
-    .filter(r => String(r[1]) === slug)
-    .map(r => rsvpReplyObject_(r, tz));
+  const rows = (ev && ev.Archived ? rsvpRowsFor_(rsvpArchiveSheet_(), slug) : [])
+    .concat(rsvpRowsFor_(rsvpRepliesSheet_(), slug));
+  // A row in both tabs (an archive run stopped halfway) shows once.
+  const seen = {};
+  return rows.map(r => rsvpReplyObject_(r, tz)).reverse()
+    .filter(r => !r.id || !seen[r.id] && (seen[r.id] = true))
+    .reverse();
+}
+
+function rsvpRowsFor_(sheet, slug) {
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const slugs = sheet.getRange(2, 2, last - 1, 1).getValues();
+  let first = -1, end = -1;
+  for (let i = 0; i < slugs.length; i++) {
+    if (String(slugs[i][0]) === slug) {
+      if (first < 0) first = i;
+      end = i;
+    }
+  }
+  if (first < 0) return [];
+  return sheet.getRange(first + 2, 1, end - first + 1, RSVP_REPLY_HEADERS.length).getValues()
+    .filter(r => String(r[1]) === slug);
+}
+
+// The row number of one of the event's replies in a tab, or 0.
+function rsvpFindReplyRow_(sheet, slug, id) {
+  const last = sheet.getLastRow();
+  if (last < 2) return 0;
+  const idCol = RSVP_REPLY_HEADERS.indexOf("ID") + 1;
+  const slugCol = RSVP_REPLY_HEADERS.indexOf("Slug") + 1;
+  const cell = sheet.getRange(2, idCol, last - 1, 1)
+    .createTextFinder(id).matchEntireCell(true).findAll()
+    .filter(c => String(sheet.getRange(c.getRow(), slugCol).getValue()) === slug)[0];
+  return cell ? cell.getRow() : 0;
 }
 
 // One Rsvps row (array, in RSVP_REPLY_HEADERS order) as the host page sees it.
@@ -2627,7 +2701,7 @@ function handleRsvpList_(o) {
     const slug = String(ev.Slug);
     const pub = rsvpPublic_(ev);
     return json_({
-      ok: true, event: pub, open: rsvpIsOpen_(pub), replies: rsvpReplies_(slug),
+      ok: true, event: pub, open: rsvpIsOpen_(pub), replies: rsvpReplies_(slug, ev),
       questions: rsvpEventQuestions_(ev.settings, rsvpDefaults_())
     });
   } catch (err) {
@@ -2656,17 +2730,13 @@ function handleRsvpHostDelete_(o) {
     const lock = LockService.getScriptLock();
     lock.waitLock(10000);
     try {
-      const sheet = rsvpRepliesSheet_();
-      if (sheet.getLastRow() < 2) throw new Error("That reply wasn't found. Please refresh.");
-      const idCol = RSVP_REPLY_HEADERS.indexOf("ID") + 1;
-      const slugCol = RSVP_REPLY_HEADERS.indexOf("Slug") + 1;
       const delCol = RSVP_REPLY_HEADERS.indexOf("Deleted") + 1;
-      const cell = sheet.getRange(2, idCol, sheet.getLastRow() - 1, 1)
-        .createTextFinder(id).matchEntireCell(true).findAll()
-        .find(c => String(sheet.getRange(c.getRow(), slugCol).getValue()) === slug);
-      if (!cell) throw new Error("That reply wasn't found. Please refresh.");
+      const tabs = [rsvpRepliesSheet_()].concat(ev.Archived ? [rsvpArchiveSheet_()] : []);
+      let sheet = null, row = 0;
+      tabs.some(t => { row = rsvpFindReplyRow_(t, slug, id); sheet = t; return row > 0; });
+      if (!row) throw new Error("That reply wasn't found. Please refresh.");
       const when = del ? new Date() : "";
-      sheet.getRange(cell.getRow(), delCol).setValue(when);
+      sheet.getRange(row, delCol).setValue(when);
       return json_({
         ok: true,
         deleted: when ? Utilities.formatDate(when, Session.getScriptTimeZone(), "yyyy-MM-dd HH:mm") : ""
@@ -2692,9 +2762,8 @@ function handleRsvpHostAdd_(o) {
     const name = String(o.name || "").trim().replace(/\s+/g, " ").slice(0, 120);
     if (!name) throw new Error("Please enter the guest's name.");
 
-    const attending = o.attending === true || o.attending === "yes";
-    const other = !attending && o.attending === "other";
     const reply = String(o.reply || "").trim().replace(/\s+/g, " ").slice(0, 80);
+    const { attending, other } = rsvpReplyKind_(o, s, reply);
     const questions = rsvpEventQuestions_(s, rsvpDefaults_());
     const answers = rsvpAnswers_(o.answers, questions, attending, true);
 
@@ -2719,8 +2788,7 @@ function handleRsvpHostAdd_(o) {
       Object.keys(answers).length ? JSON.stringify(answers) : "",
       reply, "", "Host"
     ];
-    // A leading = + - @ would make the sheet treat the text as a formula.
-    rsvpRepliesSheet_().appendRow(row.map(v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v));
+    rsvpAppendReply_(row);
     return json_({ ok: true, reply: rsvpReplyObject_(row, Session.getScriptTimeZone()) });
   } catch (err) {
     return json_({ ok: false, error: err.message });
@@ -2735,7 +2803,7 @@ function handleRsvpAdminGet_(o) {
     const slug = rsvpSlug_(o.slug);
     const ev = rsvpFindEvent_(rsvpEventsSheet_(), slug);
     if (!ev) return json_({ ok: true, exists: false, defaults: rsvpDefaults_() });
-    const replies = rsvpReplies_(slug);
+    const replies = rsvpReplies_(slug, ev);
     return json_({
       ok: true, exists: true,
       event: rsvpPublic_(ev),
@@ -2796,7 +2864,8 @@ function rsvpSaveEvent_(o, forOrder) {
       "Date Text": String(o.dateText || "").slice(0, 200),
       "Deadline": deadline,
       "Status": status,
-      "Settings JSON": JSON.stringify(settings)
+      "Settings JSON": JSON.stringify(settings),
+      "Archived": ev ? ev.Archived : ""
     };
     const plain = v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v;
     const cols = rsvpEventCols_(sheet);
@@ -2855,6 +2924,75 @@ function rsvpPublishRow_(pub) {
   sheet.getRange("D:D").setNumberFormat("@");
   if (cell) sheet.getRange(cell.getRow(), 1, 1, row.length).setValues([row]);
   else sheet.appendRow(row);
+}
+
+// ───────────────────────── Archiving old replies ─────────────────────────
+// Keeps the Rsvps tab small: replies of events with no activity (no new reply and no change to the
+// event) for RSVP_ARCHIVE_DAYS are moved to the RsvpsArchive tab, and the event is marked Archived.
+// Hosts still see everything: an archived event's page reads both tabs.
+// Run setupRsvpArchive() once to run this every night; or run rsvpArchiveOld() by hand.
+
+function setupRsvpArchive() {
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === "rsvpArchiveOld")
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger("rsvpArchiveOld").timeBased().everyDays(1).atHour(3).create();
+  Logger.log("Old RSVP replies will be archived every night around 3am.");
+}
+
+function rsvpArchiveOld() {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const main = rsvpRepliesSheet_();
+    const last = main.getLastRow();
+    if (last < 2) return;
+    const width = RSVP_REPLY_HEADERS.length;
+    const rows = main.getRange(2, 1, last - 1, width).getValues();
+    const time = v => v instanceof Date ? v.getTime() : (Date.parse(v) || 0);
+
+    // Each event's newest reply.
+    const newest = {};
+    rows.forEach(r => {
+      const slug = String(r[1]);
+      newest[slug] = Math.max(newest[slug] || 0, time(r[0]));
+    });
+
+    const cutoff = Date.now() - RSVP_ARCHIVE_DAYS * 24 * 60 * 60 * 1000;
+    const events = rsvpEventsSheet_();
+    const cols = rsvpEventCols_(events);
+    const old = {};
+    const now = new Date();
+    Object.keys(newest).forEach(slug => {
+      if (newest[slug] > cutoff) return;
+      const ev = rsvpFindEvent_(events, slug);
+      if (ev && time(ev.Updated) > cutoff) return;
+      old[slug] = true;
+      // Marked first: if the run stops halfway, the host page still finds every reply.
+      if (ev && !ev.Archived) events.getRange(ev.row, cols.Archived).setValue(now);
+      try { CacheService.getScriptCache().remove("rsvp:" + slug); } catch (err) { /* ignore */ }
+    });
+    const slugs = Object.keys(old);
+    if (!slugs.length) return;
+
+    // Text that looks like a formula stays plain text when written back.
+    const safe = r => r.map(v => typeof v === "string" && /^[=+\-@]/.test(v) ? "'" + v : v);
+    const move = rows.filter(r => old[String(r[1])]).map(safe);
+    const keep = rows.filter(r => !old[String(r[1])]).map(safe);
+
+    const archive = rsvpArchiveSheet_();
+    archive.getRange(archive.getLastRow() + 1, 1, move.length, width).setValues(move);
+
+    main.getRange(2, 1, last - 1, width).clearContent();
+    if (keep.length) {
+      main.getRange(2, 1, keep.length, width).setValues(keep);
+      if (last - 1 > keep.length) main.deleteRows(keep.length + 2, last - 1 - keep.length);
+    }
+    SpreadsheetApp.flush();
+    Logger.log("Archived " + move.length + " replies from " + slugs.length + " events: " + slugs.join(", "));
+  } finally {
+    lock.releaseLock();
+  }
 }
 
 // The daily host email was removed. If setupRsvpDigest() was ever run, its daily trigger

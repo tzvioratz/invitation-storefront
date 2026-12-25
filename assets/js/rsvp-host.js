@@ -1,5 +1,7 @@
 // The host's private RSVP list: /rsvp-host/?e=<slug>&t=<token>
 // One backend call each time it's opened or refreshed, plus one per trash / restore / added reply.
+// Two things are kept only in this browser and never sent anywhere: the host's guest list
+// (to see who hasn't replied) and which replies they've already seen (to mark new ones).
 
 import { CONFIG } from "./config.js";
 import { normalizeSlug, rsvpUrl, qrSvgString, answerText, headcountQuestions } from "./rsvp.js";
@@ -13,8 +15,9 @@ let all = [];          // every reply from the sheet, oldest first, trashed ones
 let replies = [];      // not in the trash: newest first, each with .replaced when a newer reply has the same name
 let trash = [];        // in the trash, newest first
 let viewTrash = false; // the table shows the trash instead of the replies
+let onlyNew = false;   // the table shows only replies that are new since the last visit
 let event = null;
-let eventQuestions = [];  // what the RSVP page asks (the "Add reply" form uses these)
+let eventQuestions = [];  // what the RSVP page asks (the add / edit form uses these)
 let questions = [];       // table columns: the event's questions, plus any answered ones no longer asked
 
 const TRASH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
@@ -50,6 +53,244 @@ async function call(body) {
     if (!j.ok) throw new Error(j.error || "Something went wrong. Please try again.");
     return j;
 }
+
+// The event's stored reply choices ([{ label, kind }]), if it has any.
+const storedChoices = () => (Array.isArray(event?.settings?.choices) ? event.settings.choices : []);
+
+// ---------------------------------------------------------------------------
+// Kept in this browser only (localStorage). Never sent to the server.
+// ---------------------------------------------------------------------------
+
+const store = {
+    get(key, fallback) {
+        try {
+            const v = localStorage.getItem(key);
+            return v == null ? fallback : JSON.parse(v);
+        } catch { return fallback; }
+    },
+    set(key, value) {
+        try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode or full: just not kept */ }
+    }
+};
+const SEEN_KEY = `rsvpHost.seen.${slug}`;      // { ids: [reply ids already seen], at: time of the last visit }
+const GUESTS_KEY = `rsvpHost.guests.${slug}`;  // { text: the pasted list, marked: [names], unlinked: [names] }
+
+// ── New since the last visit ──
+
+let newIds = new Set();   // replies that weren't there last visit (kept for this whole visit, through refreshes)
+let lastVisit = 0;
+
+function trackNew() {
+    const saved = store.get(SEEN_KEY, null);
+    const ids = all.map((r) => r.id).filter(Boolean);
+    if (saved && Array.isArray(saved.ids)) {
+        const seen = new Set(saved.ids);
+        ids.forEach((id) => { if (!seen.has(id)) newIds.add(id); });
+        if (!lastVisit) lastVisit = Number(saved.at) || 0;
+    }
+    // First visit: nothing is "new". Afterwards: everything shown now counts as seen next time.
+    store.set(SEEN_KEY, { ids: ids.slice(-5000), at: Date.now() });
+}
+
+// A reply the host made here isn't "new" to them.
+function rememberSeen(id) {
+    const saved = store.get(SEEN_KEY, { ids: [], at: Date.now() });
+    saved.ids = [...(saved.ids || []), id].slice(-5000);
+    store.set(SEEN_KEY, saved);
+}
+
+const visitText = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+// ── The host's guest list: who hasn't replied ──
+
+let guestList = loadGuestList();
+let guestTab = "waiting";
+
+function loadGuestList() {
+    const g = store.get(GUESTS_KEY, null);
+    return {
+        text: String(g?.text || ""),
+        marked: Array.isArray(g?.marked) ? g.marked : [],      // marked "replied" by hand
+        unlinked: Array.isArray(g?.unlinked) ? g.unlinked : []  // "not them": never matched by name
+    };
+}
+const saveGuestList = () => store.set(GUESTS_KEY, guestList);
+
+// One name per line, optionally followed by how many are invited: "Cohen family, 4" or
+// "Cohen family<tab>4" (two columns pasted from a spreadsheet).
+function parseGuestList(text) {
+    const seen = new Set();
+    return String(text || "").split(/\r?\n/).map((line) => {
+        let name = line.trim();
+        let count = 0;
+        if (name.includes("\t")) {
+            // Pasted from a spreadsheet: first column is the name, the second a count (if it's a number).
+            const [first, second = ""] = name.split("\t");
+            name = first.trim();
+            if (/^\d{1,4}$/.test(second.trim())) count = Number(second.trim());
+        } else {
+            const m = name.match(/^(.*?)\s*[,;]\s*(\d{1,4})\s*$/);
+            if (m && m[1].trim()) {
+                name = m[1].trim();
+                count = Number(m[2]);
+            }
+        }
+        name = name.replace(/^["']|["']$/g, "").replace(/\s+/g, " ").slice(0, 120);
+        if (!name || seen.has(nameKey(name))) return null;
+        seen.add(nameKey(name));
+        return { name, count };
+    }).filter(Boolean);
+}
+
+// Words that don't tell people apart ("The Cohen Family" matches "Dovy Cohen").
+const STOP_WORDS = new Set(["family", "the", "and", "mr", "mrs", "ms", "miss", "dr", "rabbi", "rav", "rebbetzin",
+    "משפחת", "משפ", "הרב", "מר", "גב", "הגב", "ר"]);
+const nameWords = (n) => nameKey(n).replace(/[^\p{L}\p{N}]+/gu, " ").split(" ")
+    .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
+const within = (a, b) => a.every((w) => b.includes(w));
+
+// Each name on the list with the reply that matches it (or null).
+// 1) the same name; 2) one name's words all appear in the other's, but only when exactly one
+// reply fits (two Cohen replies for "Cohen family" stays unmatched rather than guessing).
+function guestStatus() {
+    const pool = replies.filter((r) => !r.replaced).map((r) => ({ r, key: nameKey(r.name), words: nameWords(r.name) }));
+    const used = new Set();
+    const unlinked = new Set(guestList.unlinked);
+    const marked = new Set(guestList.marked);
+    const out = parseGuestList(guestList.text).map((g) => ({
+        ...g, key: nameKey(g.name), words: nameWords(g.name), reply: null,
+        marked: marked.has(nameKey(g.name)), unlinked: unlinked.has(nameKey(g.name))
+    }));
+    out.forEach((g) => {
+        if (g.unlinked) return;
+        const p = pool.find((x) => !used.has(x) && x.key === g.key);
+        if (p) { used.add(p); g.reply = p.r; }
+    });
+    out.forEach((g) => {
+        if (g.reply || g.unlinked || !g.words.length) return;
+        const fits = pool.filter((x) => !used.has(x) && x.words.length && (within(g.words, x.words) || within(x.words, g.words)));
+        if (fits.length === 1) { used.add(fits[0]); g.reply = fits[0].r; }
+    });
+    out.forEach((g) => { g.done = !!(g.reply || g.marked); });
+    return out;
+}
+
+function toggleListed(listName, key, on) {
+    const set = new Set(guestList[listName]);
+    if (on) set.add(key); else set.delete(key);
+    guestList[listName] = [...set];
+    saveGuestList();
+    draw();
+}
+
+function drawGuests(list) {
+    const waiting = list.filter((g) => !g.done);
+    const done = list.filter((g) => g.done);
+    $("#hostGuestsEmpty").hidden = list.length > 0;
+    $("#hostGuestsMain").hidden = !list.length;
+    $("#hostGuestsCopy").hidden = !waiting.length;
+    $("#hostGuestsEdit").textContent = list.length ? "Edit list" : "Add guest list";
+
+    const tabs = [["waiting", `Not replied (${waiting.length})`], ["done", `Replied (${done.length})`]];
+    $("#hostGuestTabs").replaceChildren(...tabs.map(([id, label]) => {
+        const b = el("button", label, "host-tab" + (guestTab === id ? " is-active" : ""));
+        b.type = "button";
+        b.setAttribute("role", "tab");
+        b.setAttribute("aria-selected", String(guestTab === id));
+        b.addEventListener("click", () => { guestTab = id; drawGuests(guestStatus()); });
+        return b;
+    }));
+
+    const shownList = guestTab === "waiting" ? waiting : done;
+    const ul = $("#hostGuestList");
+    ul.replaceChildren();
+    if (!shownList.length) {
+        ul.append(el("li", guestTab === "waiting" ? "Everyone on your list has replied." : "No one on your list has replied yet.", "host-guest-empty"));
+        return;
+    }
+    shownList.forEach((g) => {
+        const li = el("li", null, "host-guest");
+        const who = el("div", null, "host-guest-who");
+        const name = el("span", g.name, "host-guest-name");
+        name.dir = "auto";
+        who.append(name);
+        if (g.count) who.append(el("small", ` · ${g.count} invited`));
+        const how = el("small", null, "host-guest-how");
+        how.dir = "auto";
+        const acts = el("div", null, "host-guest-acts");
+        const btn = (label, title, onClick) => {
+            const b = el("button", label, "host-link");
+            b.type = "button";
+            b.title = title;
+            b.addEventListener("click", onClick);
+            acts.append(b);
+        };
+        if (g.reply) {
+            how.textContent = g.reply.name === g.name ? replyText(g.reply) : `Replied as "${g.reply.name}" · ${replyText(g.reply)}`;
+            btn("Not them", "This reply isn't from them: don't match them by name", () => toggleListed("unlinked", g.key, true));
+        } else if (g.marked) {
+            how.textContent = "Marked as replied";
+            btn("Undo", "Put them back on the not-replied list", () => toggleListed("marked", g.key, false));
+        } else {
+            btn("Add reply", "Type in their reply (mailed card, phone call…)", () => openAdd(null, { name: g.name }));
+            btn("Mark replied", "They replied some other way: take them off this list", () => toggleListed("marked", g.key, true));
+            if (g.unlinked) {
+                how.textContent = "Not matched by name";
+                btn("Match again", "Match them to a reply with their name again", () => toggleListed("unlinked", g.key, false));
+            }
+        }
+        if (how.textContent) who.append(how);
+        li.append(who, acts);
+        ul.append(li);
+    });
+}
+
+$("#hostGuestsCopy").addEventListener("click", async () => {
+    const names = guestStatus().filter((g) => !g.done).map((g) => g.name).join("\n");
+    try {
+        await navigator.clipboard.writeText(names);
+        toast("Copied the names of everyone who hasn't replied.");
+    } catch {
+        window.prompt("Copy these names:", names);
+    }
+});
+
+// The guest list dialog.
+function openGuestList() {
+    $("#hostListText").value = guestList.text;
+    $("#hostList").showModal();
+    $("#hostListText").focus();
+}
+$("#hostGuestsEdit").addEventListener("click", openGuestList);
+$("#hostGuestsStart").addEventListener("click", openGuestList);
+$("#hostListCancel").addEventListener("click", () => $("#hostList").close());
+$("#hostListFile").addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const box = $("#hostListText");
+    box.value = (box.value.trim() ? box.value.trimEnd() + "\n" : "") + text.replace(/^\uFEFF/, "");
+    e.target.value = "";
+});
+$("#hostListDownload").addEventListener("click", () => {
+    download(`guest-list-${slug}.txt`, "\uFEFF" + $("#hostListText").value, "text/plain;charset=utf-8");
+});
+$("#hostListForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    guestList.text = $("#hostListText").value.slice(0, 200000);
+    // Forget hand-made marks for names no longer on the list.
+    const keys = new Set(parseGuestList(guestList.text).map((g) => nameKey(g.name)));
+    guestList.marked = guestList.marked.filter((k) => keys.has(k));
+    guestList.unlinked = guestList.unlinked.filter((k) => keys.has(k));
+    saveGuestList();
+    $("#hostList").close();
+    guestTab = "waiting";
+    draw();
+});
+
+// ---------------------------------------------------------------------------
+// Loading and the summary
+// ---------------------------------------------------------------------------
 
 // Splits the replies into the list and the trash, and marks older replies from the same name.
 // Trashed replies never replace anyone.
@@ -90,6 +331,7 @@ async function load() {
         all = j.replies.slice();
         addAnsweredQuestions();
         derive();
+        trackNew();
 
         document.title = `RSVPs · ${event.title || slug}`;
         $("#hostTitle").textContent = event.title || slug;
@@ -113,12 +355,16 @@ function draw() {
     const current = replies.filter((r) => !r.replaced);
     const yes = current.filter((r) => r.attending);
     const people = yes.reduce((n, r) => n + (r.guests || 1), 0);
+    const guests = guestStatus();
+    const waiting = guests.filter((g) => !g.done);
 
     const stats = $("#hostStats");
     stats.replaceChildren();
     // One box per reply choice (Dinner / Chuppah only / Can't attend…): coming first, then other, then not.
+    // The event's own choices always get a box, even before anyone picks them.
     const kind = (r) => (r.attending ? 0 : r.other ? 1 : 2);
-    const choices = new Map();
+    const kindOf = { yes: 0, other: 1, no: 2 };
+    const choices = new Map(storedChoices().map((c) => [c.label, { n: 0, kind: kindOf[c.kind] ?? 0 }]));
     current.forEach((r) => {
         const t = replyText(r);
         const c = choices.get(t) || { n: 0, kind: kind(r) };
@@ -131,7 +377,8 @@ function draw() {
     [
         ["Attending", people, people === 1 ? "guest coming" : "guests coming", true],
         ...replyBoxes,
-        ["Replies", current.length, "in all"]
+        ["Replies", current.length, "in all"],
+        ...(guests.length ? [["Not replied yet", waiting.length, `of ${guests.length} on your list`]] : [])
     ].forEach(([label, n, small, main]) => {
         const box = el("div", null, "host-stat" + (main ? " is-main" : ""));
         box.append(el("span", label, "host-stat-label"), el("strong", String(n)), el("small", small));
@@ -172,6 +419,18 @@ function draw() {
         return g;
     }));
 
+    // New since the last visit.
+    const fresh = replies.filter((r) => newIds.has(r.id)).length;
+    if (!fresh) onlyNew = false;
+    $("#hostNew").hidden = !fresh || viewTrash;
+    if (fresh) {
+        $("#hostNewText").textContent = `${fresh} new repl${fresh === 1 ? "y" : "ies"} since your last visit` +
+            (lastVisit ? ` (${visitText(lastVisit)})` : "");
+        $("#hostNewToggle").textContent = onlyNew ? "Show all" : "Show only new";
+    }
+
+    drawGuests(guests);
+
     // The trash switch, and the toolbar for the view shown.
     const tb = $("#hostTrash");
     tb.classList.toggle("is-active", viewTrash);
@@ -186,6 +445,11 @@ function draw() {
     buildHead();
     drawRows();
 }
+
+$("#hostNewToggle").addEventListener("click", () => {
+    onlyNew = !onlyNew;
+    draw();
+});
 
 // ---------------------------------------------------------------------------
 // The table: columns, sorting and filters
@@ -209,11 +473,16 @@ function makeColumns() {
     const cols = [
         { key: "name", label: "Name", text: (r) => r.name, dir: "auto", cls: "host-cell-name",
           render: (r, td) => {
+              if (!viewTrash && newIds.has(r.id)) {
+                  const dot = el("span", null, "host-new-dot");
+                  dot.title = "New since your last visit";
+                  td.append(dot);
+              }
               td.append(r.name);
               if (r.replaced) td.append(el("span", "Older reply", "host-old-tag"));
               if (r.source === "host") td.append(el("span", "Added by you", "host-added-tag"));
           } },
-        { key: "reply", label: "Reply", text: replyText, list: true,
+        { key: "reply", label: "Reply", text: replyText, list: true, options: storedChoices().map((c) => c.label),
           render: (r, td) => td.append(el("span", replyText(r), "host-badge " + replyTone(r))) },
         { key: "guests", label: headcountQuestions(questions).length ? "Total" : "Guests", text: (r) => (r.attending ? String(r.guests || 1) : "—"),
           sortBy: (r) => (r.attending ? r.guests || 1 : 0), list: true, cls: "host-cell-num", sum: true },
@@ -267,6 +536,11 @@ function buildHead() {
     const rows = source();
     Object.keys(filters).forEach((k) => { if (!columns.some((c) => c.key === k)) delete filters[k]; });
     if (sort.key && !columns.some((c) => c.key === sort.key)) sort = { key: "", dir: 0 };
+
+    // The phone layout's sort menu follows the column sort.
+    const ms = $("#hostSortMobile");
+    const sv = sort.key ? `${sort.key}:${sort.dir}` : "";
+    ms.value = [...ms.options].some((o) => o.value === sv) ? sv : "";
 
     const titles = el("tr");
     const controls = el("tr", null, "host-filter-row");
@@ -323,7 +597,7 @@ function buildHead() {
         controls.append(fh);
     });
 
-    // The trash / restore buttons' column.
+    // The edit / trash / restore buttons' column.
     const act = el("th", null, "host-cell-act");
     act.append(el("span", "Actions", "host-sr-only"));
     titles.append(act);
@@ -332,12 +606,20 @@ function buildHead() {
     $("#hostHead").replaceChildren(titles, controls);
 }
 
+$("#hostSortMobile").addEventListener("change", (e) => {
+    const [key, dir] = e.target.value.split(":");
+    sort = key ? { key, dir: Number(dir) } : { key: "", dir: 0 };
+    buildHead();
+    drawRows();
+});
+
 function matches(r) {
+    if (!viewTrash && onlyNew && !newIds.has(r.id)) return false;
     if (!viewTrash && $("#hostNewestOnly").checked && r.replaced) return false;
     const words = $("#hostSearch").value.toLowerCase().split(/\s+/).filter(Boolean);
     if (words.length) {
-        const all = columns.map((c) => c.text(r)).join(" ").toLowerCase();
-        if (!words.every((w) => all.includes(w))) return false;
+        const text = columns.map((c) => c.text(r)).join(" ").toLowerCase();
+        if (!words.every((w) => text.includes(w))) return false;
     }
     return columns.every((c) => {
         const f = filters[c.key];
@@ -395,13 +677,16 @@ function drawRows() {
     const rows = $("#hostRows");
     rows.replaceChildren();
     list.forEach((r) => {
-        const tr = el("tr", null, r.replaced ? "is-replaced" : "");
+        const tr = el("tr", null, [r.replaced ? "is-replaced" : "", !viewTrash && newIds.has(r.id) ? "is-new" : ""].join(" ").trim());
         if (r.replaced) tr.title = "Replaced by a newer reply from the same name";
         columns.forEach((c) => {
             const td = el("td", null, c.cls || "");
             if (c.render) c.render(r, td);
             else td.textContent = c.text(r);
             if (c.dir) td.dir = c.dir;
+            td.dataset.label = c.label;   // the phone layout shows it before the answer
+            const t = c.text(r);
+            if ((t === "" || t === "—") && c.key !== "name" && c.key !== "reply") td.classList.add("is-blank");
             tr.append(td);
         });
         tr.append(actionCell(r));
@@ -422,11 +707,12 @@ function drawRows() {
     else drawTotals(list.filter((r) => !r.replaced));
 
     const total = rowsAll.length;
-    const filtering = Object.keys(filters).length || $("#hostSearch").value.trim() || (!viewTrash && $("#hostNewestOnly").checked);
+    const filtering = Object.keys(filters).length || $("#hostSearch").value.trim() ||
+        (!viewTrash && ($("#hostNewestOnly").checked || onlyNew));
     $("#hostShowing").textContent = filtering ? `${list.length} of ${total} shown`
         : viewTrash ? `${total} in trash`
         : `${total} repl${total === 1 ? "y" : "ies"}`;
-    $("#hostClear").hidden = !Object.keys(filters).length && !$("#hostSearch").value.trim() && !sort.key;
+    $("#hostClear").hidden = !Object.keys(filters).length && !$("#hostSearch").value.trim() && !sort.key && !onlyNew;
 }
 
 // A totals row under the table, for the rows shown (older duplicate replies left out).
@@ -439,6 +725,7 @@ function drawTotals(rows) {
     tr.title = "Totals for the replies shown (older duplicate replies aren't counted)";
     columns.forEach((c) => {
         const td = el("td", null, c.cls === "host-cell-num" ? "host-cell-num" : "");
+        td.dataset.label = c.label;
         if (c.key === "name") {
             td.append(el("span", "Total", "host-foot-label"), el("small", `${rows.length} repl${rows.length === 1 ? "y" : "ies"}`));
         } else if (c.key === "reply") {
@@ -467,9 +754,10 @@ function drawTotals(rows) {
             const n = rows.filter((r) => c.text(r)).length;
             if (n) td.append(el("small", `${n} answered`));
         }
+        if (!td.childNodes.length) td.classList.add("is-blank");
         tr.append(td);
     });
-    tr.append(el("td", null, "host-cell-act"));
+    tr.append(el("td", null, "host-cell-act is-blank"));
     foot.append(tr);
 }
 
@@ -518,15 +806,20 @@ $("#hostTrash").addEventListener("click", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Add a reply by hand (mailed-in cards, phone calls…). Nothing but the name is required.
+// Add a reply by hand (mailed-in cards, phone calls…), one or a batch, or edit one.
+// Nothing but the name is required.
 // ---------------------------------------------------------------------------
 
 let addChoices = [];
-let editing = null;   // the reply being edited, or null when adding a new one
+let editing = null;     // the reply being edited, or null when adding
+let batch = [];         // names added since the form was opened ("Add & add another")
+let wantAnother = false;
 
-// The reply choices to offer: the ones guests have picked, plus Accepts / Declines if none of that kind.
+// The reply choices to offer: the event's own (in its order), then any others guests have
+// picked; plain Accepts / Declines when the event has none of that kind.
 function replyChoices() {
-    const map = new Map();
+    const map = new Map(storedChoices().map((c) => [c.label, { text: c.label, reply: c.label, kind: c.kind }]));
+    const own = map.size > 0;
     all.forEach((r) => {
         const text = replyText(r);
         if (!map.has(text)) map.set(text, { text, reply: r.reply, kind: r.attending ? "yes" : r.other ? "other" : "no" });
@@ -534,6 +827,7 @@ function replyChoices() {
     const list = [...map.values()];
     if (!list.some((c) => c.kind === "yes")) list.push({ text: "Accepts", reply: "", kind: "yes" });
     if (!list.some((c) => c.kind === "no")) list.push({ text: "Declines", reply: "", kind: "no" });
+    if (own) return list;
     const order = { yes: 0, other: 1, no: 2 };
     return list.sort((a, b) => order[a.kind] - order[b.kind]);
 }
@@ -595,18 +889,34 @@ function questionField(q) {
     return field(q.label, c);
 }
 
-// r: a reply to edit (the form opens filled in with it), or nothing to add a new one.
+// r: a reply to edit (the form opens filled in with it). prefill: { name } for a new one.
 // Saving an edit adds the changed reply and moves the old one to the trash.
-function openAdd(r) {
+function openAdd(r, prefill) {
     editing = r && r.id ? r : null;
+    batch = [];
+    buildAddForm(prefill);
+    const d = $("#hostAdd");
+    if (!d.open) d.showModal();
+    $("#hostAddForm").elements.name.focus();
+}
+
+function buildAddForm(prefill) {
+    const form = $("#hostAddForm");
     const box = $("#hostAddFields");
     box.replaceChildren();
     $("#hostAddError").textContent = "";
     $("#hostAddTitle").textContent = editing ? "Edit reply" : "Add a reply";
-    $(".host-dialog-note").textContent = editing
+    $("#hostAddNote").textContent = editing
         ? "Change anything below. The old version goes to the Trash, so you can restore it if needed."
         : "For guests who replied by mail or phone. Only the name is needed; leave anything you don't know blank.";
-    $("#hostAddSave").textContent = editing ? "Save changes" : "Add reply";
+
+    // "Add & add another" comes first, so pressing Enter saves and starts the next one.
+    // When editing it's hidden and moved after "Save changes" (Enter saves the edit).
+    const another = $("#hostAddAnother"), save = $("#hostAddSave");
+    save.textContent = editing ? "Save changes" : "Add reply";
+    another.hidden = another.disabled = !!editing;
+    if (editing) save.after(another); else save.before(another);
+
     addChoices = replyChoices();
 
     const name = el("input");
@@ -658,17 +968,24 @@ function openAdd(r) {
     note.dir = "auto";
     box.append(field("Email", email), field("Phone", phone), field("Note", note));
 
+    if (editing) fillForm(editing, form);
+    else if (prefill?.name) name.value = prefill.name;
+
     // Questions only asked of guests who are coming show only for a "coming" reply.
     const sync = () => {
         const yes = addChoices[sel.value]?.kind === "yes";
         box.querySelectorAll("[data-attending]").forEach((n) => { n.hidden = !yes; });
     };
-    if (editing) fillForm(editing, $("#hostAddForm"));
     sel.addEventListener("change", sync);
     sync();
+    drawBatch();
+}
 
-    $("#hostAdd").showModal();
-    name.focus();
+function drawBatch() {
+    const p = $("#hostAddDone");
+    p.hidden = !batch.length;
+    p.textContent = batch.length ? `Added ${batch.length}: ${batch.join(", ")}` : "";
+    $("#hostAddCancel").textContent = batch.length ? "Done" : "Cancel";
 }
 
 // Puts a reply's answers into the form.
@@ -695,10 +1012,15 @@ function fillForm(r, f) {
 
 $("#hostAddOpen").addEventListener("click", () => openAdd());
 $("#hostAddCancel").addEventListener("click", () => $("#hostAdd").close());
+// Which button sent the form (pressing Enter "clicks" the first one).
+$("#hostAddAnother").addEventListener("click", () => { wantAnother = true; });
+$("#hostAddSave").addEventListener("click", () => { wantAnother = false; });
 
 $("#hostAddForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const f = e.currentTarget;
+    const another = wantAnother && !editing;
+    wantAnother = false;
     const choice = addChoices[f.elements.reply.value] || addChoices[0];
     const yes = choice.kind === "yes";
     const val = (n) => String(f.elements[n]?.value || "").trim();
@@ -714,7 +1036,6 @@ $("#hostAddForm").addEventListener("submit", async (e) => {
             if (v) answers[q.id] = v;
         }
     });
-
     // Answers to questions the event no longer asks are kept as they were.
     if (editing) {
         Object.entries(editing.answers || {}).forEach(([id, v]) => {
@@ -723,9 +1044,11 @@ $("#hostAddForm").addEventListener("submit", async (e) => {
     }
 
     const old = editing;
-    const save = $("#hostAddSave");
-    save.disabled = true;
-    save.textContent = old ? "Saving…" : "Adding…";
+    const buttons = [$("#hostAddSave"), $("#hostAddAnother")];
+    buttons.forEach((b) => { b.disabled = true; });
+    const pressed = another ? $("#hostAddAnother") : $("#hostAddSave");
+    const label = pressed.textContent;
+    pressed.textContent = old ? "Saving…" : "Adding…";
     $("#hostAddError").textContent = "";
     try {
         const j = await call({
@@ -735,6 +1058,7 @@ $("#hostAddForm").addEventListener("submit", async (e) => {
             email: val("email"), phone: val("phone"), note: val("note")
         });
         all.push(j.reply);
+        rememberSeen(j.reply.id);
         // An edit: the new version is saved, so the old one goes to the trash.
         let oldError = "";
         if (old) {
@@ -749,17 +1073,27 @@ $("#hostAddForm").addEventListener("submit", async (e) => {
         derive();
         viewTrash = false;
         draw();
-        $("#hostAdd").close();
-        if (oldError) {
-            $("#hostError").textContent = `The changes were saved, but the old version of ${old.name}'s reply ` +
-                `couldn't be moved to trash (${oldError}). Please delete it yourself.`;
+        if (another) {
+            batch.push(j.reply.name);
+            const done = batch.slice();
+            buildAddForm();
+            batch = done;
+            drawBatch();
+            f.elements.name.focus();
+        } else {
+            $("#hostAdd").close();
+            if (oldError) {
+                $("#hostError").textContent = `The changes were saved, but the old version of ${old.name}'s reply ` +
+                    `couldn't be moved to trash (${oldError}). Please delete it yourself.`;
+            }
+            toast(old ? `Saved changes to ${j.reply.name}'s reply.` : `Added ${j.reply.name}'s reply.`);
         }
-        toast(old ? `Saved changes to ${j.reply.name}'s reply.` : `Added ${j.reply.name}'s reply.`);
     } catch (err) {
         $("#hostAddError").textContent = friendly(err);
     } finally {
-        save.disabled = false;
-        save.textContent = old ? "Save changes" : "Add reply";
+        pressed.textContent = label;
+        $("#hostAddSave").disabled = false;
+        $("#hostAddAnother").disabled = !!editing;
     }
 });
 
@@ -788,8 +1122,8 @@ $("#hostClear").addEventListener("click", () => {
     Object.keys(filters).forEach((k) => delete filters[k]);
     $("#hostSearch").value = "";
     sort = { key: "", dir: 0 };
-    buildHead();
-    drawRows();
+    onlyNew = false;
+    draw();
 });
 
 $("#hostCsv").addEventListener("click", () => {
