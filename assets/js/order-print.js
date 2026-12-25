@@ -366,6 +366,7 @@ async function loadOrder(o) {
         ? "Loaded " + o.reference + ". " + o.warnings.join(" ")
         : "Loaded " + o.reference + ".";
     rsvpPanel.onOrderLoaded();
+    markSaved();   // the order as loaded is the starting point for "unsaved changes"
 }
 
 // ------------------------------------------------------------
@@ -718,7 +719,9 @@ function buildFieldControls() {
     root.replaceChildren();
 
     sources.forEach(src => {
+        // Open, so the page names show straight away; each page opens on its own.
         src.block = el("div", "source-block");
+        src.block.classList.add("is-open");
         root.append(src.block);
         fillSourceBlock(src);
     });
@@ -747,12 +750,40 @@ function getRevealedIds(src) {
 
 
 
+// Page groups inside the wording are rebuilt on every redraw: these keys say which were open.
+const openPageSections = new Set();   // "sourceId|page title"
+
+function pageSectionKey(section) {
+    if (!section.classList.contains("field-page-section")) return null;
+    const block = section.closest(".source-block");
+    const title = section.querySelector(":scope > h3")?.textContent.trim();
+    return block?.dataset.src && title ? `${block.dataset.src}|${title}` : null;
+}
+
+// Page groups start closed (click the page name to open), unless opened before.
+function setupPageSections(block) {
+    block.querySelectorAll(".field-page-section").forEach(section => {
+        const title = section.querySelector(":scope > h3");
+        if (!title) return;
+        const open = openPageSections.has(pageSectionKey(section));
+        section.classList.toggle("is-open", open);
+        title.tabIndex = 0;
+        title.setAttribute("role", "button");
+        title.setAttribute("aria-expanded", String(open));
+    });
+}
+
 function fillSourceBlock(src) {
     const block = src.block;
+    block.dataset.src = src.id;
     block.replaceChildren();
 
-    block.append(el("h3", "source-title",
-        (src.type === "invitation" ? "Invitation: " : "Add-on: ") + src.title));
+    const title = el("h3", "source-title",
+        (src.type === "invitation" ? "Invitation: " : "Add-on: ") + src.title);
+    title.tabIndex = 0;
+    title.setAttribute("role", "button");
+    title.setAttribute("aria-expanded", String(block.classList.contains("is-open")));
+    block.append(title);
 
     if (src.type === "addon") buildAddOnHeader(src, block);
 
@@ -788,6 +819,7 @@ if (!src.rendered.fields.length) {
     }
 
     if (src.type === "addon") buildCustomInfo(src, block);
+    setupPageSections(block);
 }
 
 function buildAddOnHeader(src, block) {
@@ -1530,7 +1562,7 @@ function buildPrintList() {
     getPrintItems().forEach((item, index, all) => {
         const row = el("div", "print-item");
 
-        const label = el("label", "");
+        const label = el("label", "print-item-name");
         const check = document.createElement("input");
         check.type = "checkbox";
         check.checked = item.include;
@@ -1592,18 +1624,25 @@ function buildPrintList() {
 
         moves.append(up, down);
 
-        row.append(handle, label, copies, count, moves);
+        const copiesWrap = el("label", "print-item-copies");
+        copiesWrap.append("Copies", copies);
 
-        // SVG actions
-        const actions = el("div", "print-item-actions");
+        // SVG actions, in a small "⋯" menu
+        const menu = el("details", "item-menu");
+        const menuButton = el("summary", "", "⋯");
+        menuButton.title = "More actions";
+        menuButton.setAttribute("aria-label", "More actions");
+        const actions = el("div", "item-menu-list");
+        menu.append(menuButton, actions);
+        const closeMenu = () => { menu.open = false; };
 
         if (item.page.type === "svg") {
-            const exportButton = el("button", "text-button", "Export SVG");
+            const exportButton = el("button", "", "Export SVG");
             exportButton.type = "button";
-            exportButton.addEventListener("click", () => exportPieceSVG(item));
+            exportButton.addEventListener("click", () => { closeMenu(); exportPieceSVG(item); });
             actions.append(exportButton);
         } else {
-            actions.append(el("span", "", "Export is only available for SVG pages."));
+            actions.append(el("span", "item-menu-note", "Export is only available for SVG pages."));
         }
 
         const fileInput = document.createElement("input");
@@ -1611,10 +1650,12 @@ function buildPrintList() {
         fileInput.accept = ".svg,image/svg+xml";
         fileInput.hidden = true;
 
-        const importButton = el("button", "text-button", "Import edited SVG");
+        const importButton = el("button", "", "Import edited SVG");
         importButton.type = "button";
-        importButton.addEventListener("click", () => fileInput.click());
+        importButton.addEventListener("click", () => { closeMenu(); fileInput.click(); });
         actions.append(importButton);
+
+        row.append(handle, label, menu, copiesWrap, count, moves);
 
         const message = el("span", "import-message");
 
@@ -1630,9 +1671,10 @@ function buildPrintList() {
         });
 
         if (item.imported) {
-            const revert = el("button", "text-button", "Revert to original");
+            const revert = el("button", "", "Revert to original");
             revert.type = "button";
             revert.addEventListener("click", () => {
+                closeMenu();
                 overrides.delete(item.key);
                 refreshPieces();
             });
@@ -1642,8 +1684,7 @@ function buildPrintList() {
                 : `Using imported file: ${item.imported}. Wording edits still update this page.`;
         }
 
-        actions.append(message, fileInput);
-        row.append(actions);
+        row.append(message, fileInput);
         box.append(row);
     });
 }
@@ -2130,6 +2171,7 @@ async function saveToSheet(button, force = false) {
             return;
         }
         if (!j.ok) throw new Error(j.error || "Save failed.");
+        markSaved();
 
         // The sheet now matches this page: the next save compares against it.
         if (Array.isArray(j.row) && Array.isArray(j.header)) {
@@ -2157,6 +2199,50 @@ async function saveToSheet(button, force = false) {
         button.disabled = false;
     }
 }
+
+// ------------------------------------------------------------
+// Unsaved changes: compare what would be saved with what was loaded or last saved
+// ------------------------------------------------------------
+
+let savedSnapshot = null;
+
+function snapshot() {
+    if (!order || !sources.length) return null;
+    try { return JSON.stringify(correctedValues()); } catch { return null; }
+}
+
+function hasUnsavedChanges() {
+    if (!order || savedSnapshot === null) return false;
+    return snapshot() !== savedSnapshot;
+}
+
+function updateSaveButton() {
+    const button = $("#saveRow");
+    const changed = hasUnsavedChanges();
+    button.classList.toggle("has-changes", changed);
+    button.title = changed ? "You have changes that aren't saved to the sheet yet" : "";
+}
+
+function markSaved() {
+    savedSnapshot = snapshot();
+    updateSaveButton();
+}
+
+// true = go ahead (nothing unsaved, or the user agreed to lose it)
+function confirmDiscard() {
+    if (!hasUnsavedChanges()) return true;
+    return confirm(`${order.reference || "This order"} has changes that aren't saved to the sheet. Load another order and lose them?`);
+}
+
+// Any edit on the page: refresh the "unsaved" dot on the save button.
+const checkUnsaved = debounce(updateSaveButton, 400);
+["input", "change", "click"].forEach(type => document.addEventListener(type, checkUnsaved, true));
+
+window.addEventListener("beforeunload", e => {
+    if (!hasUnsavedChanges()) return;
+    e.preventDefault();
+    e.returnValue = "";
+});
 
 // ------------------------------------------------------------
 // Load orders straight from the sheet
@@ -2227,6 +2313,7 @@ $("#sheetSearch").addEventListener("keydown", e => {
 $("#sheetPicker").addEventListener("change", async e => {
     const o = sheetOrders.find(x => x.reference === e.target.value);
     if (!o) return;
+    if (!confirmDiscard()) { e.target.value = order?.reference || ""; return; }
     $("#orderPickerWrap").hidden = true;   // the paste picker is for pasted rows
     try {
         await loadOrder(o);
@@ -2294,6 +2381,7 @@ function showOrderPicker() {
 
 $("#loadOrder").addEventListener("click", async () => {
     const status = $("#loadStatus");
+    if (!confirmDiscard()) return;
     try {
         orders = parseOrders($("#orderPaste").value);
         showOrderPicker();
@@ -2304,6 +2392,7 @@ $("#loadOrder").addEventListener("click", async () => {
 });
 
 $("#orderPicker").addEventListener("change", async e => {
+    if (!confirmDiscard()) { e.target.value = String(Math.max(0, orders.indexOf(order))); return; }
     await loadOrder(orders[Number(e.target.value)]);
 });
 
@@ -2332,36 +2421,78 @@ $("#printButton").addEventListener("click", () => {
     window.print();
 });
 
-$("#copyWording").addEventListener("click", e => {
-    if (order) copyText(JSON.stringify(sources[0].wording), e.currentTarget);
-});
-
-$("#copyAddOns").addEventListener("click", e => {
-    if (order) copyText(JSON.stringify(correctedAddOns()), e.currentTarget);
-});
-
-$("#copyStyles").addEventListener("click", e => {
-    if (order) copyText(JSON.stringify(sources[0].styles), e.currentTarget);
-});
-
-function addCopyButton(after, label, getText) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = after.className;
-    b.textContent = label;
-    b.addEventListener("click", e => { if (order) copyText(getText(), e.currentTarget); });
-    after.after(b);
-    return b;
-}
-
-const copyExtra = addCopyButton($("#copyStyles"), "Copy extra lines", () => JSON.stringify(sources[0].extraLines));
-const copyRemoved = addCopyButton(copyExtra, "Copy removed lines", () => JSON.stringify(sources[0].removedFields));
-const copyFontMap = addCopyButton(copyRemoved, "Copy font map", () => JSON.stringify(sources[0].fontMap || {}));
-addCopyButton(copyFontMap, "Copy monogram", () => serializeMonogram(monogram));
-
 window.addEventListener("resize", debounce(() => {
     if (order) updatePreviewScale(getSettings());
 }, 150));
+
+// Collapsible sections: click (or Enter / Space on) a section title to open or close it.
+// The Print layout panel on the right always stays open.
+const COLLAPSE_TITLES = ".control-section:not(#printSection) > h2, .source-block > .source-title, .field-page-section > h3";
+
+function toggleSection(title) {
+    const section = title.parentElement;
+    const open = section.classList.toggle("is-open");
+    title.setAttribute("aria-expanded", String(open));
+
+    // Remember open pages, so they stay open when the wording is redrawn.
+    const key = pageSectionKey(section);
+    if (key) open ? openPageSections.add(key) : openPageSections.delete(key);
+}
+
+document.addEventListener("click", e => {
+    const title = e.target.closest(COLLAPSE_TITLES);
+    if (!title) return;
+    // A button or box inside a title does its own thing.
+    const control = e.target.closest("button, input, select, textarea, a");
+    if (control && title.contains(control)) return;
+    toggleSection(title);
+});
+document.addEventListener("keydown", e => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    const title = e.target.closest?.(COLLAPSE_TITLES);
+    if (!title) return;
+    e.preventDefault();
+    toggleSection(title);
+});
+// Close any open "⋯" page menu when clicking elsewhere.
+document.addEventListener("click", e => {
+    document.querySelectorAll(".item-menu[open]").forEach(m => {
+        if (!m.contains(e.target)) m.open = false;
+    });
+});
+document.querySelectorAll(".control-section:not(#printSection) > h2").forEach(h => {
+    h.tabIndex = 0;
+    h.setAttribute("role", "button");
+    h.setAttribute("aria-expanded", String(h.parentElement.classList.contains("is-open")));
+});
+
+// Print layout panel: sticks like the preview. When it's taller than the window it moves with
+// the page as you scroll down (until its bottom is in view) and up (until its top is in view).
+(function stickyPrintPanel() {
+    const panel = document.querySelector(".print-panel");
+    if (!panel) return;
+    const GAP = 20;   // same as the preview's top: 20px
+    let top = GAP;
+    let lastY = window.scrollY;
+
+    function update() {
+        const y = window.scrollY;
+        const dy = y - lastY;
+        lastY = y;
+
+        // Not sticky on smaller screens (it sits under the other columns there).
+        if (getComputedStyle(panel).position !== "sticky") { panel.style.top = ""; return; }
+
+        // Lowest it may go: its bottom edge GAP above the window's bottom.
+        const lowest = Math.min(GAP, window.innerHeight - panel.offsetHeight - GAP);
+        top = Math.max(lowest, Math.min(GAP, top - dy));
+        panel.style.top = top + "px";
+    }
+
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    new ResizeObserver(update).observe(panel);   // e.g. opening "More settings" or adding pages
+})();
 
 // Start up
 loadSavedSettings();

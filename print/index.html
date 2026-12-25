@@ -28,7 +28,7 @@
   <div class="editor-layout">
     <section class="editor-controls">
 
-      <div class="control-section">
+      <div class="control-section is-open">
         <h2>Order row</h2>
         <div class="sheet-load">
           <button id="loadFromSheet" class="button" type="button" disabled>Load orders from sheet</button>
@@ -59,10 +59,8 @@
           <dl id="orderSummary" class="order-summary"></dl>
           <div class="row-actions">
             <button id="copyRow" class="button button-light" type="button">Copy full row</button>
-            <button id="saveRow" class="button" type="button">Save changes to sheet</button>
           </div>
-          <label class="check"><input type="checkbox" id="savePrices"> Also update the price columns to the current price</label>
-          <p id="saveStatus" class="field-help" role="status"></p>
+          <label class="check"><input type="checkbox" id="savePrices"> When saving, also update the price columns to the current price</label>
         </div>
         
         <div class="control-section" id="invoiceSection">
@@ -91,19 +89,13 @@
 
         <div id="monogramSection" class="control-section" hidden>
   <h2>Monogram</h2>
-  <p class="muted">Adjustments here apply to this print. Use "Copy monogram" under Wording to save them to the sheet.</p>
+  <p class="muted">Adjustments here apply to this print. Use "Save changes to sheet" to keep them.</p>
   <div id="monogramPanel"></div>
 </div>
         
         <div class="control-section">
           <h2>Wording</h2>
           <div id="fieldControls"></div>
-          <div class="copy-row">
-            <button id="copyWording" class="text-button" type="button">Copy corrected Wording JSON</button>
-            <button id="copyAddOns" class="text-button" type="button">Copy corrected Add-ons JSON</button>
-            <button id="copyStyles" class="text-button" type="button">Copy corrected Field Styles JSON</button>
-          </div>
-          <p class="field-help">Paste these back into the Orders sheet to keep it in sync. Add-on prices are not recalculated.</p>
         </div>
 
         <div class="control-section" id="rsvpSection">
@@ -145,7 +137,42 @@
           <div id="rsvpLinks" class="rsvp-links" hidden></div>
         </div>
 
-        <div class="control-section">
+      </div>
+    </section>
+
+    <section class="preview-panel">
+      <div class="preview-head">
+        <div>
+          <h2>Preview</h2>
+          <span class="muted">Check each page, then the printed sheets</span>
+        </div>
+        <div class="preview-actions">
+          <div class="preview-tabs" role="tablist">
+            <button id="tabPage" class="preview-tab active" type="button" role="tab">Pages</button>
+            <button id="tabSheets" class="preview-tab" type="button" role="tab">Print layout</button>
+          </div>
+          <button id="saveRow" class="button" type="button" disabled>Save changes to sheet</button>
+        </div>
+      </div>
+      <p id="saveStatus" class="field-help preview-save-status" role="status"></p>
+
+      <div id="pageView">
+        <div id="pageThumbs" class="page-thumbs"></div>
+        <div class="large-preview-wrap">
+          <button id="prevPage" type="button" aria-label="Previous page">‹</button>
+          <div id="largePreview" class="large-preview"></div>
+          <button id="nextPage" type="button" aria-label="Next page">›</button>
+        </div>
+        <div id="pageLabel" class="muted page-label">Load an order to see its pages.</div>
+      </div>
+
+      <div id="sheetsView" hidden>
+        <div class="sheets-scroll"><div id="sheets"></div></div>
+      </div>
+    </section>
+
+    <aside class="editor-controls print-panel">
+        <div class="control-section" id="printSection">
           <h2>Print layout</h2>
 
           <div class="settings-grid">
@@ -187,31 +214,36 @@
             <label>Card height (in)
               <input id="cardH" type="number" min="0.5" step="0.01" value="7">
             </label>
-            <label>Artwork fit
-              <select id="cardFit">
-                <option value="fit">Fit (keep proportions)</option>
-                <option value="stretch">Stretch to card size</option>
-              </select>
-            </label>
-            <label>Sheet margin (in)
-              <input id="sheetMargin" type="number" min="0" step="0.01" value="0.0">
-            </label>
-            <label>Gap between cards (in)
-              <input id="cardGap" type="number" min="0" step="0.01" value="0.0">
-            </label>
             <label>Mode
               <select id="printMode">
                 <option value="production">Production (copies of each page)</option>
                 <option value="proof">Proof sheet (one of each page)</option>
               </select>
             </label>
-            <label>Extra copies per page
-              <input id="extraCopies" type="number" min="0" step="1" value="0">
-            </label>
           </div>
 
-          <label class="check"><input type="checkbox" id="cropMarks" checked> Crop marks</label>
-          <label class="check"><input type="checkbox" id="sheetLabels"> Label each sheet in the margin</label>
+          <details class="more-settings">
+            <summary>More settings</summary>
+            <div class="settings-grid">
+              <label>Artwork fit
+                <select id="cardFit">
+                  <option value="fit">Fit (keep proportions)</option>
+                  <option value="stretch">Stretch to card size</option>
+                </select>
+              </label>
+              <label>Extra copies per page
+                <input id="extraCopies" type="number" min="0" step="1" value="0">
+              </label>
+              <label>Sheet margin (in)
+                <input id="sheetMargin" type="number" min="0" step="0.01" value="0.0">
+              </label>
+              <label>Gap between cards (in)
+                <input id="cardGap" type="number" min="0" step="0.01" value="0.0">
+              </label>
+            </div>
+            <label class="check"><input type="checkbox" id="cropMarks" checked> Crop marks</label>
+            <label class="check"><input type="checkbox" id="sheetLabels"> Label each sheet in the margin</label>
+          </details>
 
           <h3 class="subhead">Pages to print</h3>
           <div id="printItems" class="print-items"></div>
@@ -222,36 +254,7 @@
           <button id="printButton" class="button" type="button">Print sheets</button>
           <p class="field-help">In the print dialog, set Margins to None and Scale to 100% (not “Fit to page”).</p>
         </div>
-
-      </div>
-    </section>
-
-    <section class="preview-panel">
-      <div class="preview-head">
-        <div>
-          <h2>Preview</h2>
-          <span class="muted">Check each page, then the printed sheets</span>
-        </div>
-        <div class="preview-tabs" role="tablist">
-          <button id="tabPage" class="preview-tab active" type="button" role="tab">Pages</button>
-          <button id="tabSheets" class="preview-tab" type="button" role="tab">Print layout</button>
-        </div>
-      </div>
-
-      <div id="pageView">
-        <div id="pageThumbs" class="page-thumbs"></div>
-        <div class="large-preview-wrap">
-          <button id="prevPage" type="button" aria-label="Previous page">‹</button>
-          <div id="largePreview" class="large-preview"></div>
-          <button id="nextPage" type="button" aria-label="Next page">›</button>
-        </div>
-        <div id="pageLabel" class="muted page-label">Load an order to see its pages.</div>
-      </div>
-
-      <div id="sheetsView" hidden>
-        <div class="sheets-scroll"><div id="sheets"></div></div>
-      </div>
-    </section>
+    </aside>
   </div>
 </main>
 <footer>SIMCHATATIONS</footer>
