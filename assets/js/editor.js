@@ -1,7 +1,7 @@
 import { getStoreData, getInvitation } from "./data.js";
 
-import { renderInvitation, updateRenderedWording } from "./template-renderer.js";
-
+import { renderInvitation, updateRenderedWording, centerAnchoredText } from "./template-renderer.js";
+import { watchSafeArea } from "./safe-area.js";
 import { validatePricing, getQuantityOptions, paperAfterFormatChange } from "./pricing.js";
 
 import { CONFIG } from "./config.js";
@@ -20,7 +20,7 @@ import steps from "./tour-steps.js";
 
 import { mountMonogramPanel } from "./monogram-panel.js";
 
-import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages } from "./monogram.js";
+import { renderMonogram, serializeMonogram, uploadMonogram, stripMonogramUi, placementPages,monogramWarningIn } from "./monogram.js";
 
 import { editor, hooks } from "./editor-state.js";
 
@@ -175,6 +175,14 @@ try {
     setupRotateButton();
 
     drawPages();
+    
+    watchSafeArea({
+    containers: [$("#largePreview"), $("#pageThumbs")],
+    guideContainers: [$("#largePreview")],
+    fit: centerAnchoredText,
+    needsGuide: monogramWarningIn,
+    guideMessage: "Your monogram goes past the print margin. We may move it in slightly when printing."
+});
 
 
 

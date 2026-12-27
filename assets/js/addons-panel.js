@@ -1,3 +1,5 @@
+//addons-panel.js
+
 import { editor, hooks, invitationId } from "./editor-state.js";
 
 

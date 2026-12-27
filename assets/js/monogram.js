@@ -9,6 +9,8 @@
  *   behind, opacity apply to every page the monogram is on
  */
 
+import { safeRect } from './safe-area.js';
+
 export const MONOGRAM_LIMITS = {
   maxBytes: 2 * 1024 * 1024, // keep in sync with MONO_MAX_BYTES in the Apps Script
   maxPx: 1200,               // PNGs are downscaled to this on the longest side
@@ -147,6 +149,154 @@ function geom(svg, aspect, p) {
   return { vb, w, h, cx: vb.x + p.x * vb.w, cy: vb.y + p.y * vb.h };
 }
 
+/* ───────────── printable area (safe-area.js) ───────────── */
+// The monogram may go past the ¼" print margin: files often have blank space around the
+// artwork. These tell when its VISIBLE part does, and fix it when asked (the print page).
+
+const FULL = { l: 0, t: 0, r: 1, b: 1 };
+const inkCache = new Map();   // "aspect|src" -> { l, t, r, b } | null | Promise (measuring)
+
+// Where the visible part of the image sits, as fractions (0–1) of its box. Transparent and
+// near-white pixels count as blank. Returns undefined while it's being measured (then fires
+// "monogram:ink" on document), or null if it can't be measured (the whole box counts).
+export function monogramInk(src, aspect) {
+  if (!src || !(aspect > 0)) return null;
+  const key = `${r4(aspect)}|${src}`;
+  if (inkCache.has(key)) {
+    const v = inkCache.get(key);
+    return v instanceof Promise ? undefined : v;
+  }
+  const job = measureInk(src, aspect)
+    .catch(() => null)
+    .then((v) => {
+      inkCache.set(key, v);
+      document.dispatchEvent(new Event('monogram:ink'));
+      return v;
+    });
+  inkCache.set(key, job);
+  return undefined;
+}
+
+async function measureInk(src, aspect) {
+  const W = 400;
+  const w = Math.max(1, Math.round(aspect >= 1 ? W : W * aspect));
+  const h = Math.max(1, Math.round(aspect >= 1 ? W / aspect : W));
+  // Drawn the way the card draws it (an <image> with preserveAspectRatio meet), so SVG files
+  // without their own width/height measure the same as they print.
+  const wrap = `<svg xmlns="${NS}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">` +
+    `<image href="${src.replace(/"/g, '%22')}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/></svg>`;
+  const img = await loadImage('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(wrap));
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, w, h);
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let l = w, t = h, r = -1, b = -1;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (d[i + 3] < 16) continue;                                   // transparent
+      if (d[i] > 245 && d[i + 1] > 245 && d[i + 2] > 245) continue;  // white background
+      if (x < l) l = x;
+      if (x > r) r = x;
+      if (y < t) t = y;
+      if (y > b) b = y;
+    }
+  }
+  if (r < 0) return null;   // nothing visible found: count the whole box
+  return { l: l / w, t: t / h, r: (r + 1) / w, b: (b + 1) / h };
+}
+
+function inkRect(box, ink) {
+  const k = ink || FULL;
+  return {
+    x0: box.x + k.l * box.w, y0: box.y + k.t * box.h,
+    x1: box.x + k.r * box.w, y1: box.y + k.b * box.h,
+  };
+}
+
+function overflowSides(r, s) {
+  const e = 0.01, sides = [];
+  if (r.y0 < s.y0 - e) sides.push('top');
+  if (r.y1 > s.y1 + e) sides.push('bottom');
+  if (r.x0 < s.x0 - e) sides.push('left');
+  if (r.x1 > s.x1 + e) sides.push('right');
+  return sides.length ? { sides } : null;
+}
+
+// Is the monogram drawn in this page SVG past the printable area (its visible part only)?
+// -> { sides: ['top', …] }, or null when it's inside, there's none, the page has no size in
+// inches, or the file is still being measured (watch for "monogram:ink" and ask again).
+export function monogramOverflowIn(svg) {
+  const img = svg?.querySelector?.('#' + LAYER_ID + ' image');
+  const safe = img && safeRect(svg);
+  if (!safe) return null;
+  const box = {
+    x: parseFloat(img.getAttribute('x')), y: parseFloat(img.getAttribute('y')),
+    w: parseFloat(img.getAttribute('width')), h: parseFloat(img.getAttribute('height')),
+  };
+  if (!(box.w > 0 && box.h > 0)) return null;
+  const ink = monogramInk(img.getAttribute('href'), box.w / box.h);
+  if (ink === undefined) return null;
+  return overflowSides(inkRect(box, ink), safe);
+}
+
+// Is the monogram selected in this page SVG (its drag box showing)?
+export function monogramSelectedIn(svg) {
+  return svg?.querySelector?.('#' + UI_ID)?.getAttribute('visibility') === 'visible';
+}
+
+// For the editor's guide: past the printable area AND selected, so the warning shows only
+// while the customer is working with the monogram.
+export const monogramWarningIn = (svg) => monogramSelectedIn(svg) && !!monogramOverflowIn(svg);
+
+// Brings the visible part of the monogram inside the printable area on that page.
+//   how 'move':   slides it in, same size (smaller too only if it's bigger than the whole area)
+//   how 'shrink': makes it smaller toward the side that's inside, which stays where it is
+//                 (slides in only if it's entirely past the line on that side)
+// Changes the placement itself. Returns true if anything changed.
+export function fitMonogram(svg, m, page, how = 'move') {
+  const p = placementOf(m, page);
+  const safe = safeRect(svg);
+  if (!m || !p || !safe || !(m.aspect > 0)) return false;
+  const k = monogramInk(m.src, m.aspect) || FULL;
+  const g = geom(svg, m.aspect, p);
+  let { w, h, cx, cy } = g;
+  const rect = () => inkRect({ x: cx - w / 2, y: cy - h / 2, w, h }, k);
+
+  let r = rect();
+  if (!overflowSides(r, safe)) return false;
+
+  // Never bigger than the whole area.
+  let s = Math.min(1, (safe.x1 - safe.x0) / (r.x1 - r.x0), (safe.y1 - safe.y0) / (r.y1 - r.y0));
+  let ax = (r.x0 + r.x1) / 2, ay = (r.y0 + r.y1) / 2;   // the point that stays put
+
+  if (how === 'shrink') {
+    const over = { t: r.y0 < safe.y0, b: r.y1 > safe.y1, l: r.x0 < safe.x0, rt: r.x1 > safe.x1 };
+    const lim = [];
+    // One side over: keep the other side where it is and shrink toward it.
+    if (over.t && !over.b) { ay = r.y1; lim.push((r.y1 - safe.y0) / (r.y1 - r.y0)); }
+    if (over.b && !over.t) { ay = r.y0; lim.push((safe.y1 - r.y0) / (r.y1 - r.y0)); }
+    if (over.l && !over.rt) { ax = r.x1; lim.push((r.x1 - safe.x0) / (r.x1 - r.x0)); }
+    if (over.rt && !over.l) { ax = r.x0; lim.push((safe.x1 - r.x0) / (r.x1 - r.x0)); }
+    if (lim.every((v) => v > 0)) s = Math.min(s, ...lim);
+  }
+  s = Math.max(s, (0.05 * g.vb.w) / w);   // never below the drag handle's smallest size
+
+  // Scale around (ax, ay), then slide in whatever is still over.
+  cx = ax + (cx - ax) * s;
+  cy = ay + (cy - ay) * s;
+  w *= s; h *= s;
+  r = rect();
+  cx += r.x0 < safe.x0 ? safe.x0 - r.x0 : r.x1 > safe.x1 ? safe.x1 - r.x1 : 0;
+  cy += r.y0 < safe.y0 ? safe.y0 - r.y0 : r.y1 > safe.y1 ? safe.y1 - r.y1 : 0;
+
+  p.w = w / g.vb.w;
+  p.x = (cx - g.vb.x) / g.vb.w;
+  p.y = (cy - g.vb.y) / g.vb.h;
+  return true;
+}
+
 // Idempotent: call after every (re)render of a page's SVG, passing that page's index.
 // Removes the monogram from the SVG if it has no placement on that page.
 export function renderMonogram(svg, m, page = 0) {
@@ -159,6 +309,7 @@ export function renderMonogram(svg, m, page = 0) {
     layer.setAttribute('id', LAYER_ID);
     layer.appendChild(document.createElementNS(NS, 'image'));
   }
+  monogramInk(m.src, m.aspect);   // start measuring its visible part, so a warning is ready in time
   const img = layer.firstChild;
   const g = geom(svg, m.aspect, p);
   img.setAttribute('href', m.src);

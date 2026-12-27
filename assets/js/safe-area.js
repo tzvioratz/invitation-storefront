@@ -1,0 +1,374 @@
+// safe-area.js
+// The printable area: no wording may come closer than ¼" (by default) to any edge of the card.
+// Text that would cross the line is made smaller until it fits (and moved back in if only its
+// position is the problem).
+//
+// Where it runs:
+//   - centerAnchoredText() (template-renderer.js) calls clearSafeArea() first and fitSafeArea()
+//     last, so every live page (the editor, the print page, thumbnails) gets fitted the same way.
+//   - watchSafeArea() refits the previews whenever they change, and shows the dashed guide over
+//     the large preview while something (the monogram) is past it. The guide is an HTML overlay,
+//     never part of the SVG, so it can't end up in anything printed or uploaded.
+//
+// The monogram is never moved here: it may cross the line (files often have blank space around
+// the artwork). monogram.js tells when its visible part does, and can fix it on request.
+//
+// Only <text> is fitted; artwork is left alone, so full-bleed backgrounds still go to the edge.
+// Mark text that may cross the line on purpose with data-safe-ignore.
+//
+// Margin and bleed can be set in config.js:  safeArea: { marginIn: 0.25, bleedIn: 0 }
+
+import { CONFIG } from "./config.js";
+
+const DEFAULTS = {
+    marginIn: 0.25,   // printable-area margin, from the trim edge
+    bleedIn: 0,       // if a template's artwork runs past the trim, how much per side
+    ignore: "[data-safe-ignore], [data-line-removed], #monogram-layer, #monogram-ui"
+};
+const settings = () => ({ ...DEFAULTS, ...(CONFIG.safeArea || {}) });
+
+const UNIT_IN = { in: 1, mm: 1 / 25.4, cm: 1 / 2.54, pt: 1 / 72, pc: 1 / 6 };
+const EPS = 0.01;
+
+// ---------------------------------------------------------------------------
+// The printable area of one page
+// ---------------------------------------------------------------------------
+
+// { x0, y0, x1, y1 } in the SVG's viewBox units, or null if its size in inches isn't known.
+// Size comes from the SVG's width (width="5.5in"), or a data-width-in="5.5" attribute.
+export function safeRect(svg) {
+    const vb = svg?.viewBox?.baseVal;
+    if (!vb || !vb.width || !vb.height) return null;
+    const o = settings();
+    const upi = unitsPerInch(svg, vb.width);
+    if (!upi) {
+        warnOnce(svg);
+        return null;
+    }
+    const m = (o.bleedIn + o.marginIn) * upi;
+    return { x0: vb.x + m, y0: vb.y + m, x1: vb.x + vb.width - m, y1: vb.y + vb.height - m };
+}
+
+function unitsPerInch(svg, vbWidth) {
+    const m = /^\s*([\d.]+)\s*(in|mm|cm|pt|pc)\s*$/.exec(svg.getAttribute("width") || "");
+    if (m) return vbWidth / (parseFloat(m[1]) * UNIT_IN[m[2]]);
+    const attr = parseFloat(svg.getAttribute("data-width-in"));
+    return attr ? vbWidth / attr : null;
+}
+
+const warned = new Set();
+function warnOnce(svg) {
+    const key = svg.getAttribute("data-page-file") || svg.getAttribute("viewBox") || "?";
+    if (warned.has(key)) return;
+    warned.add(key);
+    console.warn(`Printable area: ${key} has no size in inches, so it isn't checked. ` +
+        `Give its <svg> a width in inches (width="5.5in") or data-width-in="5.5".`);
+}
+
+// ---------------------------------------------------------------------------
+// Fitting
+// ---------------------------------------------------------------------------
+
+// Puts back the design's own sizes and positions everywhere under root.
+// centerAnchoredText calls this first, so it centres the names at their real size.
+export function clearSafeArea(root) {
+    if (root.dataset?.safeOrig) restore(root);
+    root.querySelectorAll?.("[data-safe-orig]").forEach(restore);
+}
+
+// Fits the wording of every page SVG under root (or root itself) into its printable area.
+// Returns how many lines were changed. Pages that aren't on screen are skipped.
+export function fitSafeArea(root) {
+    const svgs = root.tagName?.toLowerCase() === "svg" ? [root] : topSvgs(root);
+    let changed = 0;
+    for (const svg of svgs) changed += enforceSafeArea(svg);
+    return changed;
+}
+
+function enforceSafeArea(svg) {
+    if (!svg.isConnected || !svg.getScreenCTM()) return 0;
+    const safe = safeRect(svg);
+    if (!safe) return 0;
+    const { ignore } = settings();
+    let changed = 0;
+    for (const text of svg.querySelectorAll("text")) {
+        if (ignore && text.closest(ignore)) continue;
+        restore(text);   // always start from the design's own size, so changes never pile up
+        if (fitText(text, svg, safe)) changed++;
+    }
+    return changed;
+}
+
+function topSvgs(root) {
+    return [...(root.querySelectorAll?.("svg") || [])].filter((s) => !s.parentElement?.closest("svg"));
+}
+
+function fitText(text, root, safe) {
+    let changed = false;
+    const sw = safe.x1 - safe.x0, sh = safe.y1 - safe.y0;
+
+    // Shrink around the line's anchor, so centred lines stay centred.
+    for (let i = 0; i < 4; i++) {
+        const b = rootBox(text, root);
+        if (!b || inside(b, safe)) return changed;
+        const w = b.x1 - b.x0, h = b.y1 - b.y0;
+        const cs = getComputedStyle(text);
+        const rtl = cs.direction === "rtl";
+        const side = cs.textAnchor === "middle" ? "middle" : (cs.textAnchor === "end") !== rtl ? "right" : "left";
+
+        let room;
+        if (side === "middle") {
+            const cx = (b.x0 + b.x1) / 2;
+            room = 2 * Math.min(cx - safe.x0, safe.x1 - cx);
+        } else if (side === "left") {
+            room = safe.x1 - Math.max(b.x0, safe.x0);
+        } else {
+            room = Math.min(b.x1, safe.x1) - safe.x0;
+        }
+        if (room <= 0) room = sw;   // anchored outside the area: shrink to fit, then move it in
+
+        const s = Math.min(1, room / w, sh / h) * 0.995;
+        if (s >= 0.995) break;   // the size is fine; only the position is off
+        remember(text);
+        scaleText(text, s);
+        changed = true;
+    }
+
+    // Whatever is still over the line is a matter of position: move it in.
+    const b = rootBox(text, root);
+    if (b && !inside(b, safe)) {
+        const dx = b.x0 < safe.x0 ? safe.x0 - b.x0 : b.x1 > safe.x1 ? safe.x1 - b.x1 : 0;
+        const dy = b.y0 < safe.y0 ? safe.y0 - b.y0 : b.y1 > safe.y1 ? safe.y1 - b.y1 : 0;
+        if (dx || dy) {
+            remember(text);
+            moveInRoot(text, root, dx, dy);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+function scaleText(text, s) {
+    const nodes = [text, ...text.querySelectorAll("tspan, textPath")];
+    // Read every size first: setting the parent changes what the children inherit.
+    const sizes = nodes.map((n) => parseFloat(getComputedStyle(n).fontSize) || 0);
+    const spacing = nodes.map((n) => parseFloat(getComputedStyle(n).letterSpacing) || 0);
+    nodes.forEach((n, i) => {
+        if (sizes[i]) n.style.fontSize = sizes[i] * s + "px";
+        if (spacing[i]) n.style.letterSpacing = spacing[i] * s + "px";
+    });
+}
+
+// ---------------------------------------------------------------------------
+// Geometry
+// ---------------------------------------------------------------------------
+
+// Element's own units -> the page SVG's (viewBox) units.
+function toRoot(el, root) {
+    if (el === root) return new DOMMatrix();
+    const a = el.getScreenCTM?.(), r = root.getScreenCTM();
+    if (!a || !r) return null;
+    return DOMMatrix.fromMatrix(r).inverse().multiply(DOMMatrix.fromMatrix(a));
+}
+
+function rootBox(el, root) {
+    let bb;
+    try { bb = el.getBBox(); } catch { return null; }
+    if (!bb.width && !bb.height) return null;
+    const m = toRoot(el, root);
+    if (!m) return null;
+    const pts = [[bb.x, bb.y], [bb.x + bb.width, bb.y], [bb.x, bb.y + bb.height], [bb.x + bb.width, bb.y + bb.height]]
+        .map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
+    const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+    return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+function inside(b, s) {
+    return b.x0 >= s.x0 - EPS && b.y0 >= s.y0 - EPS && b.x1 <= s.x1 + EPS && b.y1 <= s.y1 + EPS;
+}
+
+// Moves the element by (dx, dy) page units, on top of any transform it already has (a reflow move).
+function moveInRoot(el, root, dx, dy) {
+    const M = toRoot(el, root), P = toRoot(el.parentNode, root);
+    if (!M || !P) return;
+    const E = P.inverse().multiply(new DOMMatrix().translate(dx, dy)).multiply(M);
+    el.setAttribute("transform", `matrix(${E.a} ${E.b} ${E.c} ${E.d} ${E.e} ${E.f})`);
+}
+
+// ---------------------------------------------------------------------------
+// Undoing our own changes before refitting
+// ---------------------------------------------------------------------------
+
+function remember(el) {
+    if (el.dataset.safeOrig) return;
+    const nodes = [el, ...el.querySelectorAll("tspan, textPath")];
+    el.dataset.safeOrig = JSON.stringify({
+        t: el.getAttribute("transform"),
+        s: nodes.map((n) => [n.style.fontSize, n.style.letterSpacing])
+    });
+}
+
+function restore(el) {
+    const raw = el.dataset.safeOrig;
+    if (!raw) return;
+    const o = JSON.parse(raw);
+    if (o.t == null) el.removeAttribute("transform");
+    else el.setAttribute("transform", o.t);
+    [el, ...el.querySelectorAll("tspan, textPath")].forEach((n, i) => {
+        if (!o.s[i]) return;
+        n.style.fontSize = o.s[i][0];
+        n.style.letterSpacing = o.s[i][1];
+    });
+    delete el.dataset.safeOrig;
+}
+
+// ---------------------------------------------------------------------------
+// Previews: refit them when they change, and show the guide when something is over the margin
+// ---------------------------------------------------------------------------
+
+// watchSafeArea({
+//   containers,        // elements holding preview SVGs (e.g. #largePreview, #pageThumbs)
+//   guideContainers,   // where the dashed guide may show (default: the first container)
+//   fit,               // (root) => void, e.g. centerAnchoredText; false = guide only, no fitting
+//   guide,             // "auto" (default): only while needsGuide(svg) is true; "always"; "off"
+//   needsGuide,        // (svg) => truthy when something is past the margin (e.g. monogramOverflowIn)
+//   guideMessage       // optional note shown on the guide while it's visible
+// }) -> { refresh, stop }
+// Dispatches "safearea:fit" on document with { adjusted } (lines made smaller or moved).
+export function watchSafeArea(options = {}) {
+    const containers = (options.containers || []).filter(Boolean);
+    const guideContainers = (options.guideContainers || containers.slice(0, 1)).filter(Boolean);
+    const fit = options.fit === undefined ? fitSafeArea : options.fit;
+    const mode = options.guide || "auto";
+    const needsGuide = options.needsGuide || (() => false);
+    const message = options.guideMessage || "";
+    // Changes in here don't affect the wording (dragging the monogram): no refit, but the
+    // guide is checked again.
+    const quiet = "#monogram-layer, #monogram-ui";
+    const guides = new Map();   // svg -> { div, safe }
+    let queued = false, guideQueued = false, recheck = false;
+
+    const observer = new MutationObserver((records) => {
+        let full = false, monogram = false;
+        for (const r of records) {
+            const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+            if (t?.closest?.(quiet)) monogram = true; else full = true;
+        }
+        if (full) schedule();
+        else if (monogram) scheduleGuides(true);
+    });
+    const watchOpts = {
+        childList: true, subtree: true, characterData: true,
+        attributes: true, attributeFilter: ["style", "class", "font-family", "font-size", "transform", "x", "y", "dy", "width", "height", "href", "visibility"]
+    };
+    containers.forEach((c) => observer.observe(c, watchOpts));
+    const onFonts = () => schedule();               // a new font changes text widths
+    const onInk = () => scheduleGuides(true);       // a monogram file finished measuring
+    const onMove = () => scheduleGuides(false);
+    document.fonts?.addEventListener?.("loadingdone", onFonts);
+    document.addEventListener("monogram:ink", onInk);
+    addEventListener("resize", onMove, { passive: true });
+    addEventListener("scroll", onMove, { capture: true, passive: true });
+    schedule();
+
+    function schedule() {
+        if (queued) return;
+        queued = true;
+        requestAnimationFrame(run);
+    }
+
+    function run() {
+        queued = false;
+        if (fit) containers.forEach((c) => fit(c));
+        updateGuides();
+        observer.takeRecords();   // drop the changes we just made ourselves
+        const adjusted = guideContainers.reduce((n, c) => n + c.querySelectorAll("[data-safe-orig]").length, 0);
+        document.dispatchEvent(new CustomEvent("safearea:fit", { detail: { adjusted } }));
+    }
+
+    function scheduleGuides(again) {
+        recheck = recheck || again;
+        if (guideQueued) return;
+        guideQueued = true;
+        requestAnimationFrame(() => {
+            guideQueued = false;
+            if (recheck) updateGuides(); else placeGuides();
+            recheck = false;
+        });
+    }
+
+    // Which previews show the guide right now.
+    function updateGuides() {
+        const seen = new Set();
+        if (mode !== "off") {
+            for (const c of guideContainers) {
+                for (const svg of topSvgs(c)) {
+                    if (!svg.getClientRects().length) continue;
+                    if (mode === "auto" && !needsGuide(svg)) continue;
+                    const safe = safeRect(svg);
+                    if (!safe) continue;
+                    seen.add(svg);
+                    const g = guides.get(svg) || { div: makeGuide(message) };
+                    g.safe = safe;
+                    guides.set(svg, g);
+                }
+            }
+        }
+        for (const [svg, g] of guides) {
+            if (!seen.has(svg)) { g.div.remove(); guides.delete(svg); }
+        }
+        placeGuides();
+    }
+
+    function placeGuides() {
+        for (const [svg, { div, safe }] of guides) {
+            const m = svg.getScreenCTM();
+            const box = svg.getBoundingClientRect();
+            if (!m || !box.width || !box.height) { div.hidden = true; continue; }
+            const pts = [[safe.x0, safe.y0], [safe.x1, safe.y0], [safe.x0, safe.y1], [safe.x1, safe.y1]]
+                .map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
+            const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
+            Object.assign(div.style, {
+                left: Math.min(...xs) + "px",
+                top: Math.min(...ys) + "px",
+                width: Math.max(...xs) - Math.min(...xs) + "px",
+                height: Math.max(...ys) - Math.min(...ys) + "px"
+            });
+            div.hidden = false;
+        }
+    }
+
+    return {
+        refresh: schedule,
+        stop() {
+            observer.disconnect();
+            document.fonts?.removeEventListener?.("loadingdone", onFonts);
+            document.removeEventListener("monogram:ink", onInk);
+            removeEventListener("resize", onMove);
+            removeEventListener("scroll", onMove, { capture: true });
+            guides.forEach((g) => g.div.remove());
+            guides.clear();
+        }
+    };
+}
+
+function makeGuide(message) {
+    const div = document.createElement("div");
+    div.className = "safe-area-guide";
+    div.style.cssText =
+        "position:fixed;pointer-events:none;z-index:1;box-sizing:border-box;" +
+        "border:1px dashed rgba(200,40,40,.7);border-radius:1px;";
+    if (message) {
+        const note = document.createElement("span");
+        note.className = "safe-area-note";
+        note.setAttribute("role", "status");
+        note.textContent = message;
+        note.style.cssText =
+            "position:absolute;left:50%;bottom:6px;transform:translateX(-50%);width:max-content;max-width:92%;" +
+            "box-sizing:border-box;padding:4px 8px;border-radius:4px;background:rgba(255,255,255,.95);" +
+            "color:#9a2a2a;font:12px/1.35 system-ui,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.15);";
+        div.append(note);
+    }
+    document.body.append(div);
+    return div;
+}

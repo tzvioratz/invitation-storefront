@@ -1,3 +1,5 @@
+//preview.js
+
 import { editor, hooks } from "./editor-state.js";
 import { $, svgOf, highlightField } from "./dom.js";
 import { centerAnchoredText } from "./template-renderer.js";

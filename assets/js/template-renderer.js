@@ -1,4 +1,4 @@
-
+//template-renderer.js
 
 import { discoverFields, applyWording } from "./field-discovery.js";
 
@@ -11,6 +11,8 @@ import { applyArtworkColors, recordTemplateColors } from "./artwork-color.js";
 import { applyTextSpacing } from "./text-spacing.js";
 
 import { applyRsvp } from "./rsvp.js";
+
+import { clearSafeArea, fitSafeArea } from "./safe-area.js";
 
 
 
@@ -1792,11 +1794,14 @@ function dropRtlLetterSpacing(root) {
 
 
 
-// Shift each <text> so the tspan marked data-center sits on the text's original x.
+// Shift each <text> so the tspan marked data-center sits on the text's original x,
+// then keep every line inside the printable area (safe-area.js).
 
 // Call only on elements that are attached to the document and visible.
 
 export function centerAnchoredText(root) {
+
+    clearSafeArea(root);   // centre at the design's own sizes; fitted again below
 
     dropRtlLetterSpacing(root);
 
@@ -1886,6 +1891,8 @@ export function centerAnchoredText(root) {
 
     });
 
-    updateFollowLines(root);
+    fitSafeArea(root);     // shrink (or move in) lines that would cross the ¼" margin
+
+    updateFollowLines(root);   // after fitting, so lines follow the final text
 
 }
