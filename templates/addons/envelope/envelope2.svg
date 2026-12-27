@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="5.125in" height="3.625in" viewBox="0 0 369 261">
+<metadata>
+  <font-declaration
+    data-font-family="Cormorant Garamond"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&amp;display=swap"
+    data-font-weight="500"
+    data-font-style="normal" />
+  <font-declaration
+    data-font-family="Cormorant Garamond"
+    data-font-provider="google"
+    data-font-source="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&amp;display=swap"
+    data-font-weight="600"
+    data-font-style="normal" />
+</metadata>
+<defs>
+  <style type="text/css"><![CDATA[
+@import url("https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&display=swap");
+  ]]></style>
+</defs>
+<rect x="0" y="0" width="369" height="261" fill="#FFFFFF"/>
+<text id="eng2_envelope_recipient" data-field="eng2_envelope_recipient" data-label="Recipient Name" data-name="false" data-block="address" x="184.5" y="121" font-family="'Cormorant Garamond', serif" font-size="15" font-weight="600" font-style="normal" fill="#231F20" text-anchor="middle">Mr. and Mrs. Yaakov Cohen</text>
+<text id="eng2_envelope_address" data-field="eng2_envelope_address" data-label="Street Address" data-block="address" x="184.5" y="142" font-family="'Cormorant Garamond', serif" font-size="13" font-weight="500" font-style="normal" fill="#231F20" text-anchor="middle">123 Main Street</text>
+<text id="eng2_envelope_city_state_zip" data-field="eng2_envelope_city_state_zip" data-label="City, State, ZIP" data-block="address" x="184.5" y="161" font-family="'Cormorant Garamond', serif" font-size="13" font-weight="500" font-style="normal" fill="#231F20" text-anchor="middle">Baltimore, Maryland 21209</text>
+</svg>
