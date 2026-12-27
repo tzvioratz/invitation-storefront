@@ -101,20 +101,40 @@ function rememberSeen(id) {
 
 const visitText = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-// ── The host's guest list: who hasn't replied ──
+// ── The host's guest lists: who hasn't replied ──
+// One list per side when the event asks which side guests are coming for (each side usually
+// keeps its own list); otherwise one list. A side's list is matched only against replies from
+// that side, plus replies that didn't say (e.g. declines that skipped the question).
 
-let guestList = loadGuestList();
+let guestLists = loadGuestLists();   // [{ side, text, marked, unlinked }]
+let guestView = 0;                   // which list the panel shows
 let guestTab = "waiting";
+let listEditing = -1;                // the list open in the dialog, or -1 for a new one
 
-function loadGuestList() {
+function loadGuestLists() {
     const g = store.get(GUESTS_KEY, null);
-    return {
-        text: String(g?.text || ""),
-        marked: Array.isArray(g?.marked) ? g.marked : [],      // marked "replied" by hand
-        unlinked: Array.isArray(g?.unlinked) ? g.unlinked : []  // "not them": never matched by name
-    };
+    const clean = (x) => ({
+        side: String(x?.side || ""),
+        text: String(x?.text || ""),
+        marked: Array.isArray(x?.marked) ? x.marked : [],      // marked "replied" by hand
+        unlinked: Array.isArray(x?.unlinked) ? x.unlinked : []  // "not them": never matched by name
+    });
+    if (Array.isArray(g?.lists)) return g.lists.map(clean).filter((l) => l.text.trim());
+    return g?.text ? [clean(g)] : [];   // saved before lists had sides
 }
-const saveGuestList = () => store.set(GUESTS_KEY, guestList);
+const saveGuestLists = () => store.set(GUESTS_KEY, { lists: guestLists });
+
+// The event's "which side" question (Kallah / Chosson…), if it asks one.
+const SIDE_WORDS = /\b(side|sides|kallah|kalla|chosson|chasan|chatan|bride|groom)\b|צד|כלה|חתן/i;
+function sideQuestion() {
+    return eventQuestions.find((q) => (q.type === "choice" || q.type === "multi") && q.options.length >= 2 &&
+        (SIDE_WORDS.test(q.label) || q.options.some((o) => SIDE_WORDS.test(o)))) || null;
+}
+const sideAnswers = (r, q) => {
+    const v = q ? r.answers?.[q.id] : null;
+    return Array.isArray(v) ? v.map(String) : v ? [String(v)] : [];
+};
+const listName = (l) => (l.side ? `${l.side} list` : guestLists.length > 1 ? "Both sides" : "Guest list");
 
 // One name per line, optionally followed by how many are invited: "Cohen family, 4" or
 // "Cohen family<tab>4" (two columns pasted from a spreadsheet).
@@ -149,15 +169,22 @@ const nameWords = (n) => nameKey(n).replace(/[^\p{L}\p{N}]+/gu, " ").split(" ")
     .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
 const within = (a, b) => a.every((w) => b.includes(w));
 
-// Each name on the list with the reply that matches it (or null).
+// Each name on a list with the reply that matches it (or null).
 // 1) the same name; 2) one name's words all appear in the other's, but only when exactly one
 // reply fits (two Cohen replies for "Cohen family" stays unmatched rather than guessing).
-function guestStatus() {
-    const pool = replies.filter((r) => !r.replaced).map((r) => ({ r, key: nameKey(r.name), words: nameWords(r.name) }));
+function guestStatus(list) {
+    const sq = sideQuestion();
+    const fromSide = (r) => {
+        if (!list.side || !sq) return true;
+        const sides = sideAnswers(r, sq);
+        return !sides.length || sides.includes(list.side);
+    };
+    const pool = replies.filter((r) => !r.replaced && fromSide(r))
+        .map((r) => ({ r, key: nameKey(r.name), words: nameWords(r.name) }));
     const used = new Set();
-    const unlinked = new Set(guestList.unlinked);
-    const marked = new Set(guestList.marked);
-    const out = parseGuestList(guestList.text).map((g) => ({
+    const unlinked = new Set(list.unlinked);
+    const marked = new Set(list.marked);
+    const out = parseGuestList(list.text).map((g) => ({
         ...g, key: nameKey(g.name), words: nameWords(g.name), reply: null,
         marked: marked.has(nameKey(g.name)), unlinked: unlinked.has(nameKey(g.name))
     }));
@@ -175,21 +202,51 @@ function guestStatus() {
     return out;
 }
 
-function toggleListed(listName, key, on) {
-    const set = new Set(guestList[listName]);
+function toggleListed(list, field, key, on) {
+    const set = new Set(list[field]);
     if (on) set.add(key); else set.delete(key);
-    guestList[listName] = [...set];
-    saveGuestList();
+    list[field] = [...set];
+    saveGuestLists();
     draw();
 }
 
-function drawGuests(list) {
-    const waiting = list.filter((g) => !g.done);
-    const done = list.filter((g) => g.done);
-    $("#hostGuestsEmpty").hidden = list.length > 0;
-    $("#hostGuestsMain").hidden = !list.length;
+// The sides that don't have a list on this device yet.
+function freeSides() {
+    const sq = sideQuestion();
+    if (!sq) return [];
+    return sq.options.filter((o) => !guestLists.some((l) => l.side === o));
+}
+
+function drawGuests() {
+    if (guestView >= guestLists.length) guestView = 0;
+    const list = guestLists[guestView];
+    const status = list ? guestStatus(list) : [];
+    const waiting = status.filter((g) => !g.done);
+    const done = status.filter((g) => g.done);
+    $("#hostGuestsEmpty").hidden = !!list;
+    $("#hostGuestsMain").hidden = !list;
     $("#hostGuestsCopy").hidden = !waiting.length;
-    $("#hostGuestsEdit").textContent = list.length ? "Edit list" : "Add guest list";
+    $("#hostGuestsEdit").hidden = !list;
+    // Another side's list can be added on this device too.
+    $("#hostGuestsAdd").hidden = !list || !freeSides().length;
+    $("#hostGuestsAdd").textContent = freeSides().length === 1 ? `Add ${freeSides()[0]} list` : "Add another list";
+    if (!list) return;
+
+    // Which list (only when there's more than one).
+    const switcher = $("#hostGuestLists");
+    switcher.hidden = guestLists.length < 2;
+    switcher.replaceChildren(...guestLists.map((l, i) => {
+        const b = el("button", null, "host-list-switch" + (i === guestView ? " is-active" : ""));
+        b.type = "button";
+        b.dir = "auto";
+        b.setAttribute("aria-pressed", String(i === guestView));
+        b.append(listName(l), el("small", ` · ${guestStatus(l).filter((g) => !g.done).length} not replied`));
+        b.addEventListener("click", () => { guestView = i; guestTab = "waiting"; drawGuests(); });
+        return b;
+    }));
+    $("#hostGuestsSide").hidden = !(list.side && sideQuestion());
+    $("#hostGuestsSide").textContent = list.side
+        ? `Matched only to replies that answered "${list.side}" (or didn't say which side).` : "";
 
     const tabs = [["waiting", "Not replied", waiting.length], ["done", "Replied", done.length]];
     $("#hostGuestTabs").replaceChildren(...tabs.map(([id, label, n]) => {
@@ -198,7 +255,7 @@ function drawGuests(list) {
         b.type = "button";
         b.setAttribute("role", "tab");
         b.setAttribute("aria-selected", String(guestTab === id));
-        b.addEventListener("click", () => { guestTab = id; drawGuests(guestStatus()); });
+        b.addEventListener("click", () => { guestTab = id; drawGuests(); });
         return b;
     }));
 
@@ -206,9 +263,10 @@ function drawGuests(list) {
     const ul = $("#hostGuestList");
     ul.replaceChildren();
     if (!shownList.length) {
-        ul.append(el("li", guestTab === "waiting" ? "Everyone on your list has replied." : "No one on your list has replied yet.", "host-guest-empty"));
+        ul.append(el("li", guestTab === "waiting" ? "Everyone on this list has replied." : "No one on this list has replied yet.", "host-guest-empty"));
         return;
     }
+    const sq = sideQuestion();
     shownList.forEach((g) => {
         const li = el("li", null, "host-guest");
         const who = el("div", null, "host-guest-who");
@@ -228,16 +286,18 @@ function drawGuests(list) {
         };
         if (g.reply) {
             how.textContent = g.reply.name === g.name ? replyText(g.reply) : `Replied as "${g.reply.name}" · ${replyText(g.reply)}`;
-            btn("Not them", "This reply isn't from them: don't match them by name", () => toggleListed("unlinked", g.key, true));
+            btn("Not them", "This reply isn't from them: don't match them by name", () => toggleListed(list, "unlinked", g.key, true));
         } else if (g.marked) {
             how.textContent = "Marked as replied";
-            btn("Undo", "Put them back on the not-replied list", () => toggleListed("marked", g.key, false));
+            btn("Undo", "Put them back on the not-replied list", () => toggleListed(list, "marked", g.key, false));
         } else {
-            btn("Add reply", "Type in their reply (mailed card, phone call…)", () => openAdd(null, { name: g.name }));
-            btn("Mark replied", "They replied some other way: take them off this list", () => toggleListed("marked", g.key, true));
+            // A side's list fills in the side on the reply too.
+            const answers = list.side && sq ? { [sq.id]: sq.type === "multi" ? [list.side] : list.side } : {};
+            btn("Add reply", "Type in their reply (mailed card, phone call…)", () => openAdd(null, { name: g.name, answers }));
+            btn("Mark replied", "They replied some other way: take them off this list", () => toggleListed(list, "marked", g.key, true));
             if (g.unlinked) {
                 how.textContent = "Not matched by name";
-                btn("Match again", "Match them to a reply with their name again", () => toggleListed("unlinked", g.key, false));
+                btn("Match again", "Match them to a reply with their name again", () => toggleListed(list, "unlinked", g.key, false));
             }
         }
         if (how.textContent) who.append(how);
@@ -247,23 +307,48 @@ function drawGuests(list) {
 }
 
 $("#hostGuestsCopy").addEventListener("click", async () => {
-    const names = guestStatus().filter((g) => !g.done).map((g) => g.name).join("\n");
+    const list = guestLists[guestView];
+    const names = list ? guestStatus(list).filter((g) => !g.done).map((g) => g.name).join("\n") : "";
     try {
         await navigator.clipboard.writeText(names);
-        toast("Copied the names of everyone who hasn't replied.");
+        toast("Copied the names of everyone on this list who hasn't replied.");
     } catch {
         window.prompt("Copy these names:", names);
     }
 });
 
-// The guest list dialog.
-function openGuestList() {
-    $("#hostListText").value = guestList.text;
+// The guest list dialog. i: the list to edit, or -1 for a new one.
+function openGuestList(i) {
+    listEditing = i;
+    const list = guestLists[i];
+    const sq = sideQuestion();
+    $("#hostListError").textContent = "";
+    $("#hostListTitle").textContent = !list ? "Add a guest list" : list.side ? `Edit ${list.side} list` : "Edit guest list";
+    $("#hostListText").value = list ? list.text : "";
+
+    // "Whose list is this?" only when the event asks which side guests are coming for.
+    const field = $("#hostListSideField");
+    field.hidden = !sq;
+    if (sq) {
+        $("#hostListSideLabel").textContent = `Whose list is this? (${sq.label})`;
+        const sel = $("#hostListSide");
+        sel.replaceChildren(
+            new Option("Choose…", "", true, false),
+            ...sq.options.map((o) => new Option(o, o)),
+            new Option("Both sides (match all replies)", "*")
+        );
+        sel.options[0].disabled = true;
+        sel.value = list ? (list.side || "*") : (freeSides()[0] ?? "");
+        sel.required = true;
+    } else {
+        $("#hostListSide").required = false;
+    }
     $("#hostList").showModal();
     $("#hostListText").focus();
 }
-$("#hostGuestsEdit").addEventListener("click", openGuestList);
-$("#hostGuestsStart").addEventListener("click", openGuestList);
+$("#hostGuestsEdit").addEventListener("click", () => openGuestList(guestView));
+$("#hostGuestsAdd").addEventListener("click", () => openGuestList(-1));
+$("#hostGuestsStart").addEventListener("click", () => openGuestList(-1));
 $("#hostListCancel").addEventListener("click", () => $("#hostList").close());
 $("#hostListFile").addEventListener("change", async (e) => {
     const file = e.target.files?.[0];
@@ -274,16 +359,41 @@ $("#hostListFile").addEventListener("change", async (e) => {
     e.target.value = "";
 });
 $("#hostListDownload").addEventListener("click", () => {
-    download(`guest-list-${slug}.txt`, "\uFEFF" + $("#hostListText").value, "text/plain;charset=utf-8");
+    const list = guestLists[listEditing];
+    const tag = list?.side ? "-" + normalizeSlug(list.side) : "";
+    download(`guest-list-${slug}${tag}.txt`, "\uFEFF" + $("#hostListText").value, "text/plain;charset=utf-8");
 });
 $("#hostListForm").addEventListener("submit", (e) => {
     e.preventDefault();
-    guestList.text = $("#hostListText").value.slice(0, 200000);
-    // Forget hand-made marks for names no longer on the list.
-    const keys = new Set(parseGuestList(guestList.text).map((g) => nameKey(g.name)));
-    guestList.marked = guestList.marked.filter((k) => keys.has(k));
-    guestList.unlinked = guestList.unlinked.filter((k) => keys.has(k));
-    saveGuestList();
+    const sq = sideQuestion();
+    const picked = sq ? $("#hostListSide").value : "";
+    const side = picked === "*" ? "" : picked;
+    const text = $("#hostListText").value.slice(0, 200000);
+
+    const other = guestLists.findIndex((l, i) => i !== listEditing && l.side === side);
+    if (text.trim() && other >= 0) {
+        $("#hostListError").textContent = side
+            ? `There's already a ${side} list on this device. Open that one to change it.`
+            : "There's already a list for both sides on this device. Open that one to change it.";
+        return;
+    }
+
+    if (!text.trim()) {
+        // Saving an empty list removes it.
+        if (listEditing >= 0) guestLists.splice(listEditing, 1);
+        guestView = 0;
+    } else {
+        const list = guestLists[listEditing] || { marked: [], unlinked: [] };
+        list.side = side;
+        list.text = text;
+        // Forget hand-made marks for names no longer on the list.
+        const keys = new Set(parseGuestList(text).map((g) => nameKey(g.name)));
+        list.marked = list.marked.filter((k) => keys.has(k));
+        list.unlinked = list.unlinked.filter((k) => keys.has(k));
+        if (listEditing < 0) guestLists.push(list);
+        guestView = guestLists.indexOf(list);
+    }
+    saveGuestLists();
     $("#hostList").close();
     guestTab = "waiting";
     draw();
@@ -356,8 +466,9 @@ function draw() {
     const current = replies.filter((r) => !r.replaced);
     const yes = current.filter((r) => r.attending);
     const people = yes.reduce((n, r) => n + (r.guests || 1), 0);
-    const guests = guestStatus();
-    const waiting = guests.filter((g) => !g.done);
+    const guestAll = guestLists.map(guestStatus);
+    const onLists = guestAll.reduce((n, l) => n + l.length, 0);
+    const notReplied = guestAll.reduce((n, l) => n + l.filter((g) => !g.done).length, 0);
 
     const stats = $("#hostStats");
     stats.replaceChildren();
@@ -379,7 +490,7 @@ function draw() {
         ["Attending", people, people === 1 ? "guest coming" : "guests coming", true],
         ...replyBoxes,
         ["Replies", current.length, "in all"],
-        ...(guests.length ? [["Not replied yet", waiting.length, `of ${guests.length} on your list`]] : [])
+        ...(onLists ? [["Not replied yet", notReplied, `of ${onLists} on your list${guestLists.length > 1 ? "s" : ""}`]] : [])
     ].forEach(([label, n, small, main]) => {
         const box = el("div", null, "host-stat" + (main ? " is-main" : ""));
         box.append(el("span", label, "host-stat-label"), el("strong", String(n)), el("small", small));
@@ -430,7 +541,7 @@ function draw() {
         $("#hostNewToggle").textContent = onlyNew ? "Show all" : "Show only new";
     }
 
-    drawGuests(guests);
+    drawGuests();
 
     // The trash switch, and the toolbar for the view shown.
     const tb = $("#hostTrash");
@@ -970,7 +1081,10 @@ function buildAddForm(prefill) {
     box.append(field("Email", email), field("Phone", phone), field("Note", note));
 
     if (editing) fillForm(editing, form);
-    else if (prefill?.name) name.value = prefill.name;
+    else if (prefill) {
+        if (prefill.name) name.value = prefill.name;
+        setAnswers(form, prefill.answers);
+    }
 
     // Questions only asked of guests who are coming show only for a "coming" reply.
     const sync = () => {
@@ -989,6 +1103,20 @@ function drawBatch() {
     $("#hostAddCancel").textContent = batch.length ? "Done" : "Cancel";
 }
 
+// Puts answers ({ questionId: value }) into the form's question fields.
+function setAnswers(f, answers) {
+    eventQuestions.forEach((q) => {
+        const v = answers?.[q.id];
+        if (v == null || v === "") return;
+        if (q.type === "multi") {
+            const picked = Array.isArray(v) ? v.map(String) : [String(v)];
+            f.querySelectorAll(`input[name="q:${q.id}"]`).forEach((cb) => { cb.checked = picked.includes(cb.value); });
+        } else if (f.elements["q:" + q.id]) {
+            f.elements["q:" + q.id].value = answerText(v);   // a pick-one answer that's no longer an option stays blank
+        }
+    });
+}
+
 // Puts a reply's answers into the form.
 function fillForm(r, f) {
     const set = (n, v) => { if (f.elements[n]) f.elements[n].value = v == null ? "" : String(v); };
@@ -996,16 +1124,7 @@ function fillForm(r, f) {
     const i = addChoices.findIndex((c) => c.text === replyText(r));
     if (i >= 0) set("reply", i);
     if (r.attending && !headcountQuestions(eventQuestions).length) set("guests", r.guests || 1);
-    eventQuestions.forEach((q) => {
-        const v = r.answers?.[q.id];
-        if (v == null || v === "") return;
-        if (q.type === "multi") {
-            const picked = Array.isArray(v) ? v.map(String) : [String(v)];
-            f.querySelectorAll(`input[name="q:${q.id}"]`).forEach((cb) => { cb.checked = picked.includes(cb.value); });
-        } else {
-            set("q:" + q.id, answerText(v));   // a pick-one answer that's no longer an option stays blank
-        }
-    });
+    setAnswers(f, r.answers);
     set("email", r.email);
     set("phone", r.phone);
     set("note", r.note);

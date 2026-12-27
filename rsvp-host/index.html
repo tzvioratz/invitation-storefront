@@ -59,14 +59,17 @@
         <h2 id="hostGuestsTitle" class="host-guests-title">Who hasn't replied</h2>
         <span class="host-guests-tools">
           <button id="hostGuestsCopy" class="host-link" type="button" hidden title="Copy the names of everyone who hasn't replied">Copy names</button>
-          <button id="hostGuestsEdit" class="host-btn" type="button">Add guest list</button>
+          <button id="hostGuestsAdd" class="host-btn" type="button" hidden>Add another list</button>
+          <button id="hostGuestsEdit" class="host-btn" type="button" hidden>Edit list</button>
         </span>
       </div>
       <div id="hostGuestsEmpty" class="host-guests-empty">
-        <p>Paste your guest list to see who hasn't replied yet. It's saved only in this browser, on this device, and never sent anywhere.</p>
+        <p>Paste your guest list to see who hasn't replied yet. If each side keeps its own list, each side can add theirs. Lists are saved only in this browser, on this device, and never sent anywhere.</p>
         <button id="hostGuestsStart" class="host-btn host-btn-primary" type="button">Add guest list</button>
       </div>
       <div id="hostGuestsMain" hidden>
+        <div id="hostGuestLists" class="host-list-switcher" hidden></div>
+        <p id="hostGuestsSide" class="host-guests-side" hidden></p>
         <div id="hostGuestTabs" class="host-tabs" role="tablist"></div>
         <ul id="hostGuestList" class="host-guest-list"></ul>
         <p class="host-guests-foot">Names are matched to replies automatically. If one was matched wrong, choose "Not them". Saved only in this browser.</p>
@@ -128,10 +131,16 @@
 
 <dialog id="hostList" class="host-dialog" aria-labelledby="hostListTitle">
   <form id="hostListForm">
-    <h2 id="hostListTitle">Your guest list</h2>
+    <h2 id="hostListTitle">Add a guest list</h2>
+    <div id="hostListSideField" class="host-field" hidden>
+      <label id="hostListSideLabel" for="hostListSide">Whose list is this?</label>
+      <select id="hostListSide" dir="auto"></select>
+      <small class="host-field-help">Names on this list are matched only to replies from that side (and replies that didn't say).</small>
+    </div>
     <p class="host-dialog-note">One name per line, written the way guests will probably sign their reply. To note how many are invited, add a comma and a number: <em>Cohen family, 4</em>. You can also paste two columns straight from a spreadsheet.</p>
     <textarea id="hostListText" class="host-list-text" rows="12" dir="auto" spellcheck="false" aria-label="Guest list"></textarea>
-    <p class="host-dialog-note">Saved only in this browser. To use it on another device, download it here and load it there.</p>
+    <p class="host-dialog-note">Saved only in this browser. To use it on another device, download it here and load it there. To remove this list, clear it and save.</p>
+    <p id="hostListError" class="host-error" role="alert"></p>
     <div class="host-dialog-actions host-list-actions">
       <label class="host-link host-file">Load from file<input id="hostListFile" type="file" accept=".txt,.csv,text/plain,text/csv" hidden></label>
       <button id="hostListDownload" class="host-link" type="button">Download</button>
@@ -147,7 +156,7 @@
   <button id="hostToastUndo" class="host-toast-undo" type="button" hidden>Undo</button>
 </div>
 
-<footer><span>SIMCHATATIONS</span><a href="../privacy/">Privacy</a></footer>
+<footer>SIMCHATATIONS</footer>
 <script type="module" src="/assets/js/rsvp-host.js"></script>
 </body>
 </html>
