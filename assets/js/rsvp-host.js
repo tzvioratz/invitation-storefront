@@ -383,7 +383,7 @@ function drawGuests() {
     $("#hostGuestsAdd").hidden = !list || !freeSides().length;
     $("#hostGuestsAdd").textContent = freeSides().length === 1 ? `Add ${freeSides()[0]} list` : "Add another list";
     if (!list) return;
-    if (!guestTab) guestTab = review.length ? "review" : "waiting";
+    if (!guestTab) guestTab = review.length || extra.length ? "review" : "waiting";
 
     // Which list (only when there's more than one).
     const switcher = $("#hostGuestLists");
@@ -393,9 +393,9 @@ function drawGuests() {
         b.type = "button";
         b.dir = "auto";
         b.setAttribute("aria-pressed", String(i === guestView));
-        const s = guestStatus(l).guests;
-        const r = s.filter((g) => g.state === "review").length;
-        b.append(listName(l), el("small", ` · ${r ? `${r} to review · ` : ""}${s.filter((g) => g.state === "waiting").length} not replied`));
+        const ls = guestStatus(l);
+        const r = ls.guests.filter((g) => g.state === "review").length + ls.extra.length;
+        b.append(listName(l), el("small", ` · ${r ? `${r} to review · ` : ""}${ls.guests.filter((g) => g.state === "waiting").length} not replied`));
         b.addEventListener("click", () => { guestView = i; guestTab = ""; drawGuests(); });
         return b;
     }));
@@ -403,8 +403,10 @@ function drawGuests() {
     $("#hostGuestsSide").textContent = list.side
         ? `Suggestions come only from replies that answered "${list.side}" (or didn't say which side).` : "";
 
-    const tabs = [["review", "To review", review.length], ["waiting", "Not replied", waiting.length],
-        ["done", "Replied", done.length], ["extra", "Not on list", extra.length]];
+    // To review holds both: suggested matches to approve, and replies that matched no one.
+    const tabs = [["review", "To review", review.length + extra.length], ["waiting", "Not replied", waiting.length],
+        ["done", "Replied", done.length]];
+    if (!tabs.some(([id]) => id === guestTab)) guestTab = "review";
     $("#hostGuestTabs").replaceChildren(...tabs.map(([id, label, n]) => {
         const b = el("button", null, "host-tab" + (guestTab === id ? " is-active" : "") + (id === "review" && n ? " has-review" : ""));
         b.append(label, el("b", String(n)));
@@ -415,31 +417,41 @@ function drawGuests() {
         return b;
     }));
 
-    // A line above the list: what to do on this tab.
-    const bar = $("#hostGuestBar");
-    bar.replaceChildren();
-    if (guestTab === "review" && review.length) {
-        bar.append(el("span", "Check each suggested match. Approve it, or choose \"Not them\" if the reply is from someone else."));
-        const all = el("button", `Approve all ${review.length}`, "host-btn host-btn-primary host-btn-sm");
-        all.type = "button";
-        all.addEventListener("click", () => changeList(list,
-            () => review.forEach((g) => setLink(list, g.key, g.reply, false)),
-            `Approved ${review.length} match${review.length === 1 ? "" : "es"}.`));
-        bar.append(all);
-    } else if (guestTab === "extra" && extra.length) {
-        bar.append(el("span", "Replies that didn't match anyone on this list. Match each one to a guest, or add them to the list."));
-    }
-    bar.hidden = !bar.childNodes.length;
-
-    const shownList = { review, waiting, done, extra }[guestTab] || [];
     const ul = $("#hostGuestList");
     ul.replaceChildren();
+    // A heading over each part of To review: what it is, what to do, and (for matches) "Approve all".
+    const heading = (title, n, hint, button) => {
+        const li = el("li", null, "host-guest-group");
+        const t = el("div", null, "host-guest-group-text");
+        t.append(el("strong", `${title} · ${n}`), el("small", hint));
+        li.append(t);
+        if (button) li.append(button);
+        ul.append(li);
+    };
+    let shownList;
+    if (guestTab === "review") {
+        shownList = [];
+        if (review.length) {
+            const all = el("button", review.length === 1 ? "Approve" : `Approve all ${review.length}`, "host-btn host-btn-primary");
+            all.type = "button";
+            all.addEventListener("click", () => changeList(list,
+                () => review.forEach((g) => setLink(list, g.key, g.reply, false)),
+                `Approved ${review.length} match${review.length === 1 ? "" : "es"}.`));
+            shownList.push({ heading: ["Suggested matches", review.length, "Approve each one, or choose \"Not them\" if the reply is from someone else.", all] });
+            review.forEach((g) => shownList.push({ kind: "review", item: g }));
+        }
+        if (extra.length) {
+            shownList.push({ heading: ["Not on your list", extra.length, "Replies that matched no one. Match each to a guest, or add them to your list."] });
+            extra.forEach((r) => shownList.push({ kind: "extra", item: r }));
+        }
+    } else {
+        shownList = (guestTab === "waiting" ? waiting : done).map((g) => ({ kind: g.state, item: g }));
+    }
     if (!shownList.length) {
         const empty = {
-            review: "Nothing to review. New matches show up here as replies come in.",
+            review: "Nothing to review. New matches and replies show up here as they come in.",
             waiting: "Everyone on this list has replied.",
-            done: "No one on this list has replied yet.",
-            extra: "Every reply is matched to someone on this list."
+            done: "No one on this list has replied yet."
         }[guestTab];
         ul.append(el("li", empty, "host-guest-empty"));
         return;
@@ -457,7 +469,8 @@ function drawGuests() {
         return line;
     };
 
-    shownList.forEach((item) => {
+    shownList.forEach(({ heading: h, kind, item }) => {
+        if (h) { heading(...h); return; }
         const li = el("li", null, "host-guest");
         const who = el("div", null, "host-guest-who");
         const acts = el("div", null, "host-guest-acts");
@@ -477,7 +490,7 @@ function drawGuests() {
             return top;
         };
 
-        if (guestTab === "extra") {
+        if (kind === "extra") {
             // A reply that isn't matched to anyone on the list.
             const r = item;
             if (newIds.has(r.id)) li.classList.add("is-new");
@@ -693,10 +706,13 @@ function draw() {
     const current = replies.filter((r) => !r.replaced);
     const yes = current.filter((r) => r.attending);
     const people = yes.reduce((n, r) => n + (r.guests || 1), 0);
-    const guestAll = guestLists.map((l) => guestStatus(l).guests);
+    const guestSt = guestLists.map(guestStatus);
+    const guestAll = guestSt.map((st) => st.guests);
     const onLists = guestAll.reduce((n, l) => n + l.length, 0);
     const notReplied = guestAll.reduce((n, l) => n + l.filter((g) => g.state === "waiting").length, 0);
-    const toReview = guestAll.reduce((n, l) => n + l.filter((g) => g.state === "review").length, 0);
+    // Suggested matches plus replies on no list (a reply that didn't say its side counts once).
+    const toReview = guestAll.reduce((n, l) => n + l.filter((g) => g.state === "review").length, 0) +
+        new Set(guestSt.flatMap((st) => st.extra)).size;
 
     const stats = $("#hostStats");
     stats.replaceChildren();
@@ -763,7 +779,7 @@ function draw() {
     // New since the last visit.
     const fresh = replies.filter((r) => newIds.has(r.id)).length;
     if (!fresh) onlyNew = false;
-    $("#hostNew").hidden = !fresh || viewTrash;
+    $("#hostNew").hidden = !fresh || viewTrash || pageView === "list";
     if (fresh) {
         $("#hostNewText").textContent = `${fresh} new repl${fresh === 1 ? "y" : "ies"} since your last visit` +
             (lastVisit ? ` (${visitText(lastVisit)})` : "");
@@ -771,6 +787,7 @@ function draw() {
     }
 
     drawGuests();
+    drawViews(onLists ? toReview : 0);
 
     // The trash switch, and the toolbar for the view shown.
     const tb = $("#hostTrash");
@@ -781,11 +798,45 @@ function draw() {
     $("#hostTrashCount").hidden = viewTrash || !trash.length;
     $("#hostNewestSwitch").hidden = viewTrash;
     $("#hostTrashNote").hidden = !viewTrash;
-    document.querySelector(".host-card").classList.toggle("is-trash", viewTrash);
+    $("#hostTableCard").classList.toggle("is-trash", viewTrash);
 
     buildHead();
     drawRows();
 }
+
+// ── The page's two views: every reply (the table), or the host's own guest list ──
+const VIEW_KEY = `rsvpHost.view.${slug}`;   // the view last open, so a refresh stays put
+let pageView = store.get(VIEW_KEY, "replies") === "list" ? "list" : "replies";
+
+function drawViews(toReview) {
+    [["replies", "#hostViewReplies", "#hostPanelReplies"], ["list", "#hostViewList", "#hostPanelList"]].forEach(([id, tab, panel]) => {
+        const on = pageView === id;
+        $(tab).classList.toggle("is-active", on);
+        $(tab).setAttribute("aria-selected", String(on));
+        $(tab).tabIndex = on ? 0 : -1;
+        $(panel).hidden = !on;
+    });
+    $("#hostViewReplies b").textContent = String(replies.filter((r) => !r.replaced).length);
+    const badge = $("#hostViewList b");
+    badge.hidden = !toReview;
+    badge.textContent = String(toReview);
+    badge.title = `${toReview} to review`;
+    // The downloads and "new replies" note are about the table.
+    $("#hostCsv").hidden = pageView !== "replies";
+}
+function showView(v) {
+    pageView = v;
+    store.set(VIEW_KEY, v);
+    draw();
+}
+$("#hostViewReplies").addEventListener("click", () => showView("replies"));
+$("#hostViewList").addEventListener("click", () => showView("list"));
+// Arrow keys move between the two tabs.
+$("#hostViews").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    showView(pageView === "list" ? "replies" : "list");
+    $(pageView === "list" ? "#hostViewList" : "#hostViewReplies").focus();
+});
 
 $("#hostNewToggle").addEventListener("click", () => {
     onlyNew = !onlyNew;

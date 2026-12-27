@@ -53,10 +53,54 @@
     <div class="host-stats" id="hostStats"></div>
     <div class="host-breakdown" id="hostBreakdown"></div>
 
+    <!-- Two views: every reply, or the host's own guest list. -->
+    <div id="hostViews" class="host-views" role="tablist" aria-label="View">
+      <button id="hostViewReplies" class="host-view" type="button" role="tab" aria-controls="hostPanelReplies">All replies <b></b></button>
+      <button id="hostViewList" class="host-view" type="button" role="tab" aria-controls="hostPanelList">My list <b class="is-review" hidden></b></button>
+    </div>
+
+    <div id="hostPanelReplies" role="tabpanel" aria-labelledby="hostViewReplies">
+      <div class="host-card" id="hostTableCard">
+        <div class="host-toolbar">
+          <label class="host-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+            <input id="hostSearch" type="search" placeholder="Search names, notes and answers" dir="auto" aria-label="Search">
+          </label>
+          <label class="host-switch" id="hostNewestSwitch">
+            <input id="hostNewestOnly" type="checkbox">
+            <span class="host-switch-track" aria-hidden="true"></span>
+            Newest reply per person
+          </label>
+          <select id="hostSortMobile" class="host-mobile-only host-sort-mobile" aria-label="Sort">
+            <option value="">Newest first</option>
+            <option value="name:1">Name A–Z</option>
+            <option value="reply:1">By reply</option>
+            <option value="guests:-1">Most guests</option>
+          </select>
+          <span id="hostTrashNote" class="host-trash-note" hidden>Deleted replies aren't counted anywhere. Restore one to count it again.</span>
+          <span class="host-toolbar-end">
+            <button id="hostClear" class="host-link" type="button" hidden>Clear filters</button>
+            <span id="hostShowing" class="host-showing"></span>
+            <button id="hostTrash" class="host-btn host-trash-btn" type="button" aria-pressed="false" title="See deleted replies and restore them">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span id="hostTrashLabel">Trash</span><b id="hostTrashCount" class="host-trash-count" hidden></b>
+            </button>
+          </span>
+        </div>
+        <div class="host-table-wrap">
+          <table class="host-table">
+            <thead id="hostHead"></thead>
+            <tbody id="hostRows"></tbody>
+            <tfoot id="hostFoot"></tfoot>
+          </table>
+        </div>
+      </div>
+      <p class="host-footnote">Click a column title to sort. The bottom row totals the replies shown, so filter first to total just those. When someone replies more than once, only their newest reply is counted; older ones are marked and faded. Deleted replies go to the Trash, where you can restore them.</p>
+    </div>
+
     <!-- The host's guest list. Kept only in this browser; never sent anywhere. -->
-    <section class="host-card host-guests" aria-labelledby="hostGuestsTitle">
+    <section class="host-card host-guests" id="hostPanelList" role="tabpanel" aria-labelledby="hostViewList" hidden>
       <div class="host-guests-head">
-        <h2 id="hostGuestsTitle" class="host-guests-title">Who hasn't replied</h2>
+        <h2 class="host-guests-title">Your guest list</h2>
         <span class="host-guests-tools">
           <button id="hostGuestsCopy" class="host-link" type="button" hidden title="Copy the names of everyone who hasn't replied">Copy names</button>
           <button id="hostGuestsAdd" class="host-btn" type="button" hidden>Add another list</button>
@@ -71,47 +115,11 @@
         <div id="hostGuestLists" class="host-list-switcher" hidden></div>
         <p id="hostGuestsSide" class="host-guests-side" hidden></p>
         <div id="hostGuestTabs" class="host-tabs" role="tablist"></div>
-        <div id="hostGuestBar" class="host-guest-bar" hidden></div>
         <ul id="hostGuestList" class="host-guest-list"></ul>
         <p class="host-guests-foot">Replies are matched to names automatically, and each match waits in "To review" until you approve it. Use "Find reply" to match anyone yourself, or "Mark replied" to fill in a reply that came by mail or phone. Saved only in this browser.</p>
       </div>
     </section>
 
-    <div class="host-card">
-      <div class="host-toolbar">
-        <label class="host-search">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
-          <input id="hostSearch" type="search" placeholder="Search names, notes and answers" dir="auto" aria-label="Search">
-        </label>
-        <label class="host-switch" id="hostNewestSwitch">
-          <input id="hostNewestOnly" type="checkbox">
-          <span class="host-switch-track" aria-hidden="true"></span>
-          Newest reply per person
-        </label>
-        <select id="hostSortMobile" class="host-mobile-only host-sort-mobile" aria-label="Sort">
-          <option value="">Newest first</option>
-          <option value="name:1">Name A–Z</option>
-          <option value="reply:1">By reply</option>
-          <option value="guests:-1">Most guests</option>
-        </select>
-        <span id="hostTrashNote" class="host-trash-note" hidden>Deleted replies aren't counted anywhere. Restore one to count it again.</span>
-        <span class="host-toolbar-end">
-          <button id="hostClear" class="host-link" type="button" hidden>Clear filters</button>
-          <span id="hostShowing" class="host-showing"></span>
-          <button id="hostTrash" class="host-btn host-trash-btn" type="button" aria-pressed="false" title="See deleted replies and restore them">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg><span id="hostTrashLabel">Trash</span><b id="hostTrashCount" class="host-trash-count" hidden></b>
-          </button>
-        </span>
-      </div>
-      <div class="host-table-wrap">
-        <table class="host-table">
-          <thead id="hostHead"></thead>
-          <tbody id="hostRows"></tbody>
-          <tfoot id="hostFoot"></tfoot>
-        </table>
-      </div>
-    </div>
-    <p class="host-footnote">Click a column title to sort. The bottom row totals the replies shown, so filter first to total just those. When someone replies more than once, only their newest reply is counted; older ones are marked and faded. Deleted replies go to the Trash, where you can restore them.</p>
   </section>
 </main>
 

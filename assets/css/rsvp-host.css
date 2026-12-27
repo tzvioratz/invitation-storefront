@@ -274,8 +274,25 @@
 .host-new .host-new-dot { margin-right: 0; }
 .host-table tr.is-new td { background: #fdf9ef; }
 
-/* ---- Who hasn't replied (the host's own guest list) ---- */
-.host-guests { margin: 0 0 28px; padding: 18px 20px 14px; }
+/* ---- The page's two views: All replies / My list ---- */
+.host-views { display: flex; flex-wrap: wrap; gap: 0 30px; margin: 0 0 18px; border-bottom: 1px solid var(--line); }
+.host-view {
+    display: inline-flex; align-items: center; gap: 9px;
+    margin: 0 0 -1px; padding: 0 2px 10px; border: 0; border-bottom: 2px solid transparent; background: none;
+    font: 500 26px/1.1 "Cormorant Garamond", serif; color: var(--muted); cursor: pointer;
+}
+.host-view:hover { color: var(--navy); }
+.host-view.is-active { color: var(--navy); border-bottom-color: var(--gold); }
+.host-view:focus-visible { outline: 2px solid var(--gold); outline-offset: 4px; }
+.host-view b {
+    min-width: 22px; padding: 2px 7px; border-radius: 999px; box-sizing: border-box;
+    background: var(--host-soft); color: var(--navy);
+    font: 600 11px/1.3 "DM Sans", sans-serif; text-align: center;
+}
+.host-view b.is-review { background: var(--gold); color: #fff; }
+
+/* ---- My list (the host's own guest list) ---- */
+.host-guests { margin: 0; padding: 18px 20px 14px; }
 .host-guests-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
 .host-guests .host-guests-title {
     margin: 0; font: 700 10px/1.4 "DM Sans", sans-serif; letter-spacing: .16em; text-transform: uppercase; color: var(--gold);
@@ -318,15 +335,22 @@
 .host-tab.has-review b { background: var(--gold); color: #fff; }
 .host-tab.is-active.has-review b { background: var(--gold); }
 
-/* The line above the list: what to do on this tab ("Approve all" on To review). */
-.host-guest-bar {
+/* The headings inside To review: "Suggested matches · 3" with Approve all, "Not on your list · 2". */
+.host-guest-group {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
-    margin: 10px 0 4px; padding: 10px 14px;
+    margin: 16px 0 2px; padding: 10px 14px;
     background: #fdf9ef; border-left: 3px solid var(--gold);
-    font-size: 12px; color: var(--ink);
 }
+.host-guest-group:first-child { margin-top: 6px; }
+.host-guest-group + .host-guest { border-top: 0; }
+.host-guest-group-text { display: flex; flex-direction: column; gap: 2px; }
+.host-guest-group strong {
+    font: 700 10px/1.4 "DM Sans", sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--navy);
+}
+.host-guest-group small { font-size: 12px; color: var(--muted); }
+.host-guest-group .host-btn { height: 30px; padding: 0 14px; font-size: 10px; }
 
-.host-guest-list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; }
+.host-guest-list { list-style: none; margin: 0; padding: 0; }
 .host-guest {
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
     margin: 0; padding: 11px 2px; border-top: 1px solid var(--host-row-line);
@@ -367,7 +391,7 @@
 }
 .host-guest-acts .host-link:hover { border-color: var(--gold); }
 /* The main action in a row (Approve, Find reply…): same size as the others, filled. */
-.host-guest-acts .host-btn, .host-guest-bar .host-btn { height: 28px; padding: 0 12px; font-size: 10px; }
+.host-guest-acts .host-btn { height: 28px; padding: 0 12px; font-size: 10px; }
 .host-guest-empty { padding: 14px 2px; font-size: 13px; color: var(--muted); }
 .host-guests-foot { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
 
@@ -490,6 +514,8 @@
 @media (max-width: 760px) {
     .host-mobile-only { display: revert; }
     .host-guest { flex-direction: column; align-items: flex-start; gap: 8px; }
+    .host-view { font-size: 22px; }
+    .host-guest-group .host-btn { flex: 1 1 100%; justify-content: center; }
     .host-dialog form { padding: 22px 18px 18px; }
     .host-dialog-actions .host-btn { flex: 1 1 auto; justify-content: center; }
 
