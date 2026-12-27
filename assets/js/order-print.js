@@ -213,8 +213,7 @@ function normalizeOrder(raw) {
 // Applies the customer's font choices to a source's rendered pages.
 // Pages are detached, so borrow an offscreen host so computed fonts can be read.
 async function applyOrderFonts(src) {
-    // Add-ons use the invitation's Text style, as the customer saw them in the editor's preview.
-    const map = (src.type === "addon" ? sources[0]?.fontMap : src.fontMap) || {};
+    const map = src.fontMap || {};
     if (!src.rendered ) return;
     // Nothing chosen and nothing applied yet: leave the template fonts alone.
     if (!Object.keys(map).length && !src.fontsApplied) return;
@@ -2628,7 +2627,7 @@ fontPanel = createFontPanel({
         return !!(id && sources[0]?.styles?.[id]?.fontFamily);
     },
     onChange: async () => {
-        for (const src of sources) await applyOrderFonts(src);   // update the pages that get printed (add-ons too)
+        await applyOrderFonts(sources[0]);   // update the pages that get printed
         drawPageView();
         scheduleSheets();
     },
