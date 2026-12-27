@@ -213,7 +213,8 @@ function normalizeOrder(raw) {
 // Applies the customer's font choices to a source's rendered pages.
 // Pages are detached, so borrow an offscreen host so computed fonts can be read.
 async function applyOrderFonts(src) {
-    const map = src.fontMap || {};
+    // Add-ons use the invitation's Text style, as the customer saw them in the editor's preview.
+    const map = (src.type === "addon" ? sources[0]?.fontMap : src.fontMap) || {};
     if (!src.rendered ) return;
     // Nothing chosen and nothing applied yet: leave the template fonts alone.
     if (!Object.keys(map).length && !src.fontsApplied) return;
@@ -318,6 +319,8 @@ async function loadOrder(o) {
             customInfo: { ...(a.customInfo || {}) },
             customFields: Array.isArray(definition?.customFields) ? definition.customFields : [],
             styles: sanitizeFieldStyles(a.fieldStyles),
+            monogram: null,          // this add-on's own monogram (pages numbered from its first page)
+            monogramFailed: false,   // couldn't load it: keep the saved one untouched
             rendered: null
         });
     });
@@ -346,7 +349,21 @@ async function loadOrder(o) {
             monogram = null;
         }
     }
-    $("#monogramSection").hidden = !monogram;
+
+    // Add-ons can carry their own monogram (same file, their own placements).
+    for (const src of sources.slice(1)) {
+        const m = parseMonogram(src.original.monogram);
+        if (!m) continue;
+        try {
+            m.src = await loadMonogramSrc(m, { scriptUrl: CONFIG.backendUrl, key: getReadKey() });
+            src.monogram = m;
+        } catch (e) {
+            if (/authoris/i.test(e.message)) { try { localStorage.removeItem("monogramKey"); } catch { /* ignore */ } }
+            o.warnings = [...o.warnings, `${src.title}: monogram could not be loaded (${e.message}).`];
+            src.monogramFailed = true;   // saving keeps the sheet's value for it
+        }
+    }
+    $("#monogramSection").hidden = !monogram && !sources.some(s => s.monogram);
 
     $("#orderBody").hidden = false;
     setSaveStatus(o.reference ? "" : "This row has no Reference, so it can be copied but not saved to the sheet.");
@@ -2054,15 +2071,24 @@ async function copyText(text, button) {
 }
 
 function correctedAddOns() {
-    return sources.filter(s => s.type === "addon").map(src => ({
-        ...src.original,
-        designId: src.designId,
-        designTitle: src.design?.title ?? src.original.designTitle,
-        quantity: src.quantity,
-        wording: src.wording,
-        customInfo: src.customInfo,
-        fieldStyles: src.styles
-    }));
+    return sources.filter(s => s.type === "addon").map(src => {
+        const a = {
+            ...src.original,
+            designId: src.designId,
+            designTitle: src.design?.title ?? src.original.designTitle,
+            quantity: src.quantity,
+            wording: src.wording,
+            customInfo: src.customInfo,
+            fieldStyles: src.styles
+        };
+        // Its monogram as it is now. Left as saved if it couldn't be loaded;
+        // left out if it never had one and still doesn't.
+        if (!src.monogramFailed) {
+            const s = serializeMonogram(src.monogram);
+            if (s || src.original.monogram) a.monogram = s;
+        }
+        return a;
+    });
 }
 
 // ------------------------------------------------------------
@@ -2504,15 +2530,41 @@ setupZoomPreview({
     goTo: (i) => { activePiece = i; drawPageView(); }
 });
 
+// The monogram for a source: the invitation's, or an add-on's own.
+function monogramOf(src) {
+    return src?.type === "addon" ? src.monogram : monogram;
+}
+
+// The panel edits the monogram of whatever page is shown: the invitation's, or the add-on's.
 monogramPanel = mountMonogramPanel($("#monogramPanel"), {
     getSvg: () => $("#largePreview svg"),
-    getMono: () => monogram,
-    setMono: (m) => { monogram = m; },
+    getMono: () => {
+        const src = pieces[activePiece]?.src;
+        if (src?.type !== "addon") return monogram;
+        // An add-on without one can still get it: same file, no pages yet.
+        if (!src.monogram && !src.monogramFailed) {
+            const base = monogram || sources.find(s => s.monogram)?.monogram;
+            if (base) src.monogram = { ...base, pages: {} };
+        }
+        return src.monogram;
+    },
+    setMono: (m) => {
+        const src = pieces[activePiece]?.src;
+        if (src?.type === "addon") src.monogram = m;
+        else monogram = m;
+    },
     getPage: () => {
         const p = pieces[activePiece];
-        return p && p.src.type === "invitation" && !p.imported && p.page.type === "svg" ? p.pageIndex : -1;
+        if (!p || p.imported || p.page.type !== "svg") return -1;
+        if (p.src.type === "addon" && p.src.monogramFailed) return -1;
+        return p.pageIndex;
     },
-    getPageLabel: (i) => invitation?.pages[i]?.label || `Page ${i + 1}`,
+    getPageLabel: (i) => {
+        const src = pieces[activePiece]?.src;
+        return src?.type === "addon"
+            ? src.rendered?.pages[i]?.page.label || `Page ${i + 1}`
+            : invitation?.pages[i]?.label || `Page ${i + 1}`;
+    },
     redraw: () => refreshPieces(),
     onChange: () => { applyMonogramEverywhere(); scheduleSheets(); },
     allowUpload: false
@@ -2576,7 +2628,7 @@ fontPanel = createFontPanel({
         return !!(id && sources[0]?.styles?.[id]?.fontFamily);
     },
     onChange: async () => {
-        await applyOrderFonts(sources[0]);   // update the pages that get printed
+        for (const src of sources) await applyOrderFonts(src);   // update the pages that get printed (add-ons too)
         drawPageView();
         scheduleSheets();
     },
@@ -2665,14 +2717,16 @@ try {
     $("#loadStatus").textContent = "Could not load the catalog: " + e.message;
 }
 
-// Draws the monogram into every invitation page element and thumbnail. Safe to call repeatedly.
+// Draws each source's monogram into its page elements and thumbnails. Safe to call repeatedly.
+// The page elements are what the sheets copy, so this is also what prints.
 function applyMonogramEverywhere() {
     const thumbs = document.querySelectorAll("#pageThumbs .thumb-frame");
     pieces.forEach((p, i) => {
-        if (p.src.type !== "invitation" || p.imported) return;   // add-ons and imported SVGs are left alone
+        if (p.imported) return;   // imported SVGs are left alone
+        const m = monogramOf(p.src);
         const svg = svgOf(p.element);
-        if (svg) renderMonogram(svg, monogram, p.pageIndex);
+        if (svg) renderMonogram(svg, m, p.pageIndex);
         const thumb = svgOf(thumbs[i]);
-        if (thumb) renderMonogram(thumb, monogram, p.pageIndex);
+        if (thumb) renderMonogram(thumb, m, p.pageIndex);
     });
 }

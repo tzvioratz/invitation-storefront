@@ -44,7 +44,7 @@ import { buildFields } from "./field-panel.js";
 
 import { createEventActions } from "./event-actions.js";
 
-import { drawPages, syncMonogramThumbs, initPreviewControls, setupRotateButton  } from "./preview.js";
+import { drawPages, syncMonogramThumbs, initPreviewControls, setupRotateButton, activeMonoPage, monoPageLabel } from "./preview.js";
 
 import { updatePrice } from "./invoice.js";
 
@@ -190,9 +190,11 @@ try {
 
         },
 
-        getPage: () => editor.activePage,
+        // Add-on pages carry the monogram too, under their own fixed page numbers (addons-panel.js).
 
-        getPageLabel: (i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`,
+        getPage: activeMonoPage,
+
+        getPageLabel: monoPageLabel,
 
         redraw: () => drawPages(),
 
@@ -266,9 +268,9 @@ try {
 
             updateRenderedWording(editor.rendered, editor.wording, editor.fieldStyles, editor.extraLines);
 
-            drawPages();
+            redrawAddOns();   // first, so drawPages copies the add-on pages with their new dates
 
-            redrawAddOns();
+            drawPages();
 
         },
 

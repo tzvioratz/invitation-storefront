@@ -12,6 +12,8 @@ import { placementPages } from "./monogram.js";
 
 import { showReview } from "./review-flow.js";
 
+import { monogramForOrder } from "./addons-panel.js";
+
 
 
 export function initReviewButton() { 
@@ -151,6 +153,20 @@ export function initReviewButton() {
 
 
 
+    // Where the monogram goes: invitation pages by name, then add-ons that are in the order.
+
+    const mono = monogramForOrder(editor.mono);
+
+    const monogramWhere = [
+
+        ...placementPages(mono.invitation).map((i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`),
+
+        ...Object.keys(mono.addOns).map((id) => editor.availableAddOns.find((a) => a.id === id)?.title || id)
+
+    ];
+
+
+
     // Build order summary.
 
     const summary = {
@@ -175,11 +191,7 @@ export function initReviewButton() {
 
         Estimate: $("#estimate").textContent,
 
-        Monogram: placementPages(editor.mono).length
-
-            ? "Yes — " + placementPages(editor.mono).map((i) => editor.rendered.pages[i]?.page.label || `Page ${i + 1}`).join(", ")
-
-            : "None",
+        Monogram: monogramWhere.length ? "Yes — " + monogramWhere.join(", ") : "None",
 
         };
 

@@ -1933,3 +1933,30 @@ body.order-overlay-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
     .live-status::before { animation: none; }
 }
+
+.addon-design-more {
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.addon-design-more-box {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed currentColor;
+  border-radius: 8px;
+  opacity: 0.6;
+}
+
+.addon-design-more:hover .addon-design-more-box,
+.addon-design-more:focus-visible .addon-design-more-box {
+  opacity: 1;
+}
+
+.addon-design-more-count {
+  font-size: 1.75rem;
+  font-weight: 600;
+}

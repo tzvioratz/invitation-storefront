@@ -23,6 +23,12 @@ import { SLUG_FIELD } from "./rsvp.js";
 
 
 
+// How many designs show before the "+N more" tile (which takes the next spot).
+
+const VISIBLE_DESIGNS = 3;
+
+
+
 // previous: the add-ons' state before a rebuild (from a catalog update), so choices are kept.
 
 export async function buildAddOnControls(previous = {}) {
@@ -50,6 +56,10 @@ export async function buildAddOnControls(previous = {}) {
     if (!compatibleAddOns.length) {
 
         container.textContent = "No optional add-ons are currently available.";
+
+
+
+        hooks.redraw?.();   // take away pages of add-ons that are gone
 
 
 
@@ -112,6 +122,8 @@ export async function buildAddOnControls(previous = {}) {
 
 
         const state = {
+
+            addOnId: addOn.id,
 
             enabled: !!before?.enabled,
 
@@ -251,7 +263,10 @@ export async function buildAddOnControls(previous = {}) {
 
 
 
-        function setEnabled(enabled) {
+        // fromClick: the customer pressed Yes/No (not a rebuild), so move the preview to match.
+        function setEnabled(enabled, fromClick = false) {
+
+            const wasViewing = fromClick && viewingAddOn(addOn.id);
 
             state.enabled = enabled;
 
@@ -283,11 +298,17 @@ export async function buildAddOnControls(previous = {}) {
 
             hooks.updatePrice();
 
-            
+
 
             hooks.autofill?.();   // add (or take away) this add-on's dates and times in the picker
 
-            
+
+
+            // Its page joins (or leaves) the main preview. Yes shows it; No, while on it, goes back to page 1.
+            if (fromClick && enabled) showAddOnPage(addOn.id);
+            else if (wasViewing) editor.activePage = 0;
+
+            if (fromClick) hooks.redraw?.();
 
         }
 
@@ -296,11 +317,11 @@ export async function buildAddOnControls(previous = {}) {
         // A click isn't an input event, so tell drafts and live links about the change.
         const changed = () => document.dispatchEvent(new Event("draft:changed"));
 
-        yesButton.addEventListener("click", () => { setEnabled(true); changed(); });
+        yesButton.addEventListener("click", () => { setEnabled(true, true); changed(); });
 
 
 
-        noButton.addEventListener("click", () => { setEnabled(false); changed(); });
+        noButton.addEventListener("click", () => { setEnabled(false, true); changed(); });
 
 
 
@@ -574,6 +595,13 @@ export async function buildAddOnControls(previous = {}) {
 
 
 
+        // Many designs: the first few show, then a "+N more" tile, styled like a design, in the
+        // next spot opens the rest. Hidden designs draw their thumbnails only when first shown.
+
+        const designEntries = [];   // { label, radio, drawn, renderThumb }
+
+
+
         for (const design of addOn.designs) {
 
             const designLabel = document.createElement("label");
@@ -628,39 +656,49 @@ export async function buildAddOnControls(previous = {}) {
 
 
 
-            try {
+            const entry = {
 
-                await renderInvitation({
+                label: designLabel,
 
-                    invitation: { pages: design.pages },
+                radio,
 
+                drawn: false,
 
+                async renderThumb() {
 
-                    target: preview,
+                    if (entry.drawn) return;
 
+                    entry.drawn = true;
 
+                    try {
 
-                    wording: {},
+                        await renderInvitation({
 
+                            invitation: { pages: design.pages },
 
+                            target: preview,
 
-                    options: {},
+                            wording: {},
 
+                            options: {},
 
+                            size: "thumb"
 
-                    size: "thumb"
+                        });
 
-                });
+                    } catch (error) {
 
-            } catch (error) {
+                        preview.textContent = "Preview unavailable";
 
-                preview.textContent = "Preview unavailable";
+                        console.warn(error);
 
+                    }
 
+                }
 
-                console.warn(error);
+            };
 
-            }
+            designEntries.push(entry);
 
 
 
@@ -678,7 +716,7 @@ export async function buildAddOnControls(previous = {}) {
 
 
 
-                await renderAddOnSelection(addOn, state, selectedPreview, fieldsContainer);
+                await renderAddOnSelection(addOn, state, fieldsContainer);
 
 
 
@@ -687,6 +725,18 @@ export async function buildAddOnControls(previous = {}) {
 
 
                 hooks.updatePrice();
+
+
+
+                // Show the new design in the main preview.
+
+                if (state.enabled) {
+
+                    showAddOnPage(addOn.id);
+
+                    hooks.redraw?.();
+
+                }
 
             });
 
@@ -702,23 +752,96 @@ export async function buildAddOnControls(previous = {}) {
 
 
 
-        // Full preview of the selected design
+        // The "+N more" tile, only when it would hide at least two designs.
+
+        let designsExpanded = false;
+
+        const designsMore = designEntries.length > VISIBLE_DESIGNS + 1
+
+            ? makeMoreDesignsTile(() => {
+
+                designsExpanded = !designsExpanded;
+
+                showDesigns();
+
+            })
+
+            : null;
 
 
 
-        const selectedPreviewHeading = document.createElement("h4");
+        // Shows the right designs and puts the tile right after them. Closed: the first few, with
+        // the chosen design taking the last of those spots if it's further down, so the tile
+        // always sits in the same spot. (Hidden designs take no space in the grid.)
+
+        async function showDesigns() {
+
+            let shown = designEntries;
+
+            if (designsMore && !designsExpanded) {
+
+                shown = designEntries.slice(0, VISIBLE_DESIGNS);
+
+                const chosen = designEntries.find((d) => d.radio.checked);
+
+                if (chosen && !shown.includes(chosen)) shown[VISIBLE_DESIGNS - 1] = chosen;
+
+            }
+
+            // An inline display, not just the hidden attribute: the design option CSS sets its own
+            // display, which beats [hidden].
+            designEntries.forEach((d) => {
+                const show = shown.includes(d);
+                d.label.hidden = !show;
+                d.label.style.display = show ? "" : "none";
+            });
 
 
 
-        selectedPreviewHeading.textContent = "Selected design preview";
+            if (designsMore) {
+
+                designsMore.update(designsExpanded, designEntries.length - shown.length);
+
+                designsContainer.appendChild(designsMore);
+
+            }
 
 
 
-        const selectedPreview = document.createElement("div");
+            // One at a time, as before, so a long list doesn't draw everything at once.
+
+            for (const d of shown.filter((x) => !x.drawn)) {
+
+                await d.renderThumb();
+
+                centerAnchoredText(d.label);
+
+            }
+
+        }
 
 
 
-        selectedPreview.className = "addon-selected-preview";
+        await showDesigns();
+
+
+
+        // Closed, and the customer picks another of the designs showing: a design that was only
+        // showing because it was the chosen one goes back behind the tile.
+
+        if (designsMore) {
+
+            designsContainer.addEventListener("change", () => {
+
+                if (!designsExpanded) showDesigns();
+
+            });
+
+        }
+
+
+
+        // The full preview of the selected design is a page in the main editor preview (see addOnPreviewPages).
 
 
 
@@ -772,6 +895,8 @@ export async function buildAddOnControls(previous = {}) {
 
                 const radio = label.querySelector("input");
 
+                if (!radio) continue;   // the "+N more" tile
+
 
 
                 const priceElement = label.querySelector(".addon-design-price");
@@ -820,14 +945,6 @@ export async function buildAddOnControls(previous = {}) {
 
 
 
-            selectedPreviewHeading,
-
-
-
-            selectedPreview,
-
-
-
             fieldsHeading,
 
 
@@ -856,13 +973,9 @@ export async function buildAddOnControls(previous = {}) {
 
         if (state.design) {
 
-            await renderAddOnSelection(addOn, state, selectedPreview, fieldsContainer);
+            await renderAddOnSelection(addOn, state, fieldsContainer);
 
         } else {
-
-            setAddOnSectionVisible(selectedPreview, false);
-
-
 
             setAddOnSectionVisible(fieldsContainer, false);
 
@@ -870,7 +983,282 @@ export async function buildAddOnControls(previous = {}) {
 
     } // end of for loop
 
+
+
+    // Add-on pages kept "Yes" through a rebuild (a draft or a catalog update) show in the preview.
+
+    hooks.redraw?.();
+
 } // end of buildAddOnControls
+
+
+
+// ---------------------------------------------------------------------------
+
+// Add-on pages in the main editor preview.
+
+// preview.js draws these after the invitation's pages, with the same tools.
+
+// ---------------------------------------------------------------------------
+
+
+
+// Monograms: invitation pages use their page index (0, 1, 2…). An add-on page uses
+// addOnMonoBase(addOn.id) + its page index, a fixed number for that add-on, so a monogram
+// stays on its add-on when other add-ons are turned on or off.
+
+const MONO_BLOCK = 1000;   // room for up to 1000 pages per invitation or add-on design
+
+
+
+export function addOnMonoBase(addOnId) {
+
+    let h = 2166136261;   // FNV-1a hash of the id
+
+    for (const c of String(addOnId)) {
+
+        h ^= c.codePointAt(0);
+
+        h = Math.imul(h, 16777619) >>> 0;
+
+    }
+
+    return MONO_BLOCK * (1 + (h % 100000));
+
+}
+
+
+
+// Label for a monogram page number that belongs to an add-on, e.g. "Chosson Cards".
+
+export function addOnMonoLabel(n) {
+
+    const base = n - (n % MONO_BLOCK);
+
+    const addOn = (editor.availableAddOns || []).find((a) => addOnMonoBase(a.id) === base);
+
+    if (!addOn) return `Page ${n + 1}`;
+
+    const state = editor.selectedAddOns?.[addOn.id];
+
+    const pages = state?.rendered?.pages || [];
+
+    const i = n % MONO_BLOCK;
+
+    const name = pages.length > 1 ? `${addOn.title}: ${pages[i]?.page?.label || `Page ${i + 1}`}` : addOn.title;
+
+    return state?.enabled ? name : `${name} (not added)`;
+
+}
+
+
+
+// Splits the editor's monogram for the order: the invitation's placements, and one monogram per
+// add-on set to "Yes", numbered from that add-on's own first page (0), the same format as the
+// invitation's. Placements on add-ons that are off, or past the end of their design, are left out.
+
+export function monogramForOrder(mono) {
+
+    if (!mono?.pages) return { invitation: mono || null, addOns: {} };
+
+
+
+    const enabled = new Map();   // base -> { id, count }
+
+    for (const addOn of editor.availableAddOns || []) {
+
+        const state = editor.selectedAddOns?.[addOn.id];
+
+        if (state?.enabled && state.rendered?.pages?.length) {
+
+            enabled.set(addOnMonoBase(addOn.id), { id: addOn.id, count: state.rendered.pages.length });
+
+        }
+
+    }
+
+
+
+    const invitation = { ...mono, pages: {} };
+
+    const addOns = {};
+
+    for (const [key, placement] of Object.entries(mono.pages)) {
+
+        const n = Number(key);
+
+        if (!Number.isInteger(n)) continue;
+
+        if (n < MONO_BLOCK) { invitation.pages[n] = placement; continue; }
+
+        const hit = enabled.get(n - (n % MONO_BLOCK));
+
+        const i = n % MONO_BLOCK;
+
+        if (!hit || i >= hit.count) continue;
+
+        (addOns[hit.id] ??= { ...mono, pages: {} }).pages[i] = placement;
+
+    }
+
+    return { invitation, addOns };
+
+}
+
+
+
+// The pages of every add-on set to "Yes", in catalog order: { element, label, addOnId, monoPage }.
+
+export function addOnPreviewPages() {
+
+    const out = [];
+
+    for (const addOn of editor.availableAddOns || []) {
+
+        const state = editor.selectedAddOns?.[addOn.id];
+
+        if (!state?.enabled || !state.rendered?.pages?.length) continue;
+
+        const pages = state.rendered.pages;
+
+        const base = addOnMonoBase(addOn.id);
+
+        pages.forEach((p, i) => {
+
+            out.push({
+
+                element: p.element,
+
+                label: pages.length > 1 ? `${addOn.title}: ${p.page?.label || `Page ${i + 1}`}` : addOn.title,
+
+                addOnId: addOn.id,
+
+                pageIndex: i,
+
+                monoPage: base + i
+
+            });
+
+        });
+
+    }
+
+    return out;
+
+}
+
+
+
+// Makes this add-on's first page the one shown large. Call hooks.redraw() after.
+
+function showAddOnPage(addOnId) {
+
+    const i = addOnPreviewPages().findIndex((p) => p.addOnId === addOnId);
+
+    if (i >= 0) editor.activePage = (editor.rendered?.pages.length || 0) + i;
+
+}
+
+
+
+// Clicking into an add-on's wording field: show the page it's on and highlight it,
+// the same as the invitation's fields do (preview.js draws the highlight).
+
+function showAddOnField(addOnId, field) {
+
+    const pageIndex = field.occurrences?.[0]?.pageIndex ?? 0;
+
+    editor.activeFieldId = null;   // an invitation line is no longer the one being edited
+
+    editor.activeAddOnField = { addOnId, fieldId: field.id };
+
+
+
+    const pages = addOnPreviewPages();
+
+    let i = pages.findIndex((p) => p.addOnId === addOnId && p.pageIndex === pageIndex);
+
+    if (i < 0) i = pages.findIndex((p) => p.addOnId === addOnId);
+
+    if (i >= 0) editor.activePage = (editor.rendered?.pages.length || 0) + i;
+
+
+
+    hooks.redraw?.();
+
+}
+
+
+
+// Is the large preview showing one of this add-on's pages?
+
+function viewingAddOn(addOnId) {
+
+    const first = editor.rendered?.pages.length || 0;
+
+    return addOnPreviewPages()[editor.activePage - first]?.addOnId === addOnId;
+
+}
+
+
+
+// The "+N more" / "Show fewer" tile at the end of a design list, built like a design option
+// (title, empty price line, preview-sized box) so it lines up with them in the grid.
+// onToggle: called on click. Returns the tile, with update(expanded, hiddenCount).
+
+function makeMoreDesignsTile(onToggle) {
+
+    const tile = document.createElement("button");
+
+    tile.type = "button";
+
+    tile.className = "addon-design-option addon-design-more";
+
+
+
+    const title = document.createElement("span");
+
+    const price = document.createElement("span");
+
+    price.className = "dropdown-price";
+
+    const box = document.createElement("div");
+
+    box.className = "addon-design-preview addon-design-more-box";
+
+    const count = document.createElement("span");
+
+    count.className = "addon-design-more-count";
+
+    box.append(count);
+
+    tile.append(title, price, box);
+
+
+
+    tile.addEventListener("click", onToggle);
+
+
+
+    tile.update = (expanded, hiddenCount) => {
+
+        title.textContent = expanded ? "Show fewer" : "More designs";
+
+        count.textContent = expanded ? "\u2212" : `+${hiddenCount}`;
+
+        tile.setAttribute("aria-expanded", String(expanded));
+
+        tile.setAttribute("aria-label", expanded
+
+            ? "Show fewer designs"
+
+            : `Show ${hiddenCount} more design${hiddenCount === 1 ? "" : "s"}`);
+
+    };
+
+    return tile;
+
+}
 
 
 
@@ -894,13 +1282,9 @@ function setAddOnSectionVisible(container, visible) {
 
 
 
-async function renderAddOnSelection(addOn, state, previewContainer, fieldsContainer) {
+async function renderAddOnSelection(addOn, state, fieldsContainer) {
 
     const design = addOn.designs.find((d) => d.id === state.design);
-
-
-
-    previewContainer.replaceChildren();
 
 
 
@@ -909,10 +1293,6 @@ async function renderAddOnSelection(addOn, state, previewContainer, fieldsContai
 
 
     if (!design || !design.pages?.length) {
-
-        setAddOnSectionVisible(previewContainer, false);
-
-
 
         setAddOnSectionVisible(fieldsContainer, false);
 
@@ -925,10 +1305,6 @@ async function renderAddOnSelection(addOn, state, previewContainer, fieldsContai
         return;
 
     }
-
-
-
-    setAddOnSectionVisible(previewContainer, true);
 
 
 
@@ -950,13 +1326,15 @@ async function renderAddOnSelection(addOn, state, previewContainer, fieldsContai
 
     try {
 
+        // Drawn off-screen, like the invitation: the main preview shows copies of these pages.
+
         state.rendered = await renderInvitation({
 
             invitation: { pages: design.pages },
 
 
 
-            target: previewContainer,
+            target: document.createElement("div"),
 
 
 
@@ -978,7 +1356,7 @@ async function renderAddOnSelection(addOn, state, previewContainer, fieldsContai
 
     } catch (error) {
 
-        previewContainer.textContent = "Preview unavailable.";
+        state.rendered = null;   // no page in the main preview
 
 
 
@@ -1192,7 +1570,15 @@ function buildAddOnWordingFields(state, rendered, wording, container) {
 
             updateRenderedWording(rendered, wording);
 
+
+
+            hooks.redraw?.();   // the main preview shows copies, so draw them again
+
         });
+
+
+
+        input.addEventListener("focus", () => showAddOnField(state.addOnId, field));
 
 
 
@@ -1428,7 +1814,7 @@ export function setAddOnField(id, value) {
 
 
 
-// Redraws every add-on preview with its current wording.
+// Puts every add-on's current wording into its pages. Call before drawPages(), which copies them.
 
 export function redrawAddOns() {
 
