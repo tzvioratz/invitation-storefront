@@ -13,7 +13,8 @@ import { applyFontMap , createFontPanel, ensureFontLoaded, chosenFont } from "./
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
 import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
-import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram } from "./monogram.js";
+import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram, monogramOverflowIn, fitMonogram } from "./monogram.js";
+import { watchSafeArea } from "./safe-area.js";
 import { rotateView, viewRotationFor } from "./rotation.js";
 import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
 import { mountEventPicker } from "./event-autofill.js";
@@ -1128,6 +1129,7 @@ function drawPageView() {
     syncZoomPreview();
     
     monogramPanel?.attach();
+    updateMonoFitList();
     // Fonts are applied after the preview is drawn: center again once they're on.
     Promise.resolve(fontPanel?.sync()).then(() => {
         ["#largePreview", "#pageThumbs"].forEach((s) => {
@@ -1870,6 +1872,7 @@ function updatePreviewScale(s) {
 }
 
 function renderSheets() {
+    updateMonoFitList();   // the monogram check in the print panel
     const s = getSettings();
     $("#pageSizeStyle").textContent = `@page { size: ${s.sw}in ${s.sh}in; margin: 0; }`;
 
@@ -2565,7 +2568,7 @@ monogramPanel = mountMonogramPanel($("#monogramPanel"), {
             : invitation?.pages[i]?.label || `Page ${i + 1}`;
     },
     redraw: () => refreshPieces(),
-    onChange: () => { applyMonogramEverywhere(); scheduleSheets(); },
+    onChange: () => { applyMonogramEverywhere(); updateMonoFitList(); scheduleSheets(); },
     allowUpload: false
 });
 // The font picker only touches invitation pages (not add-ons or imported SVGs).
@@ -2729,3 +2732,76 @@ function applyMonogramEverywhere() {
         if (thumb) renderMonogram(thumb, m, p.pageIndex);
     });
 }
+
+// ------------------------------------------------------------
+// Monogram past the printable edge (¼" from the card's edges, see safe-area.js)
+// Customers may place it past the line (files often have blank space around the artwork);
+// only its visible part counts. Shown here with one-click fixes.
+// ------------------------------------------------------------
+
+// Lists every page whose monogram goes past the line, in the print panel beside the layout
+// warnings, each with "Move inside" and "Shrink to fit". Checks the pages that get printed.
+function updateMonoFitList() {
+    let box = $("#monoFitBox");
+    if (!box) {
+        box = el("div", "mono-fit-box");
+        box.id = "monoFitBox";
+        box.setAttribute("role", "status");
+        box.style.cssText = "margin:10px 0;padding:10px 12px;border:1px solid #e3b3b3;border-radius:6px;" +
+            "background:#fff6f6;color:#8a2323;font-size:14px;line-height:1.4";
+        $("#layoutWarnings").before(box);
+    }
+
+    const over = pieces
+        .filter(p => !p.imported && monogramOf(p.src))
+        .map(p => ({ p, o: monogramOverflowIn(svgOf(p.element)) }))
+        .filter(x => x.o);
+
+    box.replaceChildren();
+    box.hidden = !over.length;
+    box.style.display = over.length ? "" : "none";
+    if (!over.length) return;
+
+    box.append(el("strong", "", "Monogram past the printable edge"));
+    over.forEach(({ p, o }) => {
+        const row = el("div", "");
+        row.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px";
+        row.append(el("span", "", `${p.shortLabel}: ${o.sides.join(" and ")}`));
+
+        const button = (text, how, title) => {
+            const b = el("button", "", text);
+            b.type = "button";
+            b.title = title;
+            b.addEventListener("click", () => {
+                const svg = svgOf(p.element);
+                if (!svg || !fitMonogram(svg, monogramOf(p.src), p.pageIndex, how)) return;
+                drawPageView();      // redraws the monogram on every copy of the page
+                scheduleSheets();
+                updateSaveButton();  // a change to save to the sheet
+            });
+            return b;
+        };
+        row.append(
+            button("Move inside", "move", "Slide it in just far enough (same size)"),
+            button("Shrink to fit", "shrink", "Make it smaller toward the side that's inside")
+        );
+        box.append(row);
+    });
+}
+
+// A monogram file finished measuring: the list may change.
+document.addEventListener("monogram:ink", () => {
+    updateMonoFitList();
+    scheduleSheets();
+});
+
+// The dashed printable area over the page preview, while the monogram is past it.
+// (The wording is already fitted by centerAnchoredText in drawPageView.)
+watchSafeArea({
+    containers: [$("#largePreview")],
+    fit: false,
+    needsGuide: (svg) => {
+        const p = pieces[activePiece];
+        return !!(p && !p.imported && monogramOf(p.src) && monogramOverflowIn(svg));
+    }
+});
