@@ -102,13 +102,16 @@ function rememberSeen(id) {
 const visitText = (t) => new Date(t).toLocaleString(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
 // ── The host's guest lists: who hasn't replied ──
+// Works like a bank feed: names are matched to replies automatically, but each match waits in
+// "To review" until the host approves it or says "Not them". The host can also match any guest
+// to any reply by hand, and sees the replies that didn't match anyone on the list.
 // One list per side when the event asks which side guests are coming for (each side usually
-// keeps its own list); otherwise one list. A side's list is matched only against replies from
-// that side, plus replies that didn't say (e.g. declines that skipped the question).
+// keeps its own list); otherwise one list. Suggestions for a side's list come only from replies
+// from that side, plus replies that didn't say (e.g. declines that skipped the question).
 
-let guestLists = loadGuestLists();   // [{ side, text, marked, unlinked }]
+let guestLists = loadGuestLists();   // [{ side, text, marked, links, rejected, unlinked }]
 let guestView = 0;                   // which list the panel shows
-let guestTab = "waiting";
+let guestTab = "";                   // "review" | "waiting" | "done" | "extra"; "" = pick one
 let listEditing = -1;                // the list open in the dialog, or -1 for a new one
 
 function loadGuestLists() {
@@ -116,8 +119,11 @@ function loadGuestLists() {
     const clean = (x) => ({
         side: String(x?.side || ""),
         text: String(x?.text || ""),
-        marked: Array.isArray(x?.marked) ? x.marked : [],      // marked "replied" by hand
-        unlinked: Array.isArray(x?.unlinked) ? x.unlinked : []  // "not them": never matched by name
+        marked: Array.isArray(x?.marked) ? x.marked : [],        // marked "replied" by hand (no reply here)
+        // guest key -> { id, nk, hand }: matches the host approved (or made, when hand is set)
+        links: x?.links && typeof x.links === "object" && !Array.isArray(x.links) ? x.links : {},
+        rejected: Array.isArray(x?.rejected) ? x.rejected : [],  // "guest key\nreply id": "Not them"
+        unlinked: Array.isArray(x?.unlinked) ? x.unlinked : []   // from older versions: never suggest by name
     });
     if (Array.isArray(g?.lists)) return g.lists.map(clean).filter((l) => l.text.trim());
     return g?.text ? [clean(g)] : [];   // saved before lists had sides
@@ -169,9 +175,25 @@ const nameWords = (n) => nameKey(n).replace(/[^\p{L}\p{N}]+/gu, " ").split(" ")
     .filter((w) => w.length >= 2 && !STOP_WORDS.has(w));
 const within = (a, b) => a.every((w) => b.includes(w));
 
-// Each name on a list with the reply that matches it (or null).
-// 1) the same name; 2) one name's words all appear in the other's, but only when exactly one
-// reply fits (two Cohen replies for "Cohen family" stays unmatched rather than guessing).
+// A reply's ID for remembering matches (rows typed into the sheet by hand have none: use the name).
+const rid = (r) => r.id || "n:" + nameKey(r.name);
+const rejectKey = (guestKey, r) => guestKey + "\n" + rid(r);
+
+// The reply a saved match points to. When that person replied again (or the host edited the reply),
+// their newest reply with the same name takes its place.
+function linkedReply(link, current) {
+    if (!link) return null;
+    return current.find((r) => link.id && r.id === link.id) ||
+        current.find((r) => nameKey(r.name) === link.nk) || null;
+}
+
+// Every name on a list, in one of four states:
+//   done    - matched to a reply the host approved or picked, or marked "replied" by hand
+//   review  - a suggested match waiting for the host (how: "exact" same name, "similar" same words)
+//   waiting - no reply yet
+// plus extra: the replies (from this list's side) that aren't matched to anyone on it.
+// Suggestions: 1) the same name; 2) one name's words all appear in the other's, but only when exactly
+// one reply fits (two Cohen replies for "Cohen family" stays unmatched rather than guessing).
 function guestStatus(list) {
     const sq = sideQuestion();
     const fromSide = (r) => {
@@ -179,35 +201,68 @@ function guestStatus(list) {
         const sides = sideAnswers(r, sq);
         return !sides.length || sides.includes(list.side);
     };
-    const pool = replies.filter((r) => !r.replaced && fromSide(r))
-        .map((r) => ({ r, key: nameKey(r.name), words: nameWords(r.name) }));
+    const current = replies.filter((r) => !r.replaced);
+    const pool = current.filter(fromSide).map((r) => ({ r, key: nameKey(r.name), words: nameWords(r.name) }));
     const used = new Set();
-    const unlinked = new Set(list.unlinked);
+    const rejected = new Set(list.rejected);
+    const noAuto = new Set(list.unlinked);
     const marked = new Set(list.marked);
-    const out = parseGuestList(list.text).map((g) => ({
-        ...g, key: nameKey(g.name), words: nameWords(g.name), reply: null,
-        marked: marked.has(nameKey(g.name)), unlinked: unlinked.has(nameKey(g.name))
+    const guests = parseGuestList(list.text).map((g) => ({
+        ...g, key: nameKey(g.name), words: nameWords(g.name), state: "waiting", reply: null, how: ""
     }));
-    out.forEach((g) => {
-        if (g.unlinked) return;
-        const p = pool.find((x) => !used.has(x) && x.key === g.key);
-        if (p) { used.add(p); g.reply = p.r; }
+
+    // Matches the host already made come first, from any side.
+    guests.forEach((g) => {
+        const link = list.links[g.key];
+        const r = linkedReply(link, current);
+        if (r) { used.add(r); g.reply = r; g.state = "done"; g.how = link.hand ? "hand" : "approved"; }
+        else if (marked.has(g.key)) { g.state = "done"; g.how = "marked"; }
     });
-    out.forEach((g) => {
-        if (g.reply || g.unlinked || !g.words.length) return;
-        const fits = pool.filter((x) => !used.has(x) && x.words.length && (within(g.words, x.words) || within(x.words, g.words)));
-        if (fits.length === 1) { used.add(fits[0]); g.reply = fits[0].r; }
+
+    const free = (x, g) => !used.has(x.r) && !rejected.has(rejectKey(g.key, x.r));
+    guests.forEach((g) => {
+        if (g.state !== "waiting" || noAuto.has(g.key)) return;
+        const p = pool.find((x) => free(x, g) && x.key === g.key);
+        if (p) { used.add(p.r); g.reply = p.r; g.state = "review"; g.how = "exact"; }
     });
-    out.forEach((g) => { g.done = !!(g.reply || g.marked); });
-    return out;
+    guests.forEach((g) => {
+        if (g.state !== "waiting" || noAuto.has(g.key) || !g.words.length) return;
+        const fits = pool.filter((x) => free(x, g) && x.words.length && (within(g.words, x.words) || within(x.words, g.words)));
+        if (fits.length === 1) { used.add(fits[0].r); g.reply = fits[0].r; g.state = "review"; g.how = "similar"; }
+    });
+
+    const extra = pool.filter((x) => !used.has(x.r)).map((x) => x.r);
+    return { guests, extra };
 }
 
-function toggleListed(list, field, key, on) {
-    const set = new Set(list[field]);
-    if (on) set.add(key); else set.delete(key);
-    list[field] = [...set];
+// Every change to a list goes through here: saved, redrawn, and (with a message) undoable.
+function changeList(list, fn, message) {
+    const before = JSON.stringify({ text: list.text, marked: list.marked, links: list.links, rejected: list.rejected });
+    fn();
     saveGuestLists();
     draw();
+    if (message) toast(message, () => { Object.assign(list, JSON.parse(before)); saveGuestLists(); draw(); });
+}
+
+function setLink(list, key, r, hand) {
+    list.links = { ...list.links, [key]: { id: r.id || "", nk: nameKey(r.name), ...(hand ? { hand: true } : {}) } };
+    list.marked = list.marked.filter((k) => k !== key);
+    list.rejected = list.rejected.filter((k) => k !== rejectKey(key, r));
+}
+function addRejected(list, key, r) {
+    list.rejected = [...new Set([...list.rejected, rejectKey(key, r)])];
+}
+
+// When the host edits a reply, the edited copy is a new reply: matches follow it.
+function retargetLinks(oldReply, newReply) {
+    let changed = false;
+    guestLists.forEach((l) => Object.entries(l.links).forEach(([k, v]) => {
+        if (v.id && v.id === oldReply.id) {
+            l.links[k] = { ...v, id: newReply.id || "", nk: nameKey(newReply.name) };
+            changed = true;
+        }
+    }));
+    if (changed) saveGuestLists();
 }
 
 // The sides that don't have a list on this device yet.
@@ -217,12 +272,109 @@ function freeSides() {
     return sq.options.filter((o) => !guestLists.some((l) => l.side === o));
 }
 
+// ── The "find a match" picker: a searchable list to choose one from ──
+
+let pickItems = [];
+let pickOnPick = null;
+
+function openPicker(title, note, items, onPick) {
+    pickItems = items;
+    pickOnPick = onPick;
+    $("#hostPickTitle").textContent = title;
+    $("#hostPickNote").textContent = note;
+    $("#hostPickSearch").value = "";
+    drawPicker();
+    $("#hostPick").showModal();
+    $("#hostPickSearch").focus();
+}
+function pickerMatches() {
+    const words = $("#hostPickSearch").value.toLowerCase().split(/\s+/).filter(Boolean);
+    return pickItems.filter((it) => words.every((w) => it.search.toLowerCase().includes(w)));
+}
+function drawPicker() {
+    const items = pickerMatches();
+    const ul = $("#hostPickList");
+    ul.replaceChildren(...items.slice(0, 300).map((it) => {
+        const li = el("li");
+        const b = el("button", null, "host-pick-item");
+        b.type = "button";
+        const who = el("span", null, "host-pick-who");
+        const n = el("span", null, "host-pick-name");
+        n.dir = "auto";
+        if (it.isNew) n.append(Object.assign(el("span", null, "host-new-dot"), { title: "New since your last visit" }));
+        n.append(it.label);
+        who.append(n);
+        if (it.sub) {
+            const s = el("small", it.sub);
+            s.dir = "auto";
+            who.append(s);
+        }
+        b.append(who);
+        if (it.badge) b.append(el("span", it.badge.text, "host-badge " + it.badge.tone));
+        b.addEventListener("click", () => pick(it));
+        li.append(b);
+        return li;
+    }));
+    if (!items.length) ul.append(el("li", pickItems.length ? "Nothing matches that search." : "There's nothing to choose from yet.", "host-guest-empty"));
+}
+function pick(it) {
+    $("#hostPick").close();
+    pickOnPick?.(it.value);
+}
+$("#hostPickSearch").addEventListener("input", drawPicker);
+$("#hostPickSearch").addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const first = pickerMatches()[0];
+    if (first) pick(first);
+});
+$("#hostPickCancel").addEventListener("click", () => $("#hostPick").close());
+$("#hostPickForm").addEventListener("submit", (e) => e.preventDefault());
+
+// Guest → reply: any current reply, closest names first, then replies nobody is matched to.
+function findReplyFor(list, g, st) {
+    const takenBy = new Map();
+    st.guests.forEach((x) => { if (x.reply && x !== g) takenBy.set(x.reply, x); });
+    const extra = new Set(st.extra);
+    const score = (r) => nameWords(r.name).filter((w) => g.words.includes(w)).length;
+    const items = replies.filter((r) => !r.replaced)
+        .map((r) => ({ r, s: score(r), e: extra.has(r) ? 1 : 0 }))
+        .sort((a, b) => b.s - a.s || b.e - a.e || collator.compare(a.r.name, b.r.name))
+        .map(({ r }) => {
+            const other = takenBy.get(r);
+            return {
+                value: r, label: r.name, isNew: newIds.has(r.id),
+                badge: { text: replyText(r), tone: replyTone(r) },
+                // Only worth saying when picking it would take it from someone else.
+                sub: other ? `${other.state === "review" ? "Suggested for" : "Matched to"} ${other.name}` : "",
+                search: [r.name, replyText(r), r.note, r.email, r.phone].filter(Boolean).join(" ")
+            };
+        });
+    openPicker(`Find ${g.name}'s reply`, "Choose the reply that came from them, even if it's under another name.", items,
+        (r) => changeList(list, () => setLink(list, g.key, r, true), `Matched ${g.name} to ${r.name}'s reply.`));
+}
+
+// Reply → guest: names on the list that aren't done yet, closest names first.
+function findGuestFor(list, r, st) {
+    const words = nameWords(r.name);
+    const items = st.guests.filter((g) => g.state !== "done")
+        .map((g) => ({ g, s: g.words.filter((w) => words.includes(w)).length }))
+        .sort((a, b) => b.s - a.s || collator.compare(a.g.name, b.g.name))
+        .map(({ g }) => ({
+            value: g, label: g.name,
+            sub: g.count ? `${g.count} invited` : "",
+            search: g.name
+        }));
+    openPicker(`Who is "${r.name}"?`, `Choose the name on your ${listName(list)} this reply came from.`, items,
+        (g) => changeList(list, () => setLink(list, g.key, r, true), `Matched ${g.name} to ${r.name}'s reply.`));
+}
+
 function drawGuests() {
     if (guestView >= guestLists.length) guestView = 0;
     const list = guestLists[guestView];
-    const status = list ? guestStatus(list) : [];
-    const waiting = status.filter((g) => !g.done);
-    const done = status.filter((g) => g.done);
+    const st = list ? guestStatus(list) : { guests: [], extra: [] };
+    const by = (s) => st.guests.filter((g) => g.state === s);
+    const review = by("review"), waiting = by("waiting"), done = by("done"), extra = st.extra;
     $("#hostGuestsEmpty").hidden = !!list;
     $("#hostGuestsMain").hidden = !list;
     $("#hostGuestsCopy").hidden = !waiting.length;
@@ -231,6 +383,7 @@ function drawGuests() {
     $("#hostGuestsAdd").hidden = !list || !freeSides().length;
     $("#hostGuestsAdd").textContent = freeSides().length === 1 ? `Add ${freeSides()[0]} list` : "Add another list";
     if (!list) return;
+    if (!guestTab) guestTab = review.length ? "review" : "waiting";
 
     // Which list (only when there's more than one).
     const switcher = $("#hostGuestLists");
@@ -240,17 +393,20 @@ function drawGuests() {
         b.type = "button";
         b.dir = "auto";
         b.setAttribute("aria-pressed", String(i === guestView));
-        b.append(listName(l), el("small", ` · ${guestStatus(l).filter((g) => !g.done).length} not replied`));
-        b.addEventListener("click", () => { guestView = i; guestTab = "waiting"; drawGuests(); });
+        const s = guestStatus(l).guests;
+        const r = s.filter((g) => g.state === "review").length;
+        b.append(listName(l), el("small", ` · ${r ? `${r} to review · ` : ""}${s.filter((g) => g.state === "waiting").length} not replied`));
+        b.addEventListener("click", () => { guestView = i; guestTab = ""; drawGuests(); });
         return b;
     }));
     $("#hostGuestsSide").hidden = !(list.side && sideQuestion());
     $("#hostGuestsSide").textContent = list.side
-        ? `Matched only to replies that answered "${list.side}" (or didn't say which side).` : "";
+        ? `Suggestions come only from replies that answered "${list.side}" (or didn't say which side).` : "";
 
-    const tabs = [["waiting", "Not replied", waiting.length], ["done", "Replied", done.length]];
+    const tabs = [["review", "To review", review.length], ["waiting", "Not replied", waiting.length],
+        ["done", "Replied", done.length], ["extra", "Not on list", extra.length]];
     $("#hostGuestTabs").replaceChildren(...tabs.map(([id, label, n]) => {
-        const b = el("button", null, "host-tab" + (guestTab === id ? " is-active" : ""));
+        const b = el("button", null, "host-tab" + (guestTab === id ? " is-active" : "") + (id === "review" && n ? " has-review" : ""));
         b.append(label, el("b", String(n)));
         b.type = "button";
         b.setAttribute("role", "tab");
@@ -259,48 +415,117 @@ function drawGuests() {
         return b;
     }));
 
-    const shownList = guestTab === "waiting" ? waiting : done;
+    // A line above the list: what to do on this tab.
+    const bar = $("#hostGuestBar");
+    bar.replaceChildren();
+    if (guestTab === "review" && review.length) {
+        bar.append(el("span", "Check each suggested match. Approve it, or choose \"Not them\" if the reply is from someone else."));
+        const all = el("button", `Approve all ${review.length}`, "host-btn host-btn-primary host-btn-sm");
+        all.type = "button";
+        all.addEventListener("click", () => changeList(list,
+            () => review.forEach((g) => setLink(list, g.key, g.reply, false)),
+            `Approved ${review.length} match${review.length === 1 ? "" : "es"}.`));
+        bar.append(all);
+    } else if (guestTab === "extra" && extra.length) {
+        bar.append(el("span", "Replies that didn't match anyone on this list. Match each one to a guest, or add them to the list."));
+    }
+    bar.hidden = !bar.childNodes.length;
+
+    const shownList = { review, waiting, done, extra }[guestTab] || [];
     const ul = $("#hostGuestList");
     ul.replaceChildren();
     if (!shownList.length) {
-        ul.append(el("li", guestTab === "waiting" ? "Everyone on this list has replied." : "No one on this list has replied yet.", "host-guest-empty"));
+        const empty = {
+            review: "Nothing to review. New matches show up here as replies come in.",
+            waiting: "Everyone on this list has replied.",
+            done: "No one on this list has replied yet.",
+            extra: "Every reply is matched to someone on this list."
+        }[guestTab];
+        ul.append(el("li", empty, "host-guest-empty"));
         return;
     }
+
     const sq = sideQuestion();
-    shownList.forEach((g) => {
+    const replyLine = (r, prefix) => {
+        const line = el("div", null, "host-guest-match");
+        if (prefix) line.append(el("span", prefix, "host-match-arrow"));
+        if (newIds.has(r.id)) line.append(Object.assign(el("span", null, "host-new-dot"), { title: "New since your last visit" }));
+        const n = el("span", r.name, "host-match-name");
+        n.dir = "auto";
+        line.append(n, el("span", replyText(r), "host-badge " + replyTone(r)));
+        if (r.attending && (r.guests || 1) > 1) line.append(el("small", `${r.guests} coming`));
+        return line;
+    };
+
+    shownList.forEach((item) => {
         const li = el("li", null, "host-guest");
         const who = el("div", null, "host-guest-who");
-        const name = el("span", g.name, "host-guest-name");
-        name.dir = "auto";
-        who.append(name);
-        if (g.count) who.append(el("small", ` · ${g.count} invited`));
-        const how = el("small", null, "host-guest-how");
-        how.dir = "auto";
         const acts = el("div", null, "host-guest-acts");
-        const btn = (label, title, onClick) => {
-            const b = el("button", label, "host-link");
+        const btn = (label, title, onClick, primary) => {
+            const b = el("button", label, primary ? "host-btn host-btn-primary host-btn-sm" : "host-link");
             b.type = "button";
             b.title = title;
             b.addEventListener("click", onClick);
             acts.append(b);
         };
-        if (g.reply) {
-            how.textContent = g.reply.name === g.name ? replyText(g.reply) : `Replied as "${g.reply.name}" · ${replyText(g.reply)}`;
-            btn("Not them", "This reply isn't from them: don't match them by name", () => toggleListed(list, "unlinked", g.key, true));
-        } else if (g.marked) {
-            how.textContent = "Marked as replied";
-            btn("Undo", "Put them back on the not-replied list", () => toggleListed(list, "marked", g.key, false));
+        const nameLine = (name, count) => {
+            const top = el("div", null, "host-guest-top");
+            const n = el("span", name, "host-guest-name");
+            n.dir = "auto";
+            top.append(n);
+            if (count) top.append(el("small", ` · ${count} invited`));
+            return top;
+        };
+
+        if (guestTab === "extra") {
+            // A reply that isn't matched to anyone on the list.
+            const r = item;
+            if (newIds.has(r.id)) li.classList.add("is-new");
+            who.append(replyLine(r));
+            const when = el("small", r.created ? `Received ${r.created}` : "", "host-guest-how");
+            if (when.textContent) who.append(when);
+            btn("Match to guest", "Choose who on your list this reply is from", () => findGuestFor(list, r, st), true);
+            btn("Add to list", "Add this name to your guest list, matched to this reply", () => changeList(list, () => {
+                if (!parseGuestList(list.text).some((g) => g.key === nameKey(r.name))) list.text = list.text.trimEnd() + "\n" + r.name;
+                setLink(list, nameKey(r.name), r, true);
+            }, `Added ${r.name} to your ${listName(list)}.`));
         } else {
-            // A side's list fills in the side on the reply too.
-            const answers = list.side && sq ? { [sq.id]: sq.type === "multi" ? [list.side] : list.side } : {};
-            btn("Add reply", "Type in their reply (mailed card, phone call…)", () => openAdd(null, { name: g.name, answers }));
-            btn("Mark replied", "They replied some other way: take them off this list", () => toggleListed(list, "marked", g.key, true));
-            if (g.unlinked) {
-                how.textContent = "Not matched by name";
-                btn("Match again", "Match them to a reply with their name again", () => toggleListed(list, "unlinked", g.key, false));
+            const g = item;
+            who.append(nameLine(g.name, g.count));
+            if (g.state === "review") {
+                li.classList.add("is-review");
+                if (newIds.has(g.reply.id)) li.classList.add("is-new");
+                const line = replyLine(g.reply, "→");
+                line.append(el("span", g.how === "exact" ? "Same name" : "Similar name", "host-match-tag"));
+                who.append(line);
+                btn("Approve", "Yes, this reply is from them", () => changeList(list, () => setLink(list, g.key, g.reply, false)), true);
+                btn("Not them", "This reply is from someone else: don't suggest it for them again", () => changeList(list,
+                    () => addRejected(list, g.key, g.reply), `"${g.reply.name}" won't be suggested for ${g.name} again.`));
+                btn("Find other", "Choose a different reply for them", () => findReplyFor(list, g, st));
+            } else if (g.state === "done") {
+                if (g.how === "marked") {
+                    who.append(el("small", "Marked as replied", "host-guest-how"));
+                    btn("Undo", "Put them back on the not-replied list", () => changeList(list,
+                        () => { list.marked = list.marked.filter((k) => k !== g.key); }));
+                } else {
+                    const line = replyLine(g.reply, "→");
+                    line.append(el("span", g.reply.source === "host" ? "Added by you" : g.how === "hand" ? "Matched by you" : "Approved", "host-match-tag is-ok"));
+                    who.append(line);
+                    btn("Unmatch", "Wrong match: take it off and don't suggest this reply for them again", () => changeList(list, () => {
+                        const links = { ...list.links };
+                        delete links[g.key];
+                        list.links = links;
+                        addRejected(list, g.key, g.reply);
+                    }, `Unmatched ${g.name}.`));
+                }
+            } else {
+                // A side's list fills in the side on the reply too.
+                const answers = list.side && sq ? { [sq.id]: sq.type === "multi" ? [list.side] : list.side } : {};
+                btn("Find reply", "They replied under another name: choose their reply", () => findReplyFor(list, g, st), true);
+                btn("Mark replied", "They replied by mail, phone or in person: fill in their answers",
+                    () => openAdd(null, { name: g.name, answers, link: { list, key: g.key } }));
             }
         }
-        if (how.textContent) who.append(how);
         li.append(who, acts);
         ul.append(li);
     });
@@ -308,7 +533,7 @@ function drawGuests() {
 
 $("#hostGuestsCopy").addEventListener("click", async () => {
     const list = guestLists[guestView];
-    const names = list ? guestStatus(list).filter((g) => !g.done).map((g) => g.name).join("\n") : "";
+    const names = list ? guestStatus(list).guests.filter((g) => g.state === "waiting").map((g) => g.name).join("\n") : "";
     try {
         await navigator.clipboard.writeText(names);
         toast("Copied the names of everyone on this list who hasn't replied.");
@@ -383,19 +608,21 @@ $("#hostListForm").addEventListener("submit", (e) => {
         if (listEditing >= 0) guestLists.splice(listEditing, 1);
         guestView = 0;
     } else {
-        const list = guestLists[listEditing] || { marked: [], unlinked: [] };
+        const list = guestLists[listEditing] || { marked: [], links: {}, rejected: [], unlinked: [] };
         list.side = side;
         list.text = text;
-        // Forget hand-made marks for names no longer on the list.
+        // Forget matches and marks for names no longer on the list.
         const keys = new Set(parseGuestList(text).map((g) => nameKey(g.name)));
         list.marked = list.marked.filter((k) => keys.has(k));
         list.unlinked = list.unlinked.filter((k) => keys.has(k));
+        list.rejected = list.rejected.filter((k) => keys.has(k.split("\n")[0]));
+        list.links = Object.fromEntries(Object.entries(list.links).filter(([k]) => keys.has(k)));
         if (listEditing < 0) guestLists.push(list);
         guestView = guestLists.indexOf(list);
     }
     saveGuestLists();
     $("#hostList").close();
-    guestTab = "waiting";
+    guestTab = "";   // a new list opens on "To review" when there are matches to check
     draw();
 });
 
@@ -466,9 +693,10 @@ function draw() {
     const current = replies.filter((r) => !r.replaced);
     const yes = current.filter((r) => r.attending);
     const people = yes.reduce((n, r) => n + (r.guests || 1), 0);
-    const guestAll = guestLists.map(guestStatus);
+    const guestAll = guestLists.map((l) => guestStatus(l).guests);
     const onLists = guestAll.reduce((n, l) => n + l.length, 0);
-    const notReplied = guestAll.reduce((n, l) => n + l.filter((g) => !g.done).length, 0);
+    const notReplied = guestAll.reduce((n, l) => n + l.filter((g) => g.state === "waiting").length, 0);
+    const toReview = guestAll.reduce((n, l) => n + l.filter((g) => g.state === "review").length, 0);
 
     const stats = $("#hostStats");
     stats.replaceChildren();
@@ -490,7 +718,8 @@ function draw() {
         ["Attending", people, people === 1 ? "guest coming" : "guests coming", true],
         ...replyBoxes,
         ["Replies", current.length, "in all"],
-        ...(onLists ? [["Not replied yet", notReplied, `of ${onLists} on your list${guestLists.length > 1 ? "s" : ""}`]] : [])
+        ...(onLists ? [["Not replied yet", notReplied, `of ${onLists} on your list${guestLists.length > 1 ? "s" : ""}` +
+            (toReview ? ` · ${toReview} to review` : "")]] : [])
     ].forEach(([label, n, small, main]) => {
         const box = el("div", null, "host-stat" + (main ? " is-main" : ""));
         box.append(el("span", label, "host-stat-label"), el("strong", String(n)), el("small", small));
@@ -926,6 +1155,7 @@ let addChoices = [];
 let editing = null;     // the reply being edited, or null when adding
 let batch = [];         // names added since the form was opened ("Add & add another")
 let wantAnother = false;
+let pendingLink = null; // { list, key }: a guest-list name the next added reply is matched to
 
 // The reply choices to offer: the event's own (in its order), then any others guests have
 // picked; plain Accepts / Declines when the event has none of that kind.
@@ -1001,10 +1231,12 @@ function questionField(q) {
     return field(q.label, c);
 }
 
-// r: a reply to edit (the form opens filled in with it). prefill: { name } for a new one.
+// r: a reply to edit (the form opens filled in with it). prefill: { name, answers, link } for a new one
+// (link: the guest-list name it's for, matched to the reply once it's saved).
 // Saving an edit adds the changed reply and moves the old one to the trash.
 function openAdd(r, prefill) {
     editing = r && r.id ? r : null;
+    pendingLink = (!editing && prefill?.link) || null;
     batch = [];
     buildAddForm(prefill);
     const d = $("#hostAdd");
@@ -1017,16 +1249,19 @@ function buildAddForm(prefill) {
     const box = $("#hostAddFields");
     box.replaceChildren();
     $("#hostAddError").textContent = "";
-    $("#hostAddTitle").textContent = editing ? "Edit reply" : "Add a reply";
+    $("#hostAddTitle").textContent = editing ? "Edit reply" : pendingLink ? "Mark as replied" : "Add a reply";
     $("#hostAddNote").textContent = editing
         ? "Change anything below. The old version goes to the Trash, so you can restore it if needed."
-        : "For guests who replied by mail or phone. Only the name is needed; leave anything you don't know blank.";
+        : pendingLink
+            ? `Fill in what ${prefill?.name || "they"} told you. Only the name is needed; leave anything you don't know blank.`
+            : "For guests who replied by mail or phone. Only the name is needed; leave anything you don't know blank.";
 
     // "Add & add another" comes first, so pressing Enter saves and starts the next one.
     // When editing it's hidden and moved after "Save changes" (Enter saves the edit).
     const another = $("#hostAddAnother"), save = $("#hostAddSave");
-    save.textContent = editing ? "Save changes" : "Add reply";
-    another.hidden = another.disabled = !!editing;
+    save.textContent = editing ? "Save changes" : pendingLink ? "Save reply" : "Add reply";
+    // "Add & add another" is for typing in a stack of cards, not for one guest from the list.
+    another.hidden = another.disabled = !!(editing || pendingLink);
     if (editing) save.after(another); else save.before(another);
 
     addChoices = replyChoices();
@@ -1179,6 +1414,14 @@ $("#hostAddForm").addEventListener("submit", async (e) => {
         });
         all.push(j.reply);
         rememberSeen(j.reply.id);
+        // Added from the guest list: it's their reply, no need to review it.
+        if (pendingLink && !old) {
+            setLink(pendingLink.list, pendingLink.key, j.reply, true);
+            saveGuestLists();
+        }
+        pendingLink = null;
+        // An edited reply is saved as a new one: guest-list matches move to it.
+        if (old) retargetLinks(old, j.reply);
         // An edit: the new version is saved, so the old one goes to the trash.
         let oldError = "";
         if (old) {
@@ -1213,7 +1456,7 @@ $("#hostAddForm").addEventListener("submit", async (e) => {
     } finally {
         pressed.textContent = label;
         $("#hostAddSave").disabled = false;
-        $("#hostAddAnother").disabled = !!editing;
+        $("#hostAddAnother").disabled = !!(editing || pendingLink);
     }
 });
 

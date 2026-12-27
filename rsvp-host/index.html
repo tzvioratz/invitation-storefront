@@ -71,8 +71,9 @@
         <div id="hostGuestLists" class="host-list-switcher" hidden></div>
         <p id="hostGuestsSide" class="host-guests-side" hidden></p>
         <div id="hostGuestTabs" class="host-tabs" role="tablist"></div>
+        <div id="hostGuestBar" class="host-guest-bar" hidden></div>
         <ul id="hostGuestList" class="host-guest-list"></ul>
-        <p class="host-guests-foot">Names are matched to replies automatically. If one was matched wrong, choose "Not them". Saved only in this browser.</p>
+        <p class="host-guests-foot">Replies are matched to names automatically, and each match waits in "To review" until you approve it. Use "Find reply" to match anyone yourself, or "Mark replied" to fill in a reply that came by mail or phone. Saved only in this browser.</p>
       </div>
     </section>
 
@@ -148,6 +149,22 @@
       <button id="hostListCancel" class="host-btn" type="button">Cancel</button>
       <button class="host-btn host-btn-primary" type="submit">Save list</button>
     </div>
+  </form>
+</dialog>
+
+<!-- Pick a reply for a guest, or a guest for a reply. -->
+<dialog id="hostPick" class="host-dialog host-pick" aria-labelledby="hostPickTitle">
+  <form id="hostPickForm">
+  <h2 id="hostPickTitle" dir="auto">Find a match</h2>
+  <p id="hostPickNote" class="host-dialog-note"></p>
+  <label class="host-search host-pick-search">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
+    <input id="hostPickSearch" type="search" placeholder="Search" dir="auto" aria-label="Search" autocomplete="off">
+  </label>
+  <ul id="hostPickList" class="host-pick-list"></ul>
+  <div class="host-dialog-actions">
+    <button id="hostPickCancel" class="host-btn" type="button">Cancel</button>
+  </div>
   </form>
 </dialog>
 

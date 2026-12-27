@@ -315,6 +315,16 @@
 .host-tab.is-active { background: var(--navy); color: #fff; }
 .host-tab.is-active b { background: rgba(255, 255, 255, .16); color: #fff; }
 .host-tab:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.host-tab.has-review b { background: var(--gold); color: #fff; }
+.host-tab.is-active.has-review b { background: var(--gold); }
+
+/* The line above the list: what to do on this tab ("Approve all" on To review). */
+.host-guest-bar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px;
+    margin: 10px 0 4px; padding: 10px 14px;
+    background: #fdf9ef; border-left: 3px solid var(--gold);
+    font-size: 12px; color: var(--ink);
+}
 
 .host-guest-list { list-style: none; margin: 0; padding: 0; max-height: 380px; overflow-y: auto; }
 .host-guest {
@@ -326,6 +336,25 @@
 .host-guest-name { font-size: 14px; font-weight: 600; color: var(--navy); }
 .host-guest-who > small { font-size: 12px; color: var(--muted); }
 .host-guest-how { flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.host-guest-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.host-guest-top small { font-size: 12px; color: var(--muted); }
+
+/* A guest matched to a reply: → Dovy Cohen  ACCEPTS  SIMILAR NAME */
+.host-guest-match { display: flex; flex-basis: 100%; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 3px; font-size: 13px; }
+.host-guest-match small { font-size: 12px; color: var(--muted); }
+.host-match-arrow { color: var(--gold); }
+.host-match-name { color: var(--ink); }
+.host-guest-match .host-new-dot { margin-right: 0; }
+.host-match-tag {
+    display: inline-block; padding: 1px 6px; border-radius: 4px;
+    background: #f5edd9; font-size: 9px; font-weight: 600; letter-spacing: .08em;
+    text-transform: uppercase; color: #8a6a24; white-space: nowrap;
+}
+.host-match-tag.is-ok { background: var(--host-green-bg); color: var(--host-green); }
+
+/* Waiting for review: a gold edge, like "new since your last visit". */
+.host-guest.is-review { padding-left: 12px; box-shadow: inset 3px 0 0 var(--gold); }
+.host-guest.is-new { background: #fdf9ef; }
 .host-guest-acts { display: flex; flex: none; gap: 6px; }
 .host-guest-acts .host-link,
 .host-row-btn {
@@ -337,6 +366,8 @@
     transition: border-color .15s ease, background .15s ease, color .15s ease;
 }
 .host-guest-acts .host-link:hover { border-color: var(--gold); }
+/* The main action in a row (Approve, Find reply…): same size as the others, filled. */
+.host-guest-acts .host-btn, .host-guest-bar .host-btn { height: 28px; padding: 0 12px; font-size: 10px; }
 .host-guest-empty { padding: 14px 2px; font-size: 13px; color: var(--muted); }
 .host-guests-foot { margin: 10px 0 0; font-size: 11px; color: var(--muted); }
 
@@ -419,6 +450,29 @@
 .host-spacer { flex: 1; }
 .host-file { cursor: pointer; }
 
+/* The "find a match" dialog: one row per reply (or guest) to choose. */
+.host-pick-search { flex: none; }
+.host-pick-search input { width: 100%; box-sizing: border-box; }
+.host-pick-list {
+    list-style: none; margin: 0; padding: 0;
+    display: flex; flex-direction: column; gap: 6px;
+    max-height: min(52vh, 420px); overflow-y: auto;
+}
+.host-pick-list .host-guest-empty { padding: 14px 2px; }
+.host-pick-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    width: 100%; min-height: 54px; padding: 10px 16px;
+    border: 1px solid var(--line); background: var(--paper); color: var(--ink);
+    font: 14px "DM Sans", sans-serif; text-align: start; cursor: pointer;
+    transition: border-color .15s ease, background .15s ease;
+}
+.host-pick-item:hover { border-color: var(--gold); background: var(--host-hover); }
+.host-pick-item:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.host-pick-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.host-pick-name { font-size: 15px; font-weight: 600; color: var(--navy); overflow-wrap: anywhere; }
+.host-pick-who small { font-size: 12px; color: var(--muted); }
+.host-pick-item .host-badge { flex: none; }
+
 /* ---- "Moved to trash · Undo" ---- */
 .host-toast {
     position: fixed; left: 0; right: 0; bottom: 22px; z-index: 50;
@@ -472,5 +526,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-    .host-switch-track, .host-switch-track::after, .host-btn, .host-row-btn, .host-guest-acts .host-link { transition: none; }
+    .host-switch-track, .host-switch-track::after, .host-btn, .host-row-btn, .host-guest-acts .host-link, .host-pick-item { transition: none; }
 }
