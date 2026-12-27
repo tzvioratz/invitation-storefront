@@ -6,8 +6,8 @@
 
 (function () {
     // Your Google Analytics measurement id ("G-…"). Leave as is to turn analytics off.
-    const GA_ID = "G-XXXXXXXXXX";
-    if (!GA_ID || GA_ID === "G-XXXXXXXXXX") return;
+    const GA_ID = "G-J04SWYRNZ4";
+    if (!GA_ID || GA_ID === "G-J04SWYRNZ4") return;
 
     window.dataLayer = window.dataLayer || [];
     window.gtag = function () { window.dataLayer.push(arguments); };
