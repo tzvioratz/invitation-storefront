@@ -241,6 +241,14 @@ export function monogramOverflowIn(svg) {
   return overflowSides(inkRect(box, ink), safe);
 }
 
+// The visible part of the monogram on a page, in page units, from its saved placement.
+export function monogramInkRect(svg, m, page) {
+  const p = placementOf(m, page);
+  if (!m || !p || !(m.aspect > 0)) return null;
+  const g = geom(svg, m.aspect, p);
+  return inkRect({ x: g.cx - g.w / 2, y: g.cy - g.h / 2, w: g.w, h: g.h }, monogramInk(m.src, m.aspect) || FULL);
+}
+
 // Is the monogram selected in this page SVG (its drag box showing)?
 export function monogramSelectedIn(svg) {
   return svg?.querySelector?.('#' + UI_ID)?.getAttribute('visibility') === 'visible';

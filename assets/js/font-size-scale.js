@@ -255,3 +255,36 @@ export function fontRoomControl(editor, onChange = () => {}) {
         }
     };
 }
+
+// "Weight" for each font on each page in the Fonts menu: lighter (-) or bolder (+) than the font
+// itself, in steps from -3 to 3, for when there's no lighter or bolder cut of the font to switch
+// to. Saved on each line as weightAdjust, the same way as size and spacing.
+export function fontWeightControl(editor, onChange = () => {}) {
+    const fieldOf = (id) => editor.rendered?.fields?.find((x) => x.id === id);
+    const pageOf = (file) => {
+        const i = (editor.rendered?.pages || []).findIndex((p) => p.page?.file === file);
+        return i < 0 ? null : i;
+    };
+    const onSeveralPages = (f) => new Set((f?.occurrences || []).map((o) => o.pageIndex)).size > 1;
+    const keyFor = (f, page) => (page != null && onSeveralPages(f) ? pageStyleKey(f.id, page) : f.id);
+
+    return {
+        // The setting now, on the first of these lines on this page.
+        get(ids, file) {
+            const page = pageOf(file);
+            const f = ids.map(fieldOf).find(Boolean);
+            return f ? Number(styleFor(editor.fieldStyles, f.id, page)?.weightAdjust) || 0 : 0;
+        },
+        set(ids, level, file) {
+            const page = pageOf(file);
+            ids.map(fieldOf).filter(Boolean).forEach((f) => {
+                const k = keyFor(f, page);
+                const style = { ...(editor.fieldStyles[k] || {}) };
+                if (level) style.weightAdjust = level; else delete style.weightAdjust;
+                if (Object.keys(style).length) editor.fieldStyles[k] = style;
+                else delete editor.fieldStyles[k];
+            });
+            onChange();
+        }
+    };
+}

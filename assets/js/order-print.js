@@ -1,5 +1,5 @@
 import { getStoreData } from "./data.js";
-import { loadAddOnData } from "./addons-data.js";
+import { loadAddOnData, isAddOnAvailableForInvitation } from "./addons-data.js";
 import { renderInvitation, updateRenderedWording, ensureGoogleFont, centerAnchoredText, loadSvgFonts } from "./template-renderer.js";
 import { sanitizeFieldStyles, setFieldStyle, getHiddenFieldGroups } from "./field-discovery.js";
 import { sanitizeExtraLines, sanitizeRemovedFields,  addLineTo, removeLineFrom, hideTemplateLine, restoreTemplateLine } from "./line-manager.js";
@@ -12,9 +12,10 @@ import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, r
 import { applyFontMap , createFontPanel, ensureFontLoaded, chosenFont } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
-import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
+import { fontSizeControl, fontSpacingControl, fontRoomControl, fontWeightControl } from "./font-size-scale.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram, monogramOverflowIn, fitMonogram } from "./monogram.js";
 import { watchSafeArea } from "./safe-area.js";
+import { makeRoomForMonogram, shrinkAllToFit, monogramSizes, matchMonogramSizes } from "./fit-design.js";
 import { rotateView, viewRotationFor } from "./rotation.js";
 import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
 import { mountEventPicker } from "./event-autofill.js";
@@ -76,6 +77,7 @@ let pieces = [];           // every page of every source
 let activePiece = 0;
 let activeSourceId = null;
 let activeFieldId = null;
+let fitUndo = null;           // the monogram fixes' Undo: { src?, styles?, after?, placements: [{ mono, page, placement }], text }
 const printState = new Map(); // piece key -> { include, copies }
 let printOrder = [];          // piece keys in the order they print
 const overrides = new Map();  // piece key -> { element, name } for imported SVGs
@@ -327,6 +329,7 @@ async function loadOrder(o) {
 
     printState.clear();
     printOrder = [];
+    fitUndo = null;   // the monogram fixes' Undo belongs to the order it was made on
     overrides.clear();
     activePiece = 0;
     activeSourceId = null;
@@ -742,6 +745,114 @@ function buildFieldControls() {
         root.append(src.block);
         fillSourceBlock(src);
     });
+    root.append(buildAddAddOnRow());
+}
+
+// ------------------------------------------------------------
+// Adding and removing add-ons (saved like the ones a customer orders: Add-ons JSON)
+// ------------------------------------------------------------
+
+let newAddOnCount = 0;
+
+// Add-ons this invitation offers that aren't on the order yet (one of each, as in the editor).
+function addOnsToAdd() {
+    if (!addOnCatalog || !invitation) return [];
+    const onOrder = new Set(sources.filter(s => s.type === "addon").map(s => s.original.addOnId));
+    return (addOnCatalog.addOns || []).filter(a => {
+        if (a.active === false || onOrder.has(a.id)) return false;
+        if (!(addOnCatalog.designs || []).some(d => d.addOnId === a.id)) return false;
+        try { return isAddOnAvailableForInvitation(a, invitation) !== false; } catch { return true; }
+    });
+}
+
+function buildAddAddOnRow() {
+    const wrap = el("div", "add-addon-row");
+    wrap.style.cssText = "display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #e5dfd4";
+    if (!order) return wrap;
+    if (!addOnCatalog) {
+        wrap.append(el("p", "source-message", "The add-on catalog couldn't be loaded, so add-ons can't be added here."));
+        return wrap;
+    }
+    const list = addOnsToAdd();
+    if (!list.length) {
+        wrap.append(el("p", "source-message", "Every add-on offered for this invitation is already on the order."));
+        return wrap;
+    }
+    const label = el("label", "");
+    label.append("Add an add-on");
+    const select = document.createElement("select");
+    list.forEach(a => select.add(new Option(a.title || a.id, a.id)));
+    label.append(select);
+    const add = el("button", "", "Add");
+    add.type = "button";
+    add.addEventListener("click", async () => {
+        add.disabled = true;
+        try { await addAddOn(select.value); }
+        finally { add.disabled = false; }
+    });
+    wrap.append(label, add);
+    return wrap;
+}
+
+// The add-on's quantity closest to the invitation's, within what it offers.
+function addOnQuantity(a, qty) {
+    const min = Number(a.quantityMinimum), max = Number(a.quantityMaximum);
+    const step = Math.max(1, Number(a.quantityStep) || 1);
+    if (!(min > 0) || !(max >= min)) return qty || 0;
+    const options = [];
+    for (let q = min; q <= max; q += step) options.push(q);
+    return options.includes(qty) ? qty : options.reduce((b, q) => (Math.abs(q - qty) < Math.abs(b - qty) ? q : b));
+}
+
+async function addAddOn(addOnId) {
+    const definition = addOnCatalog?.addOns.find(a => a.id === addOnId);
+    const designs = (addOnCatalog?.designs || []).filter(d => d.addOnId === addOnId);
+    const design = designs.find(d => d.active !== false) || designs[0];
+    if (!definition || !design) return;
+
+    const quantity = addOnQuantity(definition, sources[0].quantity);
+    const wording = {};
+    sources.push({
+        id: "addon:new" + (++newAddOnCount), type: "addon",
+        // The same shape as an add-on in the order's Add-ons JSON.
+        original: { addOnId, designId: design.id, quantity, wording, customInfo: {} },
+        title: definition.title || addOnId,
+        designs, designId: design.id,
+        quantity,
+        wordingByDesign: { [design.id]: wording },
+        wording,
+        customInfo: {},
+        customFields: Array.isArray(definition.customFields) ? definition.customFields : [],
+        styles: {},
+        monogram: null,
+        monogramFailed: false,
+        rendered: null
+    });
+    const src = sources[sources.length - 1];
+
+    await renderSource(src);
+    buildFieldControls();
+    refreshPieces();
+    updateCurrentPrice();
+    eventPicker.refresh?.();
+    eventPicker.apply?.();   // fill its date lines (only if a date is picked)
+    updateSaveButton();      // a change to save to the sheet
+    src.block?.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function removeAddOn(src) {
+    if (!confirm(`Remove ${src.title} from this order? It's taken off the order when you save.`)) return;
+    sources = sources.filter(s => s !== src);
+    [...printState.keys()].filter(k => k.startsWith(src.id + "#")).forEach(k => printState.delete(k));
+    [...overrides.keys()].filter(k => k.startsWith(src.id + "#")).forEach(k => overrides.delete(k));
+    printOrder = printOrder.filter(k => !k.startsWith(src.id + "#"));
+    if (fitUndo && (fitUndo.src === src || fitUndo.placements?.some(x => x.mono === src.monogram))) fitUndo = null;
+    activePiece = 0;
+    buildFieldControls();
+    refreshPieces();
+    updateCurrentPrice();
+    eventPicker.refresh?.();
+    updateSaveButton();
 }
 function getRevealedIds(src) {
     if (src.type === "invitation") {
@@ -877,6 +988,10 @@ function buildAddOnHeader(src, block) {
         block.append(label);
     }
 
+    const removeButton = el("button", "", "Remove from order");
+    removeButton.type = "button";
+    removeButton.addEventListener("click", () => removeAddOn(src));
+
     const qtyLabel = el("label", "");
     qtyLabel.append("Quantity");
     const qty = document.createElement("input");
@@ -891,7 +1006,7 @@ function buildAddOnHeader(src, block) {
         renderSheets();
     });
     qtyLabel.append(qty);
-    block.append(qtyLabel);
+    block.append(qtyLabel, removeButton);
 }
 
 function buildCustomInfo(src, block) {
@@ -2636,7 +2751,8 @@ fontPanel = createFontPanel({
     },
     sizeControl: fontSizeControl(invitationState, () => redrawFromFonts(true)),
     spacingControl: fontSpacingControl(invitationState, (final) => redrawFromFonts(final)),
-    roomControl: fontRoomControl(invitationState, (final) => redrawFromFonts(final))
+    roomControl: fontRoomControl(invitationState, (final) => redrawFromFonts(final)),
+    weightControl: fontWeightControl(invitationState, () => redrawFromFonts(true))
 });
 
 document.fonts?.addEventListener?.("loadingdone", () => {
@@ -2740,7 +2856,12 @@ function applyMonogramEverywhere() {
 // ------------------------------------------------------------
 
 // Lists every page whose monogram goes past the line, in the print panel beside the layout
-// warnings, each with "Move inside" and "Shrink to fit". Checks the pages that get printed.
+// warnings, each with one-click fixes. Checks the pages that get printed.
+//   Move inside / Shrink to fit         the monogram only
+//   Shrink wording to fit               monogram moved inside; wording shrinks to clear it
+//   Shrink wording and monogram to fit  everything smaller toward the card's centre
+// The wording fixes are saved as line sizes and spacing (Field Styles); Undo puts back the last fix.
+
 function updateMonoFitList() {
     let box = $("#monoFitBox");
     if (!box) {
@@ -2757,36 +2878,147 @@ function updateMonoFitList() {
         .map(p => ({ p, o: monogramOverflowIn(svgOf(p.element)) }))
         .filter(x => x.o);
 
-    box.replaceChildren();
-    box.hidden = !over.length;
-    box.style.display = over.length ? "" : "none";
-    if (!over.length) return;
+    // The monogram's printed width on each page it's on.
+    const sizes = monogramSizes(monogramPages());
+    const inches = sizes.map(x => x.inches);
+    const sizesDiffer = sizes.length > 1 && Math.max(...inches) / Math.min(...inches) > 1.01;
 
-    box.append(el("strong", "", "Monogram past the printable edge"));
+    box.replaceChildren();
+    const show = over.length > 0 || sizesDiffer || !!fitUndo;
+    box.hidden = !show;
+    box.style.display = show ? "" : "none";
+    if (!show) return;
+    // Red only for a monogram past the edge; different sizes are just a note.
+    Object.assign(box.style, over.length
+        ? { borderColor: "#e3b3b3", background: "#fff6f6", color: "#8a2323" }
+        : { borderColor: "#e5dfd4", background: "#faf8f3", color: "#3d4a57" });
+
+    const button = (text, title, onClick) => {
+        const b = el("button", "", text);
+        b.type = "button";
+        b.title = title;
+        b.addEventListener("click", onClick);
+        return b;
+    };
+
+    if (over.length) box.append(el("strong", "", "Monogram past the printable edge"));
     over.forEach(({ p, o }) => {
         const row = el("div", "");
         row.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px";
         row.append(el("span", "", `${p.shortLabel}: ${o.sides.join(" and ")}`));
-
-        const button = (text, how, title) => {
-            const b = el("button", "", text);
-            b.type = "button";
-            b.title = title;
-            b.addEventListener("click", () => {
-                const svg = svgOf(p.element);
-                if (!svg || !fitMonogram(svg, monogramOf(p.src), p.pageIndex, how)) return;
-                drawPageView();      // redraws the monogram on every copy of the page
-                scheduleSheets();
-                updateSaveButton();  // a change to save to the sheet
-            });
-            return b;
-        };
         row.append(
-            button("Move inside", "move", "Slide it in just far enough (same size)"),
-            button("Shrink to fit", "shrink", "Make it smaller toward the side that's inside")
+            button("Move inside", "Slide the monogram in just far enough (same size)",
+                () => applyFit(p, "Moved the monogram inside", (m, svg) => fitMonogram(svg, m, p.pageIndex, "move"))),
+            button("Shrink to fit", "Make the monogram smaller toward the side that's inside",
+                () => applyFit(p, "Made the monogram smaller", (m, svg) => fitMonogram(svg, m, p.pageIndex, "shrink"))),
+            button("Shrink wording to fit", "Move the monogram inside, then move the wording into the free space (shrinking only if it has to) so it clears the monogram",
+                () => applyFit(p, "", (m) => {
+                    const r = makeRoomForMonogram(p.src, p.pageIndex, m);
+                    if (!r) return false;
+                    if (!r.clear) return "Moved the monogram inside. The wording can't shrink enough to clear it " +
+                        "(it may be set behind the wording), so the wording was left as it was.";
+                    const dist = Math.abs(r.moved) >= 0.5
+                        ? ` moved the wording ${r.moved > 0 ? "down" : "up"}` : "";
+                    const size = r.s < 1 ? ` made it ${Math.round(r.s * 100)}% of its size` : "";
+                    if (!dist && !size) return "Moved the monogram inside. It already clears the wording.";
+                    return `Moved the monogram inside,${dist}${dist && size ? " and" : ""}${size}.`;
+                })),
+            button("Shrink wording and monogram to fit", "Move everything together into the free space (shrinking only if it has to), keeping the layout",
+                () => applyFit(p, "", (m) => {
+                    const r = shrinkAllToFit(p.src, p.pageIndex, m);
+                    if (!r) return false;
+                    const dist = Math.abs(r.moved) >= 0.5 ? `Moved the wording and monogram ${r.moved > 0 ? "down" : "up"}` : "";
+                    const size = r.s < 0.999 ? `made ${dist ? "them" : "the wording and monogram"} ${Math.round(r.s * 100)}% of their size` : "";
+                    return dist && size ? `${dist} and ${size}.` : dist ? `${dist}.` : `${size.charAt(0).toUpperCase()}${size.slice(1)}.`;
+                }))
         );
         box.append(row);
     });
+
+    if (sizesDiffer) {
+        const head = el("strong", "", "Monogram sizes differ");
+        head.style.cssText = "display:block;margin-top:" + (over.length ? "12px" : "0");
+        box.append(head);
+        const row = el("div", "");
+        row.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:6px";
+        row.append(
+            el("span", "", sizes.map(x => `${x.label} ${x.inches.toFixed(2)}″`).join(" · ")),
+            button("Shrink to match", "Make every page's monogram the size of the smallest",
+                () => applyMatchSizes("shrink")),
+            button("Grow to match", "Grow every page's monogram toward the largest, as far as every page has room without covering the wording or crossing the margin",
+                () => applyMatchSizes("grow"))
+        );
+        box.append(row);
+    }
+
+    if (fitUndo) {
+        const row = el("div", "");
+        row.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:10px;color:#3d4a57";
+        row.append(el("span", "", fitUndo.text), button("Undo", "Put back how it was before this fix", undoFit));
+        box.append(row);
+    }
+}
+
+// Runs one fix on a page. fix(mono, svg) returns false (nothing done), true, or a message.
+async function applyFit(p, doneText, fix) {
+    const src = p.src;
+    const m = monogramOf(src);
+    const svg = svgOf(p.element);
+    if (!m || !svg) return;
+    const before = {
+        src,
+        styles: JSON.parse(JSON.stringify(src.styles || {})),
+        placements: [{ mono: m, page: p.pageIndex, placement: { ...(m.pages[p.pageIndex] || {}) } }]
+    };
+    const result = fix(m, svg);
+    if (!result) return;
+    if (!src.styles) src.styles = {};
+    fitUndo = { ...before, after: JSON.stringify(src.styles), text: `${p.shortLabel}: ${typeof result === "string" ? result : doneText}.`.replace(/\.\.$/, ".") };
+    await redrawAfterFit(src);
+}
+
+async function undoFit() {
+    const u = fitUndo;
+    if (!u) return;
+    if (u.src && JSON.stringify(u.src.styles || {}) !== u.after &&
+        !confirm("Line sizes or spacing were changed after this fix. Undo will put those back too. Continue?")) return;
+    if (u.src) u.src.styles = u.styles;
+    u.placements.forEach(({ mono, page, placement }) => {
+        if (mono.pages[page]) Object.assign(mono.pages[page], placement);
+    });
+    fitUndo = null;
+    if (u.src) await redrawAfterFit(u.src);
+    else { drawPageView(); scheduleSheets(); updateSaveButton(); }
+}
+
+// Every page that carries a monogram (the invitation's pages and add-ons'), for size matching.
+function monogramPages() {
+    return pieces
+        .filter(p => !p.imported && monogramOf(p.src)?.pages?.[p.pageIndex])
+        .map(p => ({ svg: svgOf(p.element), mono: monogramOf(p.src), page: p.pageIndex, label: p.shortLabel }))
+        .filter(x => x.svg);
+}
+
+function applyMatchSizes(how) {
+    const items = monogramPages();
+    const placements = items.map(({ mono, page }) => ({ mono, page, placement: { ...mono.pages[page] } }));
+    const r = matchMonogramSizes(items, how);
+    if (!r || !r.changed) return;
+    const why = r.limitedBy ? ` (as big as it fits on ${r.limitedBy} without covering the wording or crossing the margin)` : "";
+    fitUndo = { placements, text: `Made the monogram ${r.inches.toFixed(2)}″ wide on ${items.length} pages${why}.` };
+    drawPageView();      // redraws every page's monogram, and this list
+    scheduleSheets();
+    updateSaveButton();  // a change to save to the sheet
+}
+
+async function redrawAfterFit(src) {
+    updateRenderedWording(src.rendered, src.wording, src.styles || {}, src.extraLines || []);
+    applyImportedWording(src);
+    await applyOrderFonts(src);
+    fillSourceBlock(src);   // so each line's Advanced size box shows the new size
+    drawPageView();         // redraws the monogram on every copy of the page, and this list
+    scheduleSheets();
+    updateSaveButton();     // a change to save to the sheet
 }
 
 // A monogram file finished measuring: the list may change.

@@ -1,20 +1,11 @@
 // safe-area.js
-// The printable area: no wording may come closer than ¼" (by default) to any edge of the card.
-// Text that would cross the line is made smaller until it fits (and moved back in if only its
-// position is the problem).
-//
-// Where it runs:
-//   - centerAnchoredText() (template-renderer.js) calls clearSafeArea() first and fitSafeArea()
-//     last, so every live page (the editor, the print page, thumbnails) gets fitted the same way.
-//   - watchSafeArea() refits the previews whenever they change, and shows the dashed guide over
-//     the large preview while something (the monogram) is past it. The guide is an HTML overlay,
-//     never part of the SVG, so it can't end up in anything printed or uploaded.
-//
-// The monogram is never moved here: it may cross the line (files often have blank space around
-// the artwork). monogram.js tells when its visible part does, and can fix it on request.
-//
-// Only <text> is fitted; artwork is left alone, so full-bleed backgrounds still go to the edge.
-// Mark text that may cross the line on purpose with data-safe-ignore.
+// The printable area: ¼" (by default) in from every edge of the card.
+//   - safeRect(): where it is on a page, used by the monogram (monogram.js) and by the print
+//     page's fixes (fit-design.js).
+//   - watchSafeArea(): shows a dashed guide over the large preview while something (the
+//     monogram) is past it. The guide is an HTML overlay, never part of the SVG.
+// Wording is never changed here: line-manager.js keeps lines fitting as it always has.
+// (fitSafeArea() below is no longer called anywhere.)
 //
 // Margin and bleed can be set in config.js:  safeArea: { marginIn: 0.25, bleedIn: 0 }
 
@@ -47,6 +38,12 @@ export function safeRect(svg) {
     }
     const m = (o.bleedIn + o.marginIn) * upi;
     return { x0: vb.x + m, y0: vb.y + m, x1: vb.x + vb.width - m, y1: vb.y + vb.height - m };
+}
+
+// SVG units per inch of a page, or null if its size in inches isn't known.
+export function unitsPerInchOf(svg) {
+    const vb = svg?.viewBox?.baseVal;
+    return vb && vb.width ? unitsPerInch(svg, vb.width) : null;
 }
 
 function unitsPerInch(svg, vbWidth) {
@@ -163,12 +160,33 @@ function scaleText(text, s) {
 // Geometry
 // ---------------------------------------------------------------------------
 
-// Element's own units -> the page SVG's (viewBox) units.
+// Element's own units -> the page SVG's (viewBox) units, from the SVG's own transforms (each
+// group's transform="…", nested <svg> placement). Never from on-screen positions: those depend on
+// the browser and on CSS scaling around the page (the print sheets scale every card), and
+// Firefox reports them differently for rotated groups inside scaled cards.
 function toRoot(el, root) {
     if (el === root) return new DOMMatrix();
-    const a = el.getScreenCTM?.(), r = root.getScreenCTM();
-    if (!a || !r) return null;
-    return DOMMatrix.fromMatrix(r).inverse().multiply(DOMMatrix.fromMatrix(a));
+    let m = new DOMMatrix();
+    for (let n = el; n !== root; n = n.parentNode) {
+        if (!n || n.nodeType !== 1 || !root.contains(n)) return null;
+        const t = n.transform?.baseVal?.consolidate?.();
+        if (t) m = DOMMatrix.fromMatrix(t.matrix).multiply(m);
+        if (n.localName === "svg") m = nestedSvgMatrix(n).multiply(m);
+    }
+    return m;
+}
+
+// A nested <svg>: its x/y, and its viewBox fitted into its width/height (xMidYMid meet).
+function nestedSvgMatrix(svg) {
+    const x = svg.x?.baseVal?.value || 0, y = svg.y?.baseVal?.value || 0;
+    const w = svg.width?.baseVal?.value, h = svg.height?.baseVal?.value;
+    const vb = svg.viewBox?.baseVal;
+    let m = new DOMMatrix().translate(x, y);
+    if (vb && vb.width && vb.height && w && h) {
+        const k = Math.min(w / vb.width, h / vb.height);
+        m = m.translate((w - vb.width * k) / 2, (h - vb.height * k) / 2).scale(k).translate(-vb.x, -vb.y);
+    }
+    return m;
 }
 
 function rootBox(el, root) {
@@ -181,6 +199,11 @@ function rootBox(el, root) {
         .map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+// An element's box in its page SVG's units (the page must be laid out). null if not drawn.
+export function boxInSvg(el, svg) {
+    return rootBox(el, svg);
 }
 
 function inside(b, s) {

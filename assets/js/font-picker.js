@@ -634,6 +634,24 @@ export function chosenFont(map, orig, file) {
  * Numbering runs across the whole card in page order, so "English font 1"
  * means the same font on every page.
  */
+// The weight the template gives an element (400 if none).
+function weightOf(el) {
+  for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
+    const w = n.getAttribute?.("data-orig-weight") || n.style?.fontWeight || n.getAttribute?.("font-weight");
+    if (w) return { normal: 400, bold: 700 }[String(w).toLowerCase()] ?? (Number(w) || 400);
+    if (n.tagName === "svg") break;
+  }
+  return 400;
+}
+
+// The hosted face that matches a page's original font at its weight ("Cormorant Garamond" at
+// 400 -> "Cormorant Garamond Regular"), so its weight can be changed without changing the font.
+// "" when that family isn't in LOCAL_FONTS (e.g. a Google font you don't host).
+function originalFace(orig, weight) {
+  if (familyOf(orig)) return orig;   // the template already names a face ("Heebo Light")
+  return findLocalFont(orig, weight)?.name || "";
+}
+
 export function collectFontGroups(svgs, isLocked = () => false) {
   const info = new Map();
   const pages = svgs.map(() => []);
@@ -646,7 +664,7 @@ export function collectFontGroups(svgs, isLocked = () => false) {
     const file = pageFileOf(el);
     const id = `${orig}\u0000${page}`;
     let f = info.get(id);
-    if (!f) info.set(id, (f = { orig, file, pages: [page], he: 0, en: 0, sample: "" }));
+    if (!f) info.set(id, (f = { orig, file, pages: [page], he: 0, en: 0, sample: "", weight: weightOf(el) }));
     if (!pages[page].includes(orig)) pages[page].push(orig);
     const t = ownText(el);
     f.he += (t.match(HEB) || []).length;
@@ -1066,6 +1084,8 @@ export function createFontPanel({
   spacingControl = null,
   // Optional: space above / below lines per font and page (see fontRoomControl in font-size-scale.js).
   roomControl = null,
+  // Optional: lighter / bolder per font and page (see fontWeightControl in font-size-scale.js).
+  weightControl = null,
   // Optional: (pageFile) => void. Called when a font's card is used, so the host can
   // show that page in the preview.
   onPageUse = () => {},
@@ -1206,9 +1226,12 @@ export function createFontPanel({
       btn.style.fontFamily = font ? `"${font}"` : "";
     };
  
+    // The original font as a hosted face, so its weight menu shows before any font is chosen.
+    const origFace = originalFace(orig, info.weight || 400);
     const weights = createWeightSelect({
       label: `Weight for ${info.label}`,
-      onPick: (name) => choose(name),
+      // Back to the template's own weight = back to the original font.
+      onPick: (name) => choose(name === origFace ? "" : name),
       onPreview: (name) => applyFontMap(getSvgs(), withFont(name), isLocked),
       onUnpreview: () => apply(),
     });
@@ -1219,7 +1242,7 @@ export function createFontPanel({
       // "Cormorant (original)" until another font is chosen; the original stays in the tooltip.
       setBtn(cur || orig, cur ? fontDisplayName(cur) : originalName);
       btn.title = cur ? `${fontDisplayName(cur)} · original: ${fontDisplayName(orig)}` : originalName;
-      weights.set(cur || "");
+      weights.set(cur || origFace);
     };
     showChoice();
  
@@ -1289,6 +1312,7 @@ export function createFontPanel({
     // Line 1: which font (and its style). Line 2: its size and spacing.
     const tools = el("div", "font-row-tools");
     if (sizeControl) tools.append(makeSizeRow(orig, file, info.label));
+    if (weightControl) tools.append(makeWeightAdjustRow(orig, file, info.label));
     let spacing = null;
     if (spacingControl || roomControl) {
       spacing = makeSpacingPanel(orig, file);
@@ -1448,6 +1472,49 @@ export function createFontPanel({
     return wrap;
   }
  
+  // "Weight  − Normal +": lighter or bolder than the font itself (an outline on the letters),
+  // for when the font has no lighter or bolder weight to pick. -3…3, Normal = as designed.
+  function makeWeightAdjustRow(orig, file, fontLabel) {
+    const wrap = el("div", "font-size-row font-weight-adjust");
+    wrap.append(el("span", "font-size-label", { textContent: "Weight" }));
+    const value = el("span", "size-stepper-input font-size-value");
+    value.setAttribute("aria-live", "polite");
+    const words = (n) => (n < 0 ? `Lighter ${-n}` : n > 0 ? `Bolder ${n}` : "Normal");
+    const show = () => {
+      const ids = fieldIdsFor(orig, file);
+      const n = ids.length ? weightControl.get(ids, file) : 0;
+      value.textContent = words(n);
+      wrap.classList.toggle("has-overrides", n !== 0);
+    };
+    sizeRows.push(show);
+    const step = (dir) => {
+      const ids = fieldIdsFor(orig, file);
+      if (!ids.length) return;
+      const now = weightControl.get(ids, file);
+      const next = Math.max(-3, Math.min(3, now + dir));
+      if (next === now) return;
+      weightControl.set(ids, next, file);
+      show();
+    };
+    const button = (dir, text, title) => {
+      const b = el("button", "size-stepper-btn", { type: "button", textContent: text, title });
+      b.setAttribute("aria-label", `${title}: ${fontLabel}`);
+      b.addEventListener("click", () => step(dir));
+      return b;
+    };
+    const reset = el("button", "font-size-reset", { type: "button", textContent: "Reset", title: "Back to the font's own weight" });
+    reset.addEventListener("click", () => {
+      const ids = fieldIdsFor(orig, file);
+      if (ids.length) weightControl.set(ids, 0, file);
+      show();
+    });
+    const stepper = el("div", "size-stepper");
+    stepper.append(button(-1, "\u2212", "Lighter"), value, button(1, "+", "Bolder"));
+    wrap.append(stepper, reset);
+    show();
+    return wrap;
+  }
+
   // Call after every redraw. Rebuilds the list only if the fonts or their pages changed.
   function sync(force = false) {
     const { fonts } = collectFontGroups(pageSvgs(), isLocked);
