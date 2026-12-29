@@ -49,7 +49,7 @@
 
   <!-- Venue -->
   <text id="heb_venue" data-field="heb_venue" data-label="Venue" x="198" y="435" font-family="Frank Ruhl Libre, serif" font-size="14" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl">עטרת עלקא</text>
-  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="455" font-family="Frank Ruhl Libre, serif" font-size="13" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">אוויגס מילז, מרילנד</text>
+  <text id="heb_city_state" data-field="heb_city_state" data-label="City, State" x="198" y="455" font-family="Frank Ruhl Libre, serif" font-size="13" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">אווינגס מילז, מערילנד</text>
 
   <!-- Parents -->
   <text id="heb_chosson_parents_caption" data-field="heb_chosson_parents_caption" data-label="Chosson's Parents Caption" data-editor-hidden="true" x="285" y="490" font-family="Frank Ruhl Libre, serif" font-size="11" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl">הורי החתן</text>
@@ -61,8 +61,8 @@
   <!-- Grandparents -->
   <text id="heb_grandparents_heading" data-field="heb_grandparents_heading" data-label="Grandparents Heading" data-editor-hidden="true" x="198" y="545" font-family="Frank Ruhl Libre, serif" font-size="10" font-weight="400" fill="#1a1a1a" text-anchor="middle" direction="rtl">תפארת בנים אבותם</text>
 
-  <text id="heb_chosson_grandparents" data-field="heb_chosson_grandparents" data-label="Chosson's Grandparents" data-multiline="true" x="285" y="565" font-family="Frank Ruhl Libre, serif" font-size="10" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan x="285" dy="0">הרב קהת ומלכה</tspan><tspan x="285" dy="16">הרב לוי ועדינה</tspan></text>
+  <text id="heb_chosson_grandparents" data-field="heb_chosson_grandparents" data-label="Chosson's Grandparents" data-multiline="true" x="285" y="565" font-family="Frank Ruhl Libre, serif" font-size="10" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan x="285" dy="0">הרב קהת ומלכה </tspan><tspan x="285" dy="16">הרב לוי ועדינה </tspan></text>
 
-  <text id="heb_kallah_grandparents" data-field="heb_kallah_grandparents" data-label="Kallah's Grandparents" data-multiline="true" x="118" y="565" font-family="Frank Ruhl Libre, serif" font-size="10" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan x="118" dy="0">הרב רעואל ולאה</tspan><tspan x="118" dy="16">הרב יצחק מאיר ושרה</tspan></text>
+  <text id="heb_kallah_grandparents" data-field="heb_kallah_grandparents" data-label="Kallah's Grandparents" data-multiline="true" x="118" y="565" font-family="Frank Ruhl Libre, serif" font-size="10" font-weight="500" fill="#1a1a1a" text-anchor="middle" direction="rtl"><tspan x="118" dy="0">הרב רעואל ולאה</tspan><tspan x="118" dy="16">הרב יצחק מאיר ושרה </tspan></text>
 
 </svg>

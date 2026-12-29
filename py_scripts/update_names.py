@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Update the couple's names, parents' names and grandparents' names in every
-invitation SVG template at once.
+Update the couple's names, parents' names, grandparents' names and the venue
+in every invitation SVG template at once.
 
 HOW TO USE
   1. Fill in NAMES below (or put the same structure in a JSON file and pass
@@ -21,7 +21,8 @@ WHAT IT CHANGES
   Any element whose data-field ends in one of these (any card/page prefix
   and numeric suffix is fine, e.g. eng_card2_chosson, heb_date2):
      chosson, kallah, chosson_parents, kallah_parents,
-     chosson_grandparents, kallah_grandparents
+     chosson_grandparents, kallah_grandparents,
+     venue, address, city_state
   eng_ fields get the "eng" values, heb_ fields get the "heb" values.
   Titles, honorifics, captions and separators are never touched.
 
@@ -30,7 +31,7 @@ WHAT IT PRESERVES
   - Spaces or &#160; padding around a name (e.g. "&#160;מנחם&#160;").
   - ALL-CAPS: if a template shows the name in capitals, the new value is
     capitalised automatically. Otherwise it is used exactly as typed.
-  - Multiline grandparents keep each line's x/dy/font-size. If you give more
+  - Multiline grandparents (and multiline venue fields) keep each line's x/dy/font-size. If you give more
     lines than the template has, extra lines copy the last line's spacing.
   - Single-line grandparents fields get your lines joined with the
     separator that template already uses (· or • or |).
@@ -53,6 +54,8 @@ from pathlib import Path
 # ---------------------------------------------------------------------------
 # 1. NEW VALUES. Set a value to None to leave that field as it is.
 #    Grandparents: give a list, one entry per line.
+#    Venue: a string, or a list if the template shows it on several lines
+#    (e.g. ["Ateres Chynka", "Brooklyn, NY"]).
 # ---------------------------------------------------------------------------
 NAMES = {
     "eng": {
@@ -62,6 +65,9 @@ NAMES = {
         "kallah_parents": "Rabbi and Dr. Yisro Cushi ",
         "chosson_grandparents": None,
         "kallah_grandparents": None,
+        "venue": None,       # e.g. "Ateres Chynka"
+        "address": None,     # e.g. "1 Main Street"
+        "city_state": None,  # e.g. "Brooklyn, New York"
     },
     "heb": {
         "chosson": "משה",
@@ -70,6 +76,9 @@ NAMES = {
         "kallah_parents": "יתרו ואסתר כושי",
         "chosson_grandparents": ["הרב קהת ומלכה ", "הרב לוי ועדינה "],
         "kallah_grandparents": ["הרב רעואל ולאה", "הרב יצחק מאיר ושרה "],
+        "venue": None,       # e.g. "אולמי עטרת חנה"
+        "address": None,     # only if a Hebrew template has heb_address
+        "city_state": "אווינגס מילז, מערילנד",  # e.g. "ברוקלין, ניו יורק"
     },
 }
 
@@ -90,8 +99,11 @@ ROLES = [  # longest first so "chosson_parents" is not mistaken for "chosson"
     "kallah_grandparents",
     "chosson_parents",
     "kallah_parents",
+    "city_state",
     "chosson",
     "kallah",
+    "venue",
+    "address",
 ]
 
 START_RE = re.compile(
