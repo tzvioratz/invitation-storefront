@@ -1,3 +1,5 @@
+//pricing.js
+
 export function getQuantityOptions(invitation) {
   const standard = invitation.standardQuantities || [];
   const intermediate = invitation.intermediateQuantities || [];

@@ -1,3 +1,5 @@
+//editor-draft.js
+
 import { editor, hooks } from "./editor-state.js";
 
 import { $ } from "./dom.js";

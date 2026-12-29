@@ -1,3 +1,5 @@
+//field-panel.js
+
 import { editor } from "./editor-state.js";
 
 import { $ } from "./dom.js";

@@ -1,3 +1,5 @@
+//addons-data.js
+
 import { CONFIG } from "./config.js";
 
 import { loadCSV } from "./csv-loader.js";

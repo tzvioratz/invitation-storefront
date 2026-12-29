@@ -1,3 +1,5 @@
+//invoice/js
+
 import { editor } from "./editor-state.js";
 import { $ } from "./dom.js";
 import { calculateEstimate, getQuantityOptions, calculateAddOnTotal, money } from "./pricing.js";
