@@ -251,7 +251,8 @@ function sendOrderEmail_(sheet, row, info) {
   const fontMap = order.fontMap || {};
   const fonts = Object.keys(fontMap).map(k => k + " → " + fontMap[k]).join(", ") || "Original";
   const addOns = (validated.addOns || [])
-    .map(a => (a.title || a.addOnId) + " — " + (a.designTitle || a.designId || "") + " × " + a.quantity)
+    .map(a => (a.title || a.addOnId) + " — " + (a.designTitle || a.designId || "") +
+      (a.colorOption ? " — " + a.colorOption : "") + " × " + a.quantity)
     .join("\n") || "None";
 
   const details = [
@@ -1787,9 +1788,15 @@ const tiers = parseCatalog_(
       );
     }
 
+    // Color option (AddOns tab: colorOptions, colorFees per card, colorBaseFees per order).
+    // Same rules as addOnColorOption / addOnColorFees in pricing.js.
+    const color = addOnColor_(addOn, submitted.colorOption);
+    const colorTotal = color.unitFee * quantity + color.baseFee;
+
     const addOnTotal = baseCharge +
       (unitPrice * quantity) +
-      designTotal;
+      designTotal +
+      colorTotal;
 
     if (!Number.isFinite(addOnTotal) || addOnTotal < 0) {
       throw new Error("Invalid calculated add-on price.");
@@ -1863,7 +1870,7 @@ const tiers = parseCatalog_(
     });
 
         const validatedFieldStyles = validateFieldStyles_(submitted.fieldStyles);
-    validatedAddOns.push({
+    const item = {
       addOnId: addOnId,
       title: String(addOn.title),
       designId: designId,
@@ -1879,7 +1886,23 @@ const tiers = parseCatalog_(
       designAdjustment: adjustment,
       designTotal: designTotal,
       total: addOnTotal
-    });
+    };
+
+    // The same options as the invitation. Left out when unused, so other add-ons save as before.
+    if (color.option) {
+      item.colorOption = color.option;
+      item.colorUnitFee = color.unitFee;
+      item.colorBaseFee = color.baseFee;
+      item.colorTotal = colorTotal;
+    }
+    const extraLines = validateExtraLines_(submitted.extraLines);
+    const removedFields = validateRemovedFields_(submitted.removedFields);
+    const fontMap = validateFontMap_(submitted.fontMap);
+    if (extraLines.length) item.extraLines = extraLines;
+    if (removedFields.length) item.removedFields = removedFields;
+    if (Object.keys(fontMap).length) item.fontMap = fontMap;
+
+    validatedAddOns.push(item);
 
     total += addOnTotal;
   }
@@ -1888,6 +1911,56 @@ const tiers = parseCatalog_(
     items: validatedAddOns,
     total: total
   };
+}
+
+// An add-on's color option and its prices. No colorOptions = no choice and no charge.
+// colorOptions: ["Black","Black + One Color"] or "Black;Black + One Color" (the first is the default).
+function addOnColor_(addOn, submitted) {
+  const raw = String(addOn.colorOptions == null ? "" : addOn.colorOptions).trim();
+  const options = !raw ? []
+    : raw.charAt(0) === "[" ? parseCatalog_(raw, [], "colorOptions")
+    : raw.split(";");
+  const list = (Array.isArray(options) ? options : []).map(o => String(o).trim()).filter(Boolean);
+  if (!list.length) return { option: "", unitFee: 0, baseFee: 0 };
+
+  const chosen = String(submitted == null ? "" : submitted).trim();
+  if (chosen && list.indexOf(chosen) < 0) {
+    throw new Error("The color option for " + addOn.title + " is no longer offered. Please choose another.");
+  }
+  const option = chosen || list[0];
+
+  const price = (column, label) => {
+    const map = parseCatalog_(addOn[column], {}, column);
+    if (!map || typeof map !== "object" || Array.isArray(map)) {
+      throw new Error("Invalid " + column + " for " + addOn.title + ".");
+    }
+    const n = catalogNumber_(String(map[option] == null ? 0 : map[option]).replace(/[$,\s]/g, "") || 0, label);
+    if (n < 0) throw new Error("Invalid " + label + " for " + addOn.title + ".");
+    return n;
+  };
+
+  return {
+    option: option,
+    unitFee: price("colorFees", "Add-on Color Fee"),
+    baseFee: price("colorBaseFees", "Add-on Color Base Fee")
+  };
+}
+
+// Font choices: { "Cormorant@templates/x/card.svg": "Heebo" }. "" = the original font.
+function validateFontMap_(raw) {
+  if (raw == null) return {};
+  if (typeof raw !== "object" || Array.isArray(raw)) throw new Error("Invalid font choices.");
+  const keys = Object.keys(raw);
+  if (keys.length > 100) throw new Error("Too many font choices.");
+  const clean = {};
+  keys.forEach(k => {
+    const v = raw[k];
+    if (k.length > 300 || typeof v !== "string" || !/^[A-Za-z0-9 _-]{0,60}$/.test(v)) {
+      throw new Error("Invalid font choice.");
+    }
+    clean[k] = v;
+  });
+  return clean;
 }
 
 function authorizeMonogram() {

@@ -95,6 +95,23 @@ function parseJSONField(value, fallback) {
 
 
 
+// colorOptions: a JSON list (["Black","Black + One Color"]) or names split by ";".
+function parseColorOptions(value) {
+  const text = String(value ?? "").trim();
+  if (!text) return [];
+  const list = text.startsWith("[") ? parseJSONField(text, []) : text.split(";");
+  return Array.isArray(list) ? list.map((v) => String(v).trim()).filter(Boolean) : [];
+}
+
+// colorFees / colorBaseFees: {"Black + One Color": 0.15}. Prices typed as "$0.15" work too.
+function parsePriceMap(value) {
+  const map = parseJSONField(value, {});
+  if (!map || typeof map !== "object" || Array.isArray(map)) return {};
+  return Object.fromEntries(Object.entries(map).map(([k, v]) => [String(k), numberValue(v, 0)]));
+}
+
+
+
 function parseInvitationIds(value) {
 
   const text = String(value || "*").trim();
@@ -245,6 +262,13 @@ function normalizeAddOn(row) {
 
 
     sortOrder: numberValue(row.sortOrder, 0),
+
+
+
+    // Color options and their prices (see addOnColorOptions in pricing.js).
+    colorOptions: parseColorOptions(row.colorOptions),
+    colorFees: parsePriceMap(row.colorFees),
+    colorBaseFees: parsePriceMap(row.colorBaseFees),
 
 
 

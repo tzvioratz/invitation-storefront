@@ -149,7 +149,19 @@ export function initReviewButton() {
 
             wording: state.wordingByDesign?.[state.design] || {},
 
-            customInfo: { ...(state.customInfo || {}) }
+            customInfo: { ...(state.customInfo || {}) },
+
+            // The same options as the invitation: its color option (priced), colors and line
+            // styles, Text style fonts, and added / removed lines of the chosen design.
+            colorOption: state.colorOption || "",
+
+            fieldStyles: { ...(state.fieldStyles || {}) },
+
+            fontMap: { ...(state.fontMap || {}) },
+
+            extraLines: (state.extraLines || []).map((e) => ({ ...e })),
+
+            removedFields: [...(state.removedFields || [])]
 
         }));
 
@@ -213,7 +225,9 @@ export function initReviewButton() {
 
 
 
-                  return `${definition?.title || addOn.addOnId} — ${design?.title || ""} — Quantity: ${addOn.quantity}`;
+                  return `${definition?.title || addOn.addOnId} — ${design?.title || ""}` +
+                      (addOn.colorOption ? ` — ${addOn.colorOption}` : "") +
+                      ` — Quantity: ${addOn.quantity}`;
 
               })
 

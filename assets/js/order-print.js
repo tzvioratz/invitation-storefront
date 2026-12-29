@@ -9,15 +9,16 @@ import { getLineHost, createExtraLine, removeExtraLine, copyLineStyle } from "./
 import { CONFIG } from "./config.js";
 import { mountMonogramPanel } from "./monogram-panel.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
-import { applyFontMap , createFontPanel, ensureFontLoaded, chosenFont } from "./font-picker.js";
+import { applyFontMap , createFontPanel, ensureFontLoaded, chosenFont, collectFontGroups, fontKey } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
-import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange } from "./pricing.js";
+import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange, addOnColorOptions, addOnColorOption, addOnColorFees } from "./pricing.js";
 import { fontSizeControl, fontSpacingControl, fontRoomControl, fontWeightControl } from "./font-size-scale.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram, monogramOverflowIn, fitMonogram } from "./monogram.js";
 import { watchSafeArea } from "./safe-area.js";
 import { makeRoomForMonogram, shrinkAllToFit, monogramSizes, matchMonogramSizes } from "./fit-design.js";
 import { rotateView, viewRotationFor } from "./rotation.js";
-import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls } from "./color-palette.js";
+import { resolvedPalette, activePalette, syncPalette, paletteFromStyles, buildPaletteControls, buildFreeColorControls, isNameField } from "./color-palette.js";
+import { ART_KEY, TEXT_KEY, MONO_KEY } from "./artwork-color.js";
 import { mountEventPicker } from "./event-autofill.js";
 import { restoreControls } from "./draft-store.js";
 import { mixInvitation } from "./mix.js";
@@ -90,6 +91,25 @@ const colorState = {
     palette: [],
     setAsideColors: {}
 };
+
+// The same color state for an add-on, so its Colors panel, line swatches and Text style work
+// exactly like the invitation's. Its own color option (AddOns tab: colorOptions) plays the part of
+// the invitation's design option ("Black + One Color" etc.).
+function makeColorState(src) {
+    return {
+        get selection() { return { design: src.colorOption || "" }; },
+        get rendered() { return src.rendered; },
+        get fieldStyles() { return src.styles || (src.styles = {}); },
+        get removedFields() { return src.removedFields || []; },
+        palette: [],
+        setAsideColors: {}
+    };
+}
+
+function colorsOf(src) {
+    if (!src || src.type === "invitation") return colorState;
+    return (src.colors ||= makeColorState(src));
+}
 
 
 
@@ -323,6 +343,11 @@ async function loadOrder(o) {
             customInfo: { ...(a.customInfo || {}) },
             customFields: Array.isArray(definition?.customFields) ? definition.customFields : [],
             styles: sanitizeFieldStyles(a.fieldStyles),
+            extraLines: sanitizeExtraLines(a.extraLines),
+            removedFields: sanitizeRemovedFields(a.removedFields),
+            fontMap: sanitizeFontMap(a.fontMap),
+            // Its color option as ordered (kept even if the catalog no longer offers it), else the default.
+            colorOption: typeof a.colorOption === "string" && a.colorOption ? a.colorOption : addOnColorOption(definition, ""),
             monogram: null,          // this add-on's own monogram (pages numbered from its first page)
             monogramFailed: false,   // couldn't load it: keep the saved one untouched
             rendered: null
@@ -342,6 +367,7 @@ async function loadOrder(o) {
     colorState.palette = paletteFromStyles(colorState);
     colorState.setAsideColors = {};
     delete colorState.pickedColor;
+    sources.slice(1).forEach(initAddOnColors);
     
         monogram = o.monogram ? { ...o.monogram } : null;
     if (monogram) {
@@ -443,10 +469,10 @@ function computeCurrentPricing() {
             items.push({ title: src.title, detail: "not in catalog", qty: src.quantity, unit: null, amount: null, missing: true });
             return;
         }
-        const t = calculateAddOnTotal(definition, src.design, src.quantity);
+        const t = calculateAddOnTotal(definition, src.design, src.quantity, src.colorOption);
         total += t;
         items.push({
-            title: src.title, detail: src.design?.title || "",
+            title: src.title, detail: [src.design?.title, src.colorOption].filter(Boolean).join(" · "),
             qty: src.quantity, unit: src.quantity ? t / src.quantity : 0, amount: t
         });
     });
@@ -808,6 +834,10 @@ function newAddOnSource(definition) {
         customInfo: {},
         customFields: Array.isArray(definition.customFields) ? definition.customFields : [],
         styles: {},
+        extraLines: [],
+        removedFields: [],
+        fontMap: {},
+        colorOption: addOnColorOption(definition, ""),
         monogram: null,
         monogramFailed: false,
         rendered: null,
@@ -853,6 +883,7 @@ function buildAddOnControls() {
         box.append(buildAddOnCard(card));
         if (card.enabled) {
             fillSourceBlock(card.src);
+            buildAddOnColors(card.src);
             card.showDesigns();
         }
     });
@@ -897,7 +928,7 @@ function buildAddOnCard(card) {
     const currentDesign = () => src.designs.find(d => d.id === src.designId) || null;
     const totalFor = (design, q) => {
         if (!definition || !design) return null;
-        try { return calculateAddOnTotal(definition, design, q); } catch { return null; }
+        try { return calculateAddOnTotal(definition, design, q, src.colorOption); } catch { return null; }
     };
     const priceText = (q) => {
         const t = totalFor(currentDesign(), q);
@@ -1062,6 +1093,17 @@ function buildAddOnCard(card) {
         ? el("p", "field-help", `The saved design "${src.designId}" isn't in the add-on catalog. Pick a design to replace it, or leave it as is.`)
         : null;
 
+    // ---- Colors and Text style: the same panels as the invitation's options, for this add-on only.
+    const styleHeading = el("h4", "", "Colors & text style");
+    const styleBox = el("div", "addon-style");
+    const colorOptionControl = buildColorOptionSelect(card);
+    if (colorOptionControl) styleBox.append(colorOptionControl);
+    styleBox.append(buildMatchControls(src));
+    src.colorsBox = el("div", "addon-colors");
+    const fontSlotEl = document.createElement("div");
+    styleBox.append(src.colorsBox, fontSlotEl);
+    src.fontPanel = createAddOnFontPanel(src, fontSlotEl);
+
     // ---- Wording (the same controls as the invitation's lines, with Advanced) and order information.
     const fieldsHeading = el("h4", "", "Personalize this add-on");
     src.block = el("div", "addon-field-controls");
@@ -1072,7 +1114,7 @@ function buildAddOnCard(card) {
     if (src.designs.length) configuration.append(designHeading);
     if (missingDesign) configuration.append(missingDesign);
     if (src.designs.length) configuration.append(designsBox);
-    configuration.append(fieldsHeading, src.block, custom);
+    configuration.append(styleHeading, styleBox, fieldsHeading, src.block, custom);
 
     wrapper.append(heading, toggle, configuration);
     card.showState();
@@ -1101,6 +1143,333 @@ function makeMoreDesignsTile(onToggle) {
             : `Show ${hiddenCount} more design${hiddenCount === 1 ? "" : "s"}`);
     };
     return tile;
+}
+
+// ------------------------------------------------------------
+// Add-on colors and Text style: the invitation's panels, pointed at one add-on.
+// ------------------------------------------------------------
+
+// The add-on's palette picks, read back from its saved colors (as the invitation's are).
+function initAddOnColors(src) {
+    const state = colorsOf(src);
+    state.palette = paletteFromStyles(state);
+    state.setAsideColors = {};
+}
+
+// "Color option" for an add-on: the AddOns tab's colorOptions, each with its price
+// (colorFees per card, colorBaseFees per order). Changing it reprices the add-on.
+function buildColorOptionSelect(card) {
+    const { src, definition } = card;
+    const options = addOnColorOptions(definition);
+    if (src.colorOption && !options.includes(src.colorOption)) options.unshift(src.colorOption);
+    if (!options.length) return null;
+
+    const label = el("label", "");
+    label.append("Color option");
+    const select = document.createElement("select");
+    options.forEach(o => {
+        const fees = addOnColorFees(definition, o);
+        const price = [
+            fees.perUnit ? `+${money(fees.perUnit)} / card` : "",
+            fees.flat ? `+${money(fees.flat)} / order` : ""
+        ].filter(Boolean).join(", ");
+        const missing = definition && !addOnColorOptions(definition).includes(o) ? " (not in catalog)" : "";
+        select.add(new Option(o + missing + (price ? ` (${price})` : ""), o));
+    });
+    select.value = src.colorOption;
+    select.addEventListener("change", async () => {
+        src.colorOption = select.value;
+        syncPalette(colorsOf(src));   // fit the colors to the new option, as the invitation's design option does
+        card.updatePrices();
+        if (card.enabled) {
+            updateCurrentPrice();
+            buildPrintList();
+            if (src.rendered) {
+                await redrawSource(src, true);
+                buildAddOnColors(src);
+            }
+        }
+        updateSaveButton();
+    });
+    label.append(select);
+    return label;
+}
+
+// The add-on's Colors panel (limited palette, or a free picker), the same as the invitation's.
+function buildAddOnColors(src) {
+    const box = src.colorsBox;
+    if (!box) return;
+    box.replaceChildren();
+    if (!src.rendered) return;
+    const state = colorsOf(src);
+    const onChange = (final) => redrawSource(src, final);
+    const palette = resolvedPalette(state);
+    if (palette?.length) box.append(buildPaletteControls(state, onChange));
+    else if (palette === null) box.append(buildFreeColorControls(state, onChange));
+}
+
+// The preview copies of a source's pages (thumbnails, and the large preview when it shows one).
+function previewSvgsOf(src) {
+    const out = [];
+    const thumbs = document.querySelectorAll("#pageThumbs .thumb-frame");
+    pieces.forEach((p, i) => {
+        if (p.src !== src || p.imported) return;
+        const svg = svgOf(thumbs[i]);
+        if (svg) out.push(svg);
+    });
+    const active = pieces[activePiece];
+    if (active && active.src === src && !active.imported) {
+        const svg = $("#largePreview svg");
+        if (svg) out.push(svg);
+    }
+    return out;
+}
+
+// The add-on's own Text style menu: fonts per page, size, weight and spacing.
+function createAddOnFontPanel(src, host) {
+    const state = colorsOf(src);
+    return createFontPanel({
+        host,
+        layout: "dropdown",
+        label: "Text style",
+        getSvgs: () => previewSvgsOf(src),
+        state: {
+            get fontMap() { return src.fontMap; },
+            set fontMap(v) { src.fontMap = v; }
+        },
+        isLocked: (node) => {
+            const id = node.closest("[data-field]")?.dataset.field;
+            return !!(id && src.styles?.[id]?.fontFamily);
+        },
+        onPageUse: (file) => {
+            const i = pieces.findIndex((p) => p.src === src && p.page.file === file);
+            if (i >= 0 && i !== activePiece) {
+                activePiece = i;
+                drawPageView();
+            }
+        },
+        onChange: async () => {
+            await applyOrderFonts(src);   // the pages that get printed
+            drawPageView();
+            scheduleSheets();
+            updateSaveButton();
+        },
+        sizeControl: fontSizeControl(state, () => redrawSource(src, true)),
+        spacingControl: fontSpacingControl(state, (final) => redrawSource(src, final)),
+        roomControl: fontRoomControl(state, (final) => redrawSource(src, final)),
+        weightControl: fontWeightControl(state, () => redrawSource(src, true))
+    });
+}
+
+// ------------------------------------------------------------
+// "Match main design": copies the invitation's colors and fonts onto an add-on, once.
+// Nothing stays linked: the add-on can be changed on its own afterwards.
+// ------------------------------------------------------------
+
+function buildMatchControls(src) {
+    const wrap = el("div", "addon-match");
+    wrap.style.cssText = "margin:4px 0 10px";
+
+    const holder = el("div", "palette-apply");
+    const button = el("button", "button button-light", "Match main design");
+    button.type = "button";
+    button.title = "Copy the invitation's colors and fonts onto this add-on";
+    button.setAttribute("aria-haspopup", "menu");
+    button.setAttribute("aria-expanded", "false");
+
+    const menu = el("div", "palette-apply-menu");
+    menu.setAttribute("role", "menu");
+    menu.hidden = true;
+
+    const outside = (e) => { if (!holder.contains(e.target)) close(); };
+    const onKey = (e) => { if (e.key === "Escape") { close(); button.focus(); } };
+    function close() {
+        menu.hidden = true;
+        button.setAttribute("aria-expanded", "false");
+        document.removeEventListener("pointerdown", outside, true);
+        document.removeEventListener("keydown", onKey);
+    }
+
+    button.addEventListener("click", () => {
+        const pages = sources[0]?.rendered?.pages || [];
+        if (!pages.length || !src.rendered) return;
+        if (pages.length === 1) { matchMainDesign(src, 0); return; }
+        if (!menu.hidden) { close(); return; }
+
+        // Pages can use different fonts and colors: ask which one to copy.
+        menu.replaceChildren();
+        pages.forEach((p, i) => {
+            const option = el("button", "palette-apply-option");
+            option.type = "button";
+            option.setAttribute("role", "menuitem");
+            option.append(el("span", "", p.page.label || `Page ${i + 1}`),
+                el("small", "", "Copy this page's colors and fonts"));
+            option.addEventListener("click", () => { close(); matchMainDesign(src, i); });
+            menu.append(option);
+        });
+        menu.hidden = false;
+        button.setAttribute("aria-expanded", "true");
+        document.addEventListener("pointerdown", outside, true);
+        document.addEventListener("keydown", onKey);
+        menu.querySelector("button")?.focus();
+    });
+
+    holder.append(button, menu);
+    src.matchStatus = el("p", "field-help");
+    src.matchStatus.style.margin = "6px 0 0";
+    wrap.append(holder, src.matchStatus);
+    showMatchStatus(src);
+    return wrap;
+}
+
+function showMatchStatus(src) {
+    const box = src.matchStatus;
+    if (!box) return;
+    box.replaceChildren();
+    if (!src.matchUndo) {
+        box.textContent = "Copies the invitation's colors and fonts onto this add-on. Sizes and spacing stay as they are.";
+        return;
+    }
+    const undo = el("button", "text-button", "Undo");
+    undo.type = "button";
+    undo.addEventListener("click", () => undoMatch(src));
+    box.append(src.matchUndo.text + " ", undo);
+}
+
+const styleSnapshot = (src) => JSON.stringify({ styles: src.styles || {}, fontMap: src.fontMap || {} });
+
+async function matchMainDesign(src, pageIndex) {
+    const inv = sources[0];
+    const page = inv?.rendered?.pages?.[pageIndex];
+    if (!page || !src.rendered) return;
+
+    const state = colorsOf(src);
+    const before = {
+        styles: JSON.parse(JSON.stringify(src.styles || {})),
+        fontMap: { ...(src.fontMap || {}) },
+        palette: [...(state.palette || [])],
+        setAsideColors: { ...(state.setAsideColors || {}) }
+    };
+
+    copyMainColors(src, pageIndex);
+    await copyMainFonts(src, pageIndex);
+
+    const many = inv.rendered.pages.length > 1;
+    src.matchUndo = {
+        ...before,
+        after: styleSnapshot(src),
+        text: many ? `Matched to the invitation's ${page.page.label || `page ${pageIndex + 1}`}.` : "Matched to the invitation."
+    };
+    await afterStyleSwap(src);
+}
+
+async function undoMatch(src) {
+    const u = src.matchUndo;
+    if (!u) return;
+    if (styleSnapshot(src) !== u.after &&
+        !confirm("This add-on's colors, fonts or sizes were changed after matching. Undo will put those back too. Continue?")) return;
+    src.styles = u.styles;
+    src.fontMap = u.fontMap;
+    const state = colorsOf(src);
+    state.palette = u.palette;
+    state.setAsideColors = u.setAsideColors;
+    src.matchUndo = null;
+    await afterStyleSwap(src);
+}
+
+async function afterStyleSwap(src) {
+    src.fontsApplied = true;   // so fonts are reset even when the font map is now empty
+    showSourcePage(src);
+    await redrawSource(src, true);
+    buildAddOnColors(src);
+    src.fontPanel?.sync(true);
+    showMatchStatus(src);
+}
+
+// Colors: the invitation's palette (its own template colors follow it, as on the invitation),
+// the artwork / all-text colors, and the line colors of the chosen page. Name lines and the
+// other lines each take the page's color only when every such line there has the same one.
+function copyMainColors(src, pageIndex) {
+    const inv = sources[0];
+    const invStyles = inv.styles || {};
+    const state = colorsOf(src);
+    const styles = state.fieldStyles;
+
+    const palette = resolvedPalette(colorState);
+    if (palette) state.palette = [...palette];
+
+    [ART_KEY, TEXT_KEY, MONO_KEY].forEach((key) => {
+        if (invStyles[key]) styles[key] = { ...invStyles[key] };
+        else delete styles[key];
+    });
+
+    const invRemoved = inv.removedFields || [];
+    const onPage = (inv.rendered.fields || []).filter((f) =>
+        f.advanced && !invRemoved.includes(f.id) && (f.occurrences[0]?.pageIndex ?? 0) === pageIndex);
+    const shared = (list) => {
+        const colors = new Set(list.map((f) => String(invStyles[f.id]?.color || "").toLowerCase()));
+        return list.length && colors.size === 1 ? [...colors][0] : null;   // "" = the template's own color
+    };
+    const names = shared(onPage.filter((f) => isNameField(f)));
+    const others = shared(onPage.filter((f) => !isNameField(f)));
+
+    const removed = src.removedFields || [];
+    (src.rendered.fields || []).forEach((f) => {
+        if (!f.advanced || removed.includes(f.id)) return;
+        const color = isNameField(f) ? names : others;
+        if (color === null) return;
+        const style = { ...(styles[f.id] || {}) };
+        if (color) style.color = color;
+        else delete style.color;
+        if (Object.keys(style).length) styles[f.id] = style;
+        else delete styles[f.id];
+    });
+
+    if (palette) syncPalette(state);
+}
+
+// Fonts: each of the add-on's fonts ("English font 1", "Hebrew font 1"…) takes the font the
+// same font of the chosen invitation page prints in now (or the first of the same language).
+async function copyMainFonts(src, pageIndex) {
+    const inv = sources[0];
+    const invElement = inv.rendered.pages[pageIndex].element;
+    const elements = src.rendered.pages.map((p) => p.element);
+
+    // The pages are detached: borrow an offscreen host so their fonts can be read.
+    const host = document.createElement("div");
+    host.style.cssText = "position:absolute;left:-99999px;top:0;width:400px;height:600px;visibility:hidden";
+    document.body.append(host);
+    host.append(invElement, ...elements);
+
+    const lockedBy = (s) => (node) => {
+        const id = node.closest("[data-field]")?.dataset.field;
+        return !!(id && s.styles?.[id]?.fontFamily);
+    };
+
+    try {
+        const invSvg = svgOf(invElement);
+        if (!invSvg) return;
+        const from = collectFontGroups([invSvg], lockedBy(inv)).fonts;
+        const to = collectFontGroups(elements.map((e) => svgOf(e)).filter(Boolean), lockedBy(src)).fonts;
+        if (!from.length || !to.length) return;
+
+        const invMap = inv.fontMap || {};
+        const map = { ...(src.fontMap || {}) };
+        to.forEach((t) => {
+            const match = from.find((f) => f.label === t.label) || from.find((f) => f.script === t.script);
+            if (!match) return;
+            const font = chosenFont(invMap, match.orig, match.file) || match.orig;
+            const key = fontKey(t.orig, t.file);
+            if (font && font !== t.orig) map[key] = font;
+            else if (t.file && map[t.orig]) map[key] = "";
+            else delete map[key];
+        });
+        src.fontMap = map;
+    } finally {
+        invElement.remove();
+        elements.forEach((e) => e.remove());
+        host.remove();
+    }
 }
 
 // Forget a source's print settings and imported SVGs (its pages changed or went away).
@@ -1133,10 +1502,14 @@ async function setAddOnEnabled(card, on) {
             card.showState();
             card.syncQuantity();
             card.updatePrices();
-            if (!src.rendered) await renderSource(src);
+            if (!src.rendered) {
+                await renderSource(src);
+                initAddOnColors(src);
+            }
             // Keep the order's add-ons in their saved order; new ones go after them.
             sources = [sources[0], ...[...sources.slice(1), src].sort((a, b) => a.order - b.order)];
             fillSourceBlock(src);
+            buildAddOnColors(src);
             centerAnchoredText(card.configuration);
             card.showDesigns();
         } else {
@@ -1161,6 +1534,14 @@ async function setAddOnEnabled(card, on) {
 
 async function chooseAddOnDesign(card, designId) {
     const src = card.src;
+    // Added and removed lines belong to a design's own lines: each design keeps its own.
+    src.linesByDesign ??= {};
+    src.linesByDesign[src.designId] = { extraLines: src.extraLines || [], removedFields: src.removedFields || [] };
+    const lines = src.linesByDesign[designId] || { extraLines: [], removedFields: [] };
+    src.extraLines = lines.extraLines;
+    src.removedFields = lines.removedFields;
+    src.matchUndo = null;   // the Undo was for the other design
+    showMatchStatus(src);
     src.designId = designId;
     src.wordingByDesign[designId] ??= {};
     src.wording = src.wordingByDesign[designId];
@@ -1175,7 +1556,11 @@ async function chooseAddOnDesign(card, designId) {
     }
 
     await renderSource(src);
+    // The palette colors carry over: the new design's own colors follow them.
+    if ((colorsOf(src).palette || []).some(Boolean)) syncPalette(colorsOf(src));
+    updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
     fillSourceBlock(src);
+    buildAddOnColors(src);
     updateCurrentPrice();
     refreshPieces();
     eventPicker.apply?.();     // fill the new design's date lines (only if a date is picked)
@@ -1338,12 +1723,13 @@ function buildFieldControl(src, f) {
         onFocus: () => activateField(src, f.id),
         onInput: (v) => { src.wording[f.id] = v; redraw(); },
         styles: src.styles,
-                cardFont: src.type === "invitation" ? (field, orig) => {
+        // The invitation and every add-on: the same Advanced options (font, color, size, lines).
+        cardFont: (field, orig) => {
             const file = src.rendered.pages[field.occurrences[0]?.pageIndex ?? 0]?.page.file;
             return chosenFont(src.fontMap || {}, orig, file) || orig;
-        } : null,
-                designOption: src.type === "invitation" ? selection.design : "",
-        palette: src.type === "invitation" ? activePalette(colorState) : null,
+        },
+        designOption: selection.design,
+        palette: activePalette(colorsOf(src)),
         onStyleChange: async () => {
             updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
             applyImportedStyle(src, f.id);
@@ -1351,13 +1737,12 @@ function buildFieldControl(src, f) {
             drawPageView();
             scheduleSheets();
         },
-        // Lines only apply to the invitation itself, not add-ons.
-        lines: src.type === "invitation" ? {
+        lines: {
             isExtra: (src.extraLines || []).some((e) => e.id === f.id),
             add: (position) => insertLine(src, f.id, position),
             remove: () => removeLine(src, f.id),
             removeTemplate: () => removeTemplateLine(src, f.id)
-        } : null
+        }
     });
 }
 
@@ -1377,6 +1762,7 @@ function discardImports(src) {
 async function rerenderSource(src, focusId = null) {
     await renderSource(src);
     fillSourceBlock(src);
+    if (src.type === "addon") buildAddOnColors(src);   // its colors come from the new pages
     refreshPieces();
 
     if (focusId) {
@@ -1535,7 +1921,8 @@ function drawPageView() {
     monogramPanel?.attach();
     updateMonoFitList();
     // Fonts are applied after the preview is drawn: center again once they're on.
-    Promise.resolve(fontPanel?.sync()).then(() => {
+    // Each add-on has its own Text style panel, showing its own pages.
+    Promise.all([fontPanel?.sync(), ...sources.slice(1).map(s => s.fontPanel?.sync())]).then(() => {
         ["#largePreview", "#pageThumbs"].forEach((s) => {
             const el = document.querySelector(s);
             if (el) centerAnchoredText(el);
@@ -2487,6 +2874,16 @@ function correctedAddOns() {
             customInfo: src.customInfo,
             fieldStyles: src.styles
         };
+        // Added / removed lines and font choices, the same as the invitation's columns.
+        // Left out when empty, so add-ons that never used them save exactly as before.
+        const keep = (key, value, empty) => {
+            if (!empty) a[key] = value;
+            else delete a[key];
+        };
+        keep("extraLines", src.extraLines || [], !(src.extraLines || []).length);
+        keep("removedFields", src.removedFields || [], !(src.removedFields || []).length);
+        keep("fontMap", src.fontMap || {}, !Object.keys(src.fontMap || {}).length);
+        keep("colorOption", src.colorOption || "", !src.colorOption);
         // Its monogram as it is now. Left as saved if it couldn't be loaded;
         // left out if it never had one and still doesn't.
         if (!src.monogramFailed) {
@@ -3007,12 +3404,21 @@ const invitationState = {
 // Redraws the invitation after a size or spacing change from the Fonts menu.
 // final = false while a slider is still being dragged.
 async function redrawFromFonts(final = true) {
-    const src = sources[0];
+    await redrawSource(sources[0], final);
+}
+
+// Redraws one source (the invitation or an add-on) after a color, size or spacing change.
+// final = false while a slider or color picker is still being dragged.
+async function redrawSource(src, final = true) {
     if (!src?.rendered) return;
     updateRenderedWording(src.rendered, src.wording, src.styles, src.extraLines || []);
+    applyImportedWording(src);
     await applyOrderFonts(src);
     drawPageView();
-    if (final) fillSourceBlock(src);   // so each line's Advanced size box shows the new size
+    if (final) {
+        fillSourceBlock(src);   // so each line's Advanced size box and swatches show the change
+        updateSaveButton();
+    }
     scheduleSheets();
 }
 fontPanel = createFontPanel({

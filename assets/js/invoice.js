@@ -67,13 +67,14 @@ export function updatePrice() {
 
         const design = addOn.designs?.find((d) => d.id === state.design);
 
-        const itemTotal = calculateAddOnTotal(addOn, design, state.quantity);
+        const itemTotal = calculateAddOnTotal(addOn, design, state.quantity, state.colorOption);
 
         addOnTotal += itemTotal;
 
         invoiceItems.push({
             title: addOn.title,
-            description: `${state.quantity} units` + (design ? ` · ${design.title}` : ""),
+            description: `${state.quantity} units` + (design ? ` · ${design.title}` : "") +
+                (state.colorOption ? ` · ${state.colorOption}` : ""),
             price: itemTotal
         });
     }

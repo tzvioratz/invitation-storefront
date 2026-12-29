@@ -336,7 +336,13 @@ try {
 
         },
 
-        getSvgs: () => [...document.querySelectorAll("#largePreview svg, #pageThumbs svg")],
+        // The invitation's pages only: each add-on has its own Text style (addons-panel.js).
+        getSvgs: () => {
+            const count = editor.rendered?.pages.length || 0;
+            const thumbs = [...document.querySelectorAll("#pageThumbs .thumb-frame")].slice(0, count).map((f) => svgOf(f));
+            const large = editor.activePage < count ? [svgOf($("#largePreview"))] : [];
+            return [...large, ...thumbs].filter(Boolean);
+        },
 
         state: editor,
 
@@ -873,6 +879,12 @@ function addOnChanges(previous, oldAddOns) {
             out.push(`${name}: design is now \u201C${designTitle(editor.availableAddOns, addOnId, now.design)}\u201D, ` +
 
                 `since \u201C${designTitle(oldAddOns, addOnId, before.design)}\u201D is no longer offered. Please check its wording.`);
+
+        }
+
+        if (before.colorOption && now.colorOption !== before.colorOption) {
+
+            out.push(`${name}: color option is now \u201C${now.colorOption}\u201D, since \u201C${before.colorOption}\u201D is no longer offered.`);
 
         }
 

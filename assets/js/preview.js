@@ -6,7 +6,7 @@ import { centerAnchoredText } from "./template-renderer.js";
 import { renderMonogram } from "./monogram.js";
 import { syncZoomPreview } from "./zoom-preview.js";
 import { detectArtworkRotation, viewRotationFor, rotateView } from "./rotation.js";
-import { addOnPreviewPages, addOnMonoLabel } from "./addons-panel.js";
+import { addOnPreviewPages, addOnMonoLabel, syncAddOnFonts } from "./addons-panel.js";
 export { detectArtworkRotation };
 
 // Every page in the preview: the invitation's, then those of the add-ons set to "Yes".
@@ -138,7 +138,8 @@ export function drawPages() {
     document.dispatchEvent(new Event("draft:changed"));
 
     // Text style fonts are applied after the preview is drawn: center again once they're on.
-    Promise.resolve(hooks.syncFonts?.()).then(recenterPreviews);
+    // The invitation's, then each add-on's own (addons-panel.js).
+    Promise.all([hooks.syncFonts?.(), syncAddOnFonts()]).then(recenterPreviews);
 }
 
 

@@ -211,10 +211,37 @@ export function getAddOnUnitPrice(addOn, quantity) {
 }
 
 
+// ---------------------------------------------------------------------------
+// Add-on color options (AddOns tab). Keep in step with validateAddOns_ in Code.gs.
+//   colorOptions:  ["Black", "Black + One Color"]      the first is the default
+//   colorFees:     {"Black + One Color": 0.15}          per card
+//   colorBaseFees: {"Black + One Color": 25}            flat, per order
+// An add-on with no colorOptions has no color choice and no color charge.
+// ---------------------------------------------------------------------------
+
+export function addOnColorOptions(addOn) {
+  return Array.isArray(addOn?.colorOptions) ? addOn.colorOptions.map(String).filter(Boolean) : [];
+}
+
+// The option that applies: the chosen one if the add-on offers it, else its first ("" if none).
+export function addOnColorOption(addOn, chosen) {
+  const options = addOnColorOptions(addOn);
+  return options.includes(chosen) ? chosen : options[0] || "";
+}
+
+// { perUnit, flat } for a color option.
+export function addOnColorFees(addOn, option) {
+  return {
+    perUnit: Number(addOn?.colorFees?.[option] ?? 0) || 0,
+    flat: Number(addOn?.colorBaseFees?.[option] ?? 0) || 0
+  };
+}
+
 /**
  * Calculates the price of one selected add-on.
+ * colorOption: the add-on's chosen color option (its default when left out).
  */
-export function calculateAddOnTotal(addOn, design, quantity) {
+export function calculateAddOnTotal(addOn, design, quantity, colorOption = "") {
   const qty = Number(quantity);
 
   if (!Number.isInteger(qty) || qty <= 0) return 0;
@@ -239,7 +266,11 @@ export function calculateAddOnTotal(addOn, design, quantity) {
     designTotal = adjustment;
   }
 
-  return Math.max(0, baseCharge + quantityTotal + designTotal);
+  // Color option: a charge per card and/or a flat charge per order.
+  const fees = addOnColorFees(addOn, addOnColorOption(addOn, colorOption));
+  const colorTotal = fees.perUnit * qty + fees.flat;
+
+  return Math.max(0, baseCharge + quantityTotal + designTotal + colorTotal);
 }
 
 
@@ -261,7 +292,8 @@ export function calculateAllAddOnsTotal(addOns, selectedAddOns) {
     total += calculateAddOnTotal(
       addOn,
       design,
-      state.quantity
+      state.quantity,
+      state.colorOption
     );
   }
 

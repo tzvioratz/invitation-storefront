@@ -168,7 +168,18 @@ export function addOnState() {
 
             wordingByDesign: s.wordingByDesign || {},
 
-            customInfo: s.customInfo || {}
+            customInfo: s.customInfo || {},
+
+            // The same options as the invitation (addons-panel.js).
+            colorOption: s.colorOption || "",
+
+            fieldStyles: s.fieldStyles || {},
+
+            fontMap: s.fontMap || {},
+
+            linesByDesign: s.linesByDesign || {},
+
+            palette: [...(s.palette || [])]
 
         }])
 
@@ -202,13 +213,17 @@ export function clean(raw) {
 
 
 
-    const fontMap = isObject(raw.fontMap)
+    const fonts = (map) => isObject(map)
 
-        ? Object.fromEntries(Object.entries(raw.fontMap).filter(([k, v]) =>
+        ? Object.fromEntries(Object.entries(map).filter(([k, v]) =>
 
             k.length < 300 && typeof v === "string" && /^[\p{L}\p{N} _-]{0,60}$/u.test(v)))
 
         : {};
+
+    const fontMap = fonts(raw.fontMap);
+
+    const colors = (list) => Array.isArray(list) ? list.filter((c) => /^#[0-9a-f]{6}$/i.test(c)) : [];
 
 
 
@@ -232,6 +247,23 @@ export function clean(raw) {
 
             }
 
+            const linesByDesign = {};
+
+            if (isObject(a.linesByDesign)) {
+
+                for (const [designId, l] of Object.entries(a.linesByDesign)) {
+
+                    if (!ID_RE.test(designId) || !isObject(l)) continue;
+
+                    linesByDesign[designId] = {
+                        extraLines: sanitizeExtraLines(l.extraLines),
+                        removedFields: sanitizeRemovedFields(l.removedFields)
+                    };
+
+                }
+
+            }
+
             addOns[id] = {
 
                 enabled: !!a.enabled,
@@ -242,7 +274,17 @@ export function clean(raw) {
 
                 wordingByDesign: byDesign,
 
-                customInfo: texts(a.customInfo)
+                customInfo: texts(a.customInfo),
+
+                colorOption: typeof a.colorOption === "string" ? a.colorOption.slice(0, 100) : "",   // only offered options are used
+
+                fieldStyles: sanitizeFieldStyles(a.fieldStyles),
+
+                fontMap: fonts(a.fontMap),
+
+                linesByDesign,
+
+                palette: colors(a.palette)
 
             };
 
@@ -270,7 +312,7 @@ export function clean(raw) {
 
         picker: isObject(raw.picker) ? raw.picker : null,
 
-        palette: Array.isArray(raw.palette) ? raw.palette.filter((c) => /^#[0-9a-f]{6}$/i.test(c)) : [],
+        palette: colors(raw.palette),
 
         presets: isObject(raw.presets) ? raw.presets : {},
 
