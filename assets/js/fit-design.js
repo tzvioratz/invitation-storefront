@@ -385,3 +385,40 @@ export function matchMonogramSizes(items, how = "grow") {
     });
     return { inches, limitedBy, changed };
 }
+
+// ---------------------------------------------------------------------------
+// One line smaller (the editor's "Make it smaller", line-fit.js)
+// ---------------------------------------------------------------------------
+
+// The line's size now (page units): the largest of its fields on that page.
+export function lineSize(model, page, fieldIds) {
+    let size = 0;
+    model.rendered.fields.forEach((field) => {
+        if (!fieldIds.includes(field.id)) return;
+        field.occurrences.forEach((o) => {
+            if (o.pageIndex === page) size = Math.max(size, sizeOf(model.styles, field, o.node, page));
+        });
+    });
+    return size;
+}
+
+// Saves s × the size of each of these fields on that page, like the Fonts menu's Size.
+export function shrinkFields(model, page, fieldIds, s) {
+    if (!(s > 0 && s < 1)) return false;
+    let changed = false;
+    const done = new Set();
+    model.rendered.fields.forEach((field) => {
+        if (!fieldIds.includes(field.id)) return;
+        field.occurrences.forEach((o) => {
+            if (o.pageIndex !== page) return;
+            const key = keyFor(field, page);
+            if (done.has(key)) return;
+            done.add(key);
+            const now = sizeOf(model.styles, field, o.node, page);
+            write(model.styles, key, "fontSize", Math.max(MIN_SIZE, Math.floor(now * s * 10) / 10));
+            changed = true;
+        });
+    });
+    if (changed) reflow(model);
+    return changed;
+}

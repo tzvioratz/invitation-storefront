@@ -316,6 +316,8 @@ async function loadOrder(o) {
             title: a.title || definition?.title || a.addOnId,
             designs, designId: a.designId,
             quantity: Number(a.quantity) || 0,
+            quantityTouched: true,   // the order's quantity: never changed automatically
+            order: index,            // its place in Add-ons JSON, kept if it's set to No and back
             wordingByDesign: { [a.designId]: wording },
             wording,
             customInfo: { ...(a.customInfo || {}) },
@@ -735,125 +737,464 @@ function buildOptionControls() {
 }
 
 function buildFieldControls() {
+    // The invitation's wording. Add-ons have their own section (buildAddOnControls).
     const root = $("#fieldControls");
     root.replaceChildren();
 
-    sources.forEach(src => {
-        // Open, so the page names show straight away; each page opens on its own.
-        src.block = el("div", "source-block");
-        src.block.classList.add("is-open");
-        root.append(src.block);
-        fillSourceBlock(src);
-    });
-    root.append(buildAddAddOnRow());
+    const inv = sources[0];
+    inv.block = el("div", "source-block");
+    inv.block.classList.add("is-open");
+    root.append(inv.block);
+    fillSourceBlock(inv);
+
+    buildAddOnControls();
 }
 
 // ------------------------------------------------------------
-// Adding and removing add-ons (saved like the ones a customer orders: Add-ons JSON)
+// Add-ons: one card per add-on, the same as the editor (addons-panel.js).
+// Yes puts it on the order, No takes it off (both saved with "Save changes to sheet").
+// Only add-ons set to Yes are in `sources`, so pricing, pages, printing and saving
+// (Add-ons JSON) work on them exactly as before.
 // ------------------------------------------------------------
 
+const VISIBLE_DESIGNS = 3;    // designs shown before the "+N more" tile, as in the editor
+let addOnCards = [];          // { src, definition, enabled, note, ... } in the order shown
 let newAddOnCount = 0;
+let newAddOnOrder = 0;
 
-// Add-ons this invitation offers that aren't on the order yet (one of each, as in the editor).
-function addOnsToAdd() {
+// The quantities the catalog offers for an add-on.
+function addOnQuantities(a) {
+    const min = Number(a?.quantityMinimum), max = Number(a?.quantityMaximum);
+    const step = Math.max(1, Number(a?.quantityStep) || 1);
+    if (!(min > 0) || !(max >= min)) return [];
+    const out = [];
+    for (let q = min; q <= max; q += step) out.push(q);
+    return out;
+}
+
+// The add-on's quantity closest to the invitation's, within what it offers.
+function addOnQuantity(a, qty) {
+    const options = addOnQuantities(a);
+    if (!options.length) return qty || 0;
+    return options.includes(qty) ? qty : options.reduce((b, q) => (Math.abs(q - qty) < Math.abs(b - qty) ? q : b));
+}
+
+// Add-ons the catalog offers for this invitation.
+function offeredAddOns() {
     if (!addOnCatalog || !invitation) return [];
-    const onOrder = new Set(sources.filter(s => s.type === "addon").map(s => s.original.addOnId));
     return (addOnCatalog.addOns || []).filter(a => {
-        if (a.active === false || onOrder.has(a.id)) return false;
+        if (a.active === false) return false;
         if (!(addOnCatalog.designs || []).some(d => d.addOnId === a.id)) return false;
         try { return isAddOnAvailableForInvitation(a, invitation) !== false; } catch { return true; }
     });
 }
 
-function buildAddAddOnRow() {
-    const wrap = el("div", "add-addon-row");
-    wrap.style.cssText = "display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid #e5dfd4";
-    if (!order) return wrap;
-    if (!addOnCatalog) {
-        wrap.append(el("p", "source-message", "The add-on catalog couldn't be loaded, so add-ons can't be added here."));
-        return wrap;
-    }
-    const list = addOnsToAdd();
-    if (!list.length) {
-        wrap.append(el("p", "source-message", "Every add-on offered for this invitation is already on the order."));
-        return wrap;
-    }
-    const label = el("label", "");
-    label.append("Add an add-on");
-    const select = document.createElement("select");
-    list.forEach(a => select.add(new Option(a.title || a.id, a.id)));
-    label.append(select);
-    const add = el("button", "", "Add");
-    add.type = "button";
-    add.addEventListener("click", async () => {
-        add.disabled = true;
-        try { await addAddOn(select.value); }
-        finally { add.disabled = false; }
-    });
-    wrap.append(label, add);
-    return wrap;
-}
-
-// The add-on's quantity closest to the invitation's, within what it offers.
-function addOnQuantity(a, qty) {
-    const min = Number(a.quantityMinimum), max = Number(a.quantityMaximum);
-    const step = Math.max(1, Number(a.quantityStep) || 1);
-    if (!(min > 0) || !(max >= min)) return qty || 0;
-    const options = [];
-    for (let q = min; q <= max; q += step) options.push(q);
-    return options.includes(qty) ? qty : options.reduce((b, q) => (Math.abs(q - qty) < Math.abs(b - qty) ? q : b));
-}
-
-async function addAddOn(addOnId) {
-    const definition = addOnCatalog?.addOns.find(a => a.id === addOnId);
-    const designs = (addOnCatalog?.designs || []).filter(d => d.addOnId === addOnId);
+// An add-on that isn't on the order yet, in the same shape as one from the order's Add-ons JSON.
+function newAddOnSource(definition) {
+    const designs = (addOnCatalog?.designs || []).filter(d => d.addOnId === definition.id);
     const design = designs.find(d => d.active !== false) || designs[0];
-    if (!definition || !design) return;
-
-    const quantity = addOnQuantity(definition, sources[0].quantity);
+    const designId = design?.id || "";
     const wording = {};
-    sources.push({
+    return {
         id: "addon:new" + (++newAddOnCount), type: "addon",
-        // The same shape as an add-on in the order's Add-ons JSON.
-        original: { addOnId, designId: design.id, quantity, wording, customInfo: {} },
-        title: definition.title || addOnId,
-        designs, designId: design.id,
-        quantity,
-        wordingByDesign: { [design.id]: wording },
+        original: { addOnId: definition.id, title: definition.title, designId, quantity: 0, wording, customInfo: {} },
+        title: definition.title || definition.id,
+        designs, designId,
+        design: design || null,
+        quantity: addOnQuantity(definition, sources[0]?.quantity || 0),
+        quantityTouched: false,   // until set by hand, follows the invitation's quantity when turned on
+        wordingByDesign: { [designId]: wording },
         wording,
         customInfo: {},
         customFields: Array.isArray(definition.customFields) ? definition.customFields : [],
         styles: {},
         monogram: null,
         monogramFailed: false,
-        rendered: null
-    });
-    const src = sources[sources.length - 1];
-
-    await renderSource(src);
-    buildFieldControls();
-    refreshPieces();
-    updateCurrentPrice();
-    eventPicker.refresh?.();
-    eventPicker.apply?.();   // fill its date lines (only if a date is picked)
-    updateSaveButton();      // a change to save to the sheet
-    src.block?.scrollIntoView({ behavior: "smooth", block: "start" });
+        rendered: null,
+        order: Infinity           // where it goes in Add-ons JSON (set when turned on)
+    };
 }
 
-function removeAddOn(src) {
-    if (!confirm(`Remove ${src.title} from this order? It's taken off the order when you save.`)) return;
-    sources = sources.filter(s => s !== src);
+function buildAddOnControls() {
+    const box = $("#addOnControls");
+    box.replaceChildren();
+    addOnCards = [];
+    if (!order) return;
+
+    const onOrder = sources.filter(s => s.type === "addon");
+    const offered = offeredAddOns();
+    const used = new Set();
+
+    // Every add-on offered for this invitation, in catalog order. The ones on the order are Yes.
+    offered.forEach(definition => {
+        const src = onOrder.find(s => !used.has(s) && s.original.addOnId === definition.id);
+        if (src) used.add(src);
+        addOnCards.push({ src: src || newAddOnSource(definition), definition, enabled: !!src });
+    });
+
+    // Add-ons on the order that the catalog doesn't offer here (or that appear twice): still shown.
+    onOrder.filter(s => !used.has(s)).forEach(src => {
+        const definition = addOnCatalog?.addOns.find(a => a.id === src.original.addOnId) || null;
+        const note = !definition
+            ? (addOnCatalog ? "Not in the add-on catalog. It stays on the order as saved unless you set it to No." : "")
+            : offered.includes(definition)
+                ? "This add-on is on the order more than once."
+                : "Not offered for this invitation in the catalog, but it's on this order.";
+        addOnCards.push({ src, definition, enabled: true, note });
+    });
+
+    if (!addOnCatalog) {
+        box.append(el("p", "muted", "The add-on catalog couldn't be loaded, so only the add-ons already on this order are shown, without designs or prices."));
+    } else if (!addOnCards.length) {
+        box.append(el("p", "muted", "No add-ons are offered for this invitation."));
+    }
+
+    addOnCards.forEach(card => {
+        box.append(buildAddOnCard(card));
+        if (card.enabled) {
+            fillSourceBlock(card.src);
+            card.showDesigns();
+        }
+    });
+}
+
+function buildAddOnCard(card) {
+    const { src, definition } = card;
+    const wrapper = el("div", "addon-card");
+
+    // Heading
+    const heading = el("div", "addon-heading");
+    heading.append(el("strong", "", definition?.title || src.title));
+    if (definition?.description) heading.append(el("p", "muted", definition.description));
+    if (card.note) heading.append(el("p", "field-help", card.note));
+
+    // Yes / No
+    const toggle = el("div", "addon-yes-no");
+    toggle.setAttribute("role", "group");
+    toggle.setAttribute("aria-label", `Include ${definition?.title || src.title}?`);
+    const choice = (text, on) => {
+        const b = el("button", "addon-choice-button", text);
+        b.type = "button";
+        b.addEventListener("click", () => setAddOnEnabled(card, on));
+        return b;
+    };
+    const yes = choice("Yes", true);
+    const no = choice("No", false);
+    toggle.append(yes, no);
+
+    const configuration = el("div", "addon-configuration");
+    card.configuration = configuration;
+    card.showState = () => {
+        yes.classList.toggle("active", card.enabled);
+        no.classList.toggle("active", !card.enabled);
+        yes.setAttribute("aria-pressed", String(card.enabled));
+        no.setAttribute("aria-pressed", String(!card.enabled));
+        configuration.hidden = !card.enabled;
+    };
+
+    // ---- Quantity: the catalog quantities with prices, plus "Other amount…" for any number.
+    const quantities = definition ? addOnQuantities(definition) : [];
+    const currentDesign = () => src.designs.find(d => d.id === src.designId) || null;
+    const totalFor = (design, q) => {
+        if (!definition || !design) return null;
+        try { return calculateAddOnTotal(definition, design, q); } catch { return null; }
+    };
+    const priceText = (q) => {
+        const t = totalFor(currentDesign(), q);
+        return t == null || !q ? "" : `(${money(t)} · ${money(t / q)}/each)`;
+    };
+
+    const quantityLabel = el("label", "addon-quantity-label");
+    quantityLabel.append("Quantity");
+
+    const dropdown = el("div", "custom-price-dropdown");
+    const trigger = el("button", "custom-price-trigger");
+    trigger.type = "button";
+    trigger.setAttribute("aria-expanded", "false");
+    const menu = el("div", "custom-price-menu");
+    menu.hidden = true;
+    dropdown.append(trigger, menu);
+    dropdown.hidden = !quantities.length;
+
+    const other = document.createElement("input");
+    other.type = "number";
+    other.min = "0";
+    other.step = "1";
+    other.className = "addon-other-quantity";
+    other.setAttribute("aria-label", `${definition?.title || src.title} quantity`);
+    other.style.cssText = "display:block;width:8em;margin-top:6px";
+
+    const drawTrigger = () => {
+        trigger.replaceChildren(el("span", "", String(src.quantity)), el("span", "dropdown-price", priceText(src.quantity)));
+    };
+    const closeMenu = () => {
+        menu.hidden = true;
+        trigger.setAttribute("aria-expanded", "false");
+    };
+    const showOther = (show) => {
+        other.hidden = !show;
+        other.style.display = show ? "block" : "none";
+        if (show) other.value = src.quantity;
+    };
+    const setQuantity = (q) => {
+        src.quantity = q;
+        src.quantityTouched = true;
+        card.updatePrices();
+        if (card.enabled) {
+            updateCurrentPrice();
+            buildPrintList();
+            renderSheets();
+        }
+        updateSaveButton();
+    };
+    const drawMenu = () => {
+        menu.replaceChildren();
+        quantities.forEach(q => {
+            const b = el("button", "custom-price-option");
+            b.type = "button";
+            b.append(el("span", "", String(q)), el("span", "dropdown-price", priceText(q)));
+            b.addEventListener("click", () => { showOther(false); closeMenu(); setQuantity(q); });
+            menu.append(b);
+        });
+        const o = el("button", "custom-price-option", "Other amount…");
+        o.type = "button";
+        o.addEventListener("click", () => { closeMenu(); showOther(true); other.focus(); other.select(); });
+        menu.append(o);
+    };
+    trigger.addEventListener("click", () => {
+        const opening = menu.hidden;
+        if (opening) drawMenu();
+        menu.hidden = !opening;
+        trigger.setAttribute("aria-expanded", String(opening));
+    });
+    other.addEventListener("input", () => {
+        src.quantity = Math.max(0, Math.round(Number(other.value)) || 0);
+        drawTrigger();
+        setQuantity(src.quantity);
+    });
+
+    // Shows the right box for the current quantity (a catalog amount, or a typed one).
+    card.syncQuantity = () => {
+        showOther(!quantities.length || !quantities.includes(src.quantity));
+        drawTrigger();
+    };
+    quantityLabel.append(dropdown, other);
+
+    // ---- Designs: tiles with a thumbnail and price, "+N more" after the first few.
+    const designHeading = el("h4", "", "Choose a design");
+    const designsBox = el("div", "addon-design-options");
+    const entries = [];
+    const radioName = "addon-design-" + src.id.replace(/\W/g, "_");
+
+    src.designs.forEach(design => {
+        const label = el("label", "addon-design-option");
+        const radio = document.createElement("input");
+        radio.type = "radio";
+        radio.name = radioName;
+        radio.value = design.id;
+        radio.checked = design.id === src.designId;
+        const price = el("span", "addon-design-price dropdown-price");
+        const preview = el("div", "addon-design-preview");
+        label.append(radio, el("span", "", design.title + (design.active === false ? " (inactive)" : "")), price, preview);
+
+        const entry = {
+            label, radio, design, price, drawn: false,
+            async draw() {
+                if (entry.drawn) return;
+                entry.drawn = true;
+                try {
+                    await renderInvitation({
+                        invitation: { pages: design.pages || [] },
+                        target: preview,
+                        wording: {},
+                        options: {},
+                        size: "thumb"
+                    });
+                } catch (e) {
+                    preview.textContent = "Preview unavailable";
+                    console.warn(e);
+                }
+            }
+        };
+        radio.addEventListener("change", () => { if (radio.checked) chooseAddOnDesign(card, design.id); });
+        entries.push(entry);
+        designsBox.append(label);
+    });
+
+    let expanded = false;
+    const more = entries.length > VISIBLE_DESIGNS + 1
+        ? makeMoreDesignsTile(() => { expanded = !expanded; card.showDesigns(); })
+        : null;
+
+    // Closed: the first few, with the chosen design in the last of those spots if it's further down.
+    card.showDesigns = async () => {
+        let shown = entries;
+        if (more && !expanded) {
+            shown = entries.slice(0, VISIBLE_DESIGNS);
+            const chosen = entries.find(d => d.radio.checked);
+            if (chosen && !shown.includes(chosen)) shown[VISIBLE_DESIGNS - 1] = chosen;
+        }
+        entries.forEach(d => {
+            const show = shown.includes(d);
+            d.label.hidden = !show;
+            d.label.style.display = show ? "" : "none";
+        });
+        if (more) {
+            more.update(expanded, entries.length - shown.length);
+            designsBox.append(more);
+        }
+        for (const d of shown.filter(x => !x.drawn)) {
+            await d.draw();
+            centerAnchoredText(d.label);
+        }
+    };
+    if (more) designsBox.addEventListener("change", () => { if (!expanded) card.showDesigns(); });
+
+    card.updatePrices = () => {
+        drawTrigger();
+        entries.forEach(e => {
+            const t = totalFor(e.design, src.quantity);
+            e.price.textContent = t == null ? "" : money(t);
+        });
+    };
+
+    const missingDesign = src.designId && !src.designs.some(d => d.id === src.designId)
+        ? el("p", "field-help", `The saved design "${src.designId}" isn't in the add-on catalog. Pick a design to replace it, or leave it as is.`)
+        : null;
+
+    // ---- Wording (the same controls as the invitation's lines, with Advanced) and order information.
+    const fieldsHeading = el("h4", "", "Personalize this add-on");
+    src.block = el("div", "addon-field-controls");
+    const custom = el("div", "addon-custom-fields");
+    buildCustomInfo(src, custom);
+
+    configuration.append(quantityLabel);
+    if (src.designs.length) configuration.append(designHeading);
+    if (missingDesign) configuration.append(missingDesign);
+    if (src.designs.length) configuration.append(designsBox);
+    configuration.append(fieldsHeading, src.block, custom);
+
+    wrapper.append(heading, toggle, configuration);
+    card.showState();
+    card.syncQuantity();
+    card.updatePrices();
+    return wrapper;
+}
+
+// The "+N more" / "Show fewer" tile at the end of a design list (as in the editor).
+function makeMoreDesignsTile(onToggle) {
+    const tile = el("button", "addon-design-option addon-design-more");
+    tile.type = "button";
+    const title = el("span", "");
+    const price = el("span", "dropdown-price");
+    const box = el("div", "addon-design-preview addon-design-more-box");
+    const count = el("span", "addon-design-more-count");
+    box.append(count);
+    tile.append(title, price, box);
+    tile.addEventListener("click", onToggle);
+    tile.update = (isExpanded, hiddenCount) => {
+        title.textContent = isExpanded ? "Show fewer" : "More designs";
+        count.textContent = isExpanded ? "\u2212" : `+${hiddenCount}`;
+        tile.setAttribute("aria-expanded", String(isExpanded));
+        tile.setAttribute("aria-label", isExpanded
+            ? "Show fewer designs"
+            : `Show ${hiddenCount} more design${hiddenCount === 1 ? "" : "s"}`);
+    };
+    return tile;
+}
+
+// Forget a source's print settings and imported SVGs (its pages changed or went away).
+function clearPrintStateFor(src) {
     [...printState.keys()].filter(k => k.startsWith(src.id + "#")).forEach(k => printState.delete(k));
     [...overrides.keys()].filter(k => k.startsWith(src.id + "#")).forEach(k => overrides.delete(k));
     printOrder = printOrder.filter(k => !k.startsWith(src.id + "#"));
-    if (fitUndo && (fitUndo.src === src || fitUndo.placements?.some(x => x.mono === src.monogram))) fitUndo = null;
-    activePiece = 0;
-    buildFieldControls();
-    refreshPieces();
+}
+
+// Shows a source's first page large.
+function showSourcePage(src) {
+    const i = pieces.findIndex(p => p.src === src);
+    if (i >= 0 && i !== activePiece) {
+        activePiece = i;
+        drawPageView();
+    }
+}
+
+async function setAddOnEnabled(card, on) {
+    if (card.enabled === on || card.busy) return;
+    card.busy = true;
+    const src = card.src;
+    try {
+        if (on) {
+            if (!src.quantityTouched && card.definition) {
+                src.quantity = addOnQuantity(card.definition, sources[0].quantity);
+            }
+            if (!Number.isFinite(src.order)) src.order = 1e6 + (++newAddOnOrder);
+            card.enabled = true;
+            card.showState();
+            card.syncQuantity();
+            card.updatePrices();
+            if (!src.rendered) await renderSource(src);
+            // Keep the order's add-ons in their saved order; new ones go after them.
+            sources = [sources[0], ...[...sources.slice(1), src].sort((a, b) => a.order - b.order)];
+            fillSourceBlock(src);
+            centerAnchoredText(card.configuration);
+            card.showDesigns();
+        } else {
+            card.enabled = false;
+            card.showState();
+            sources = sources.filter(s => s !== src);
+            clearPrintStateFor(src);
+            if (fitUndo && (fitUndo.src === src || fitUndo.placements?.some(x => x.mono === src.monogram))) fitUndo = null;
+        }
+
+        refreshPieces();
+        if (on) showSourcePage(src);
+        updateCurrentPrice();
+        eventPicker.refresh?.();
+        if (on) eventPicker.apply?.();   // fill its date lines (only if a date is picked)
+        $("#monogramSection").hidden = !monogram && !sources.some(s => s.monogram);
+        updateSaveButton();
+    } finally {
+        card.busy = false;
+    }
+}
+
+async function chooseAddOnDesign(card, designId) {
+    const src = card.src;
+    src.designId = designId;
+    src.wordingByDesign[designId] ??= {};
+    src.wording = src.wordingByDesign[designId];
+    src.design = src.designs.find(d => d.id === designId) || null;
+    clearPrintStateFor(src);
+    card.updatePrices();
+
+    if (!card.enabled) {
+        src.rendered = null;   // drawn when it's set to Yes
+        updateSaveButton();
+        return;
+    }
+
+    await renderSource(src);
+    fillSourceBlock(src);
     updateCurrentPrice();
-    eventPicker.refresh?.();
+    refreshPieces();
+    eventPicker.apply?.();     // fill the new design's date lines (only if a date is picked)
+    showSourcePage(src);
     updateSaveButton();
 }
+
+// Close an open add-on quantity menu when clicking elsewhere.
+document.addEventListener("click", e => {
+    document.querySelectorAll("#addOnControls .custom-price-dropdown").forEach(d => {
+        if (d.contains(e.target)) return;
+        const menu = d.querySelector(".custom-price-menu");
+        if (menu && !menu.hidden) {
+            menu.hidden = true;
+            d.querySelector(".custom-price-trigger")?.setAttribute("aria-expanded", "false");
+        }
+    });
+});
+
 function getRevealedIds(src) {
     if (src.type === "invitation") {
         if (!src.revealedHiddenFieldIds) {
@@ -875,25 +1216,30 @@ function getRevealedIds(src) {
     return src.revealedHiddenFieldIdsByDesign[src.designId];
 }
 
-
-
-
 // Page groups inside the wording are rebuilt on every redraw: these keys say which were open.
 const openPageSections = new Set();   // "sourceId|page title"
+const seenPageSections = new Set();
 
 function pageSectionKey(section) {
     if (!section.classList.contains("field-page-section")) return null;
-    const block = section.closest(".source-block");
+    const block = section.closest("[data-src]");
     const title = section.querySelector(":scope > h3")?.textContent.trim();
     return block?.dataset.src && title ? `${block.dataset.src}|${title}` : null;
 }
 
 // Page groups start closed (click the page name to open), unless opened before.
+// An add-on with a single page starts open, so its lines show straight away (as in the editor).
 function setupPageSections(block) {
-    block.querySelectorAll(".field-page-section").forEach(section => {
+    const sections = block.querySelectorAll(".field-page-section");
+    sections.forEach(section => {
         const title = section.querySelector(":scope > h3");
         if (!title) return;
-        const open = openPageSections.has(pageSectionKey(section));
+        const key = pageSectionKey(section);
+        if (key && !seenPageSections.has(key)) {
+            seenPageSections.add(key);
+            if (sections.length === 1 && block.dataset.src !== "inv") openPageSections.add(key);
+        }
+        const open = openPageSections.has(key);
         section.classList.toggle("is-open", open);
         title.tabIndex = 0;
         title.setAttribute("role", "button");
@@ -903,120 +1249,62 @@ function setupPageSections(block) {
 
 function fillSourceBlock(src) {
     const block = src.block;
+    if (!block) return;
     block.dataset.src = src.id;
     block.replaceChildren();
 
-    const title = el("h3", "source-title",
-        (src.type === "invitation" ? "Invitation: " : "Add-on: ") + src.title);
-    title.tabIndex = 0;
-    title.setAttribute("role", "button");
-    title.setAttribute("aria-expanded", String(block.classList.contains("is-open")));
-    block.append(title);
-
-    if (src.type === "addon") buildAddOnHeader(src, block);
+    if (src.type === "invitation") {
+        const title = el("h3", "source-title", "Invitation: " + src.title);
+        title.tabIndex = 0;
+        title.setAttribute("role", "button");
+        title.setAttribute("aria-expanded", String(block.classList.contains("is-open")));
+        block.append(title);
+    }
 
     const pages = src.rendered?.pages || [];
 
     if (!pages.length) {
         block.append(el("p", "source-message",
             src.type === "addon"
-                ? `Design "${src.designId}" was not found in the add-on catalog.`
+                ? (src.designId ? `Design "${src.designId}" was not found in the add-on catalog.` : "This add-on has no design to show.")
                 : "This invitation has no pages."));
     } else {
         const removed = src.removedFields || [];
-const sections = createPageSections(block, pages.map((p) => p.page.label));
+        const sections = createPageSections(block, pages.map((p) => p.page.label));
 
-renderFieldsWithHiddenGroups({
-    fields: src.rendered.fields.filter((f) => !removed.includes(f.id)),
-    sectionFor: (f) => sections[f.occurrences[0]?.pageIndex ?? 0],
-    revealed: getRevealedIds(src),
-    rebuild: () => fillSourceBlock(src),
-    buildField: (f) => buildFieldControl(src, f)
-});
+        renderFieldsWithHiddenGroups({
+            fields: src.rendered.fields.filter((f) => !removed.includes(f.id)),
+            sectionFor: (f) => sections[f.occurrences[0]?.pageIndex ?? 0],
+            revealed: getRevealedIds(src),
+            rebuild: () => fillSourceBlock(src),
+            buildField: (f) => buildFieldControl(src, f)
+        });
 
-renderRemovedLines({
-    sections,
-    fields: src.rendered.fields,
-    removed,
-    onRestore: (id) => restoreLine(src, id)
-});
+        renderRemovedLines({
+            sections,
+            fields: src.rendered.fields,
+            removed,
+            onRestore: (id) => restoreLine(src, id)
+        });
 
-if (!src.rendered.fields.length) {
-    block.append(el("p", "source-message", "This design has no editable wording fields."));
-}
+        if (!src.rendered.fields.length) {
+            block.append(el("p", "source-message", "This design has no editable wording fields."));
+        }
     }
 
-    if (src.type === "addon") buildCustomInfo(src, block);
     setupPageSections(block);
 }
 
-function buildAddOnHeader(src, block) {
-    if (src.designs.length) {
-        const label = el("label", "");
-        label.append("Design");
-
-        const select = document.createElement("select");
-        src.designs.forEach(d => {
-            select.add(new Option(d.title + (d.active ? "" : " (inactive)"), d.id));
-        });
-        if (!src.designs.some(d => d.id === src.designId)) {
-            select.add(new Option(src.designId + " (not found)", src.designId), 0);
-        }
-        select.value = src.designId;
-
-        select.addEventListener("change", async () => {
-            src.designId = select.value;
-            src.wordingByDesign[src.designId] ??= {};
-            src.wording = src.wordingByDesign[src.designId];
-
-            [...printState.keys()]
-                .filter(k => k.startsWith(src.id + "#"))
-                .forEach(k => printState.delete(k));
-
-            [...overrides.keys()]
-                .filter(k => k.startsWith(src.id + "#"))
-                .forEach(k => overrides.delete(k));
-
-            await renderSource(src);
-            updateCurrentPrice();
-            fillSourceBlock(src);
-            refreshPieces();
-            eventPicker.apply();   // fill the new design's date lines (only if a date is picked)
-        });
-
-        label.append(select);
-        block.append(label);
-    }
-
-    const removeButton = el("button", "", "Remove from order");
-    removeButton.type = "button";
-    removeButton.addEventListener("click", () => removeAddOn(src));
-
-    const qtyLabel = el("label", "");
-    qtyLabel.append("Quantity");
-    const qty = document.createElement("input");
-    qty.type = "number";
-    qty.min = "0";
-    qty.step = "1";
-    qty.value = src.quantity;
-    qty.addEventListener("input", () => {
-        src.quantity = Math.max(0, Math.round(Number(qty.value)) || 0);
-        updateCurrentPrice();
-        buildPrintList();
-        renderSheets();
-    });
-    qtyLabel.append(qty);
-    block.append(qtyLabel, removeButton);
-}
-
-function buildCustomInfo(src, block) {
+// Order information for an add-on (not printed on the card).
+function buildCustomInfo(src, container) {
+    container.replaceChildren();
     const keys = [...new Set([
         ...src.customFields.map(f => f.id),
         ...Object.keys(src.customInfo)
     ])];
     if (!keys.length) return;
 
-    block.append(el("p", "source-sub", "Order information (not printed on the card)"));
+    container.append(el("p", "source-sub", "Order information (not printed on the card)"));
 
     keys.forEach(key => {
         const definition = src.customFields.find(f => f.id === key);
@@ -1024,14 +1312,15 @@ function buildCustomInfo(src, block) {
         const multiline = definition?.type === "textarea" || String(value).includes("\n");
 
         const label = el("label", "");
-        label.append(definition?.label || key);
+        label.append((definition?.label || key) + (definition?.required ? " *" : ""));
 
         const input = document.createElement(multiline ? "textarea" : "input");
         input.value = value;
+        if (definition?.placeholder) input.placeholder = definition.placeholder;
         input.addEventListener("input", () => { src.customInfo[key] = input.value; });
 
         label.append(input);
-        block.append(label);
+        container.append(label);
     });
 }
 
@@ -2580,6 +2869,9 @@ function toggleSection(title) {
     // Remember open pages, so they stay open when the wording is redrawn.
     const key = pageSectionKey(section);
     if (key) open ? openPageSections.add(key) : openPageSections.delete(key);
+
+    // Text can't be measured while hidden: center the add-on pages' text once they show.
+    if (open && section.querySelector(".addon-card")) centerAnchoredText(section);
 }
 
 document.addEventListener("click", e => {

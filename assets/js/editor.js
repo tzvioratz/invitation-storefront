@@ -65,6 +65,7 @@ import { readSharedDesign, applySharedDesign, addOnState } from "./share-link.js
 import { addShareButton, liveIdFromUrl, joinLive } from "./live-share.js";
 
 import { mountRsvpEditor } from "./rsvp-editor.js";
+import { createLineFit } from "./line-fit.js";
 
 
 
@@ -176,13 +177,16 @@ try {
 
     drawPages();
     
+        const lineFit = createLineFit({ editor, hooks });
     watchSafeArea({
-    containers: [$("#largePreview"), $("#pageThumbs")],
-    guideContainers: [$("#largePreview")],
-    fit: centerAnchoredText,
-    needsGuide: monogramWarningIn,
-    guideMessage: "Your monogram goes past the print margin. We may move it in slightly when printing."
-});
+        containers: [$("#largePreview"), $("#pageThumbs")],
+        guideContainers: [$("#largePreview")],
+        fit: centerAnchoredText,
+        needsGuide: (svg) => monogramWarningIn(svg) || lineFit.overflows(svg),
+        guideMessage: (svg) => lineFit.overflows(svg)
+            ? "A line is too long to print. See the options under the preview."
+            : "Your monogram goes past the print margin. We may move it in slightly when printing."
+    });
 
 
 

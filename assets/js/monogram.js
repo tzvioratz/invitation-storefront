@@ -515,8 +515,38 @@ export function initMonogramDrag(svg, getMono, getPage, onChange, opts = {}) {
     setSelected(false);
   }
 
+  // Keys for the selected monogram, 1 unit a press (1/72" on a 72-per-inch page), 10 with Shift;
+  // holding a key keeps going. Never while typing in a box.
+  //   arrows   move it
+  //   + / -    bigger / smaller around its centre (the +/= and -/_ keys, or the number pad's,
+  //            matched by position: "+" on the main keyboard is Shift+=, so it's the fast one)
+  const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
   function onKeyDown(e) {
-    if (e.key === 'Escape') setSelected(false);
+    if (!svg.isConnected) { cleanup(); return; }   // this preview was replaced by a redraw
+    if (e.key === 'Escape') { setSelected(false); return; }
+    const dir = ARROWS[e.key];
+    const grow = e.code === 'Equal' || e.code === 'NumpadAdd' || (!e.code && e.key === '+') ? 1
+      : e.code === 'Minus' || e.code === 'NumpadSubtract' || (!e.code && (e.key === '-' || e.key === '_')) ? -1 : 0;
+    if ((!dir && !grow) || !monoSelected || e.monogramNudged || e.altKey || e.ctrlKey || e.metaKey) return;
+    const t = e.target;
+    if (t && t.closest && t.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+    if (!svg.getClientRects().length) return;      // a hidden copy of the page
+    const m = getMono();
+    const p = place();
+    if (!m || !p) return;
+    e.preventDefault();                            // don't scroll the page
+    e.monogramNudged = true;                       // one move per press, even with several previews
+    const vb = viewBoxOf(svg);
+    const step = e.shiftKey ? 10 : 1;
+    if (dir) {
+      p.x = clamp(p.x + (dir[0] * step) / vb.w, 0, 1);
+      p.y = clamp(p.y + (dir[1] * step) / vb.h, 0, 1);
+    } else {
+      p.w = clamp(p.w + (grow * step) / vb.w, 0.05, 1);   // same limits as the resize handle
+    }
+    renderMonogram(svg, m, getPage());
+    update();
+    onChange(m);
   }
 
   function cleanup() {
