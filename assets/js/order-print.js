@@ -12,7 +12,7 @@ import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, r
 import { applyFontMap , createFontPanel, ensureFontLoaded, chosenFont, collectFontGroups, fontKey } from "./font-picker.js";
 import { setupZoomPreview, syncZoomPreview } from "./zoom-preview.js";
 import { calculateEstimate, calculateAddOnTotal, getQuantityOptions, money, papersFor, paperAfterFormatChange, addOnColorOptions, addOnColorOption, addOnColorFees } from "./pricing.js";
-import { fontSizeControl, fontSpacingControl, fontRoomControl, fontWeightControl } from "./font-size-scale.js";
+import { fontSizeControl, fontSpacingControl, fontRoomControl } from "./font-size-scale.js";
 import { parseMonogram, loadMonogramSrc, getReadKey, renderMonogram, serializeMonogram, monogramOverflowIn, fitMonogram } from "./monogram.js";
 import { watchSafeArea } from "./safe-area.js";
 import { makeRoomForMonogram, shrinkAllToFit, monogramSizes, matchMonogramSizes } from "./fit-design.js";
@@ -1257,7 +1257,6 @@ function createAddOnFontPanel(src, host) {
         sizeControl: fontSizeControl(state, () => redrawSource(src, true)),
         spacingControl: fontSpacingControl(state, (final) => redrawSource(src, final)),
         roomControl: fontRoomControl(state, (final) => redrawSource(src, final)),
-        weightControl: fontWeightControl(state, () => redrawSource(src, true))
     });
 }
 
@@ -3450,7 +3449,6 @@ fontPanel = createFontPanel({
     sizeControl: fontSizeControl(invitationState, () => redrawFromFonts(true)),
     spacingControl: fontSpacingControl(invitationState, (final) => redrawFromFonts(final)),
     roomControl: fontRoomControl(invitationState, (final) => redrawFromFonts(final)),
-    weightControl: fontWeightControl(invitationState, () => redrawFromFonts(true))
 });
 
 document.fonts?.addEventListener?.("loadingdone", () => {

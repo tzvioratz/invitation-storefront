@@ -161,11 +161,6 @@ export function setFieldStyle(node, style = {}) {
     // In SVG, px means user units, same as the font-size="36" attribute.
     setProp(node, "font-size",
         style.fontSize ? `${style.fontSize}px` : "");
-    // Lighter / bolder than the font itself (-3…3). Drawn as an outline when the page is shown
-    // (template-renderer.js, applyWeightAdjust), since it needs the text's final colour.
-    const w = Number(style.weightAdjust) || 0;
-    if (w) node.setAttribute("data-weight-adjust", String(w));
-    else node.removeAttribute("data-weight-adjust");
 }
 
 // A line used on several pages can have a style for one page only, saved under
@@ -262,9 +257,6 @@ export function sanitizeFieldStyles(raw) {
         
         if (["upper", "lower", "title"].includes(s.textCase)) clean.textCase = s.textCase;
 
-        // Lighter (-) or bolder (+) than the font itself, in steps (see template-renderer.js).
-        const weight = Math.round(Number(s.weightAdjust));
-        if (weight && weight >= -3 && weight <= 3) clean.weightAdjust = weight;
 
 
 

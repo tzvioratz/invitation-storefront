@@ -1794,48 +1794,6 @@ function dropRtlLetterSpacing(root) {
 
 
 
-// Lighter / bolder than the font itself: data-weight-adjust="-3…3" on a line (set from its
-// style, field-discovery.js). Bolder = an outline in the text's own colour, which thickens every
-// stroke; lighter = an outline in the paper's colour, which trims the letters' edges. Both stay
-// vector, so they print sharp. Width per step, in em (scales with each line's size):
-const WEIGHT_STEP = { bolder: 0.014, lighter: 0.006 };
-
-function applyWeightAdjust(root) {
-    root.querySelectorAll("[data-weight-applied]").forEach((n) => {
-        if (!n.hasAttribute("data-weight-adjust")) clearWeight(n);
-    });
-    root.querySelectorAll("[data-weight-adjust]").forEach((n) => {
-        const level = Math.max(-3, Math.min(3, Math.round(Number(n.getAttribute("data-weight-adjust")) || 0)));
-        if (!level || n.closest("[data-line-removed]")) { clearWeight(n); return; }
-        clearWeight(n);   // read the text's own colour, not our outline's
-        const color = level > 0 ? getComputedStyle(n).fill : paperColor(n.ownerSVGElement);
-        n.style.stroke = color && color !== "none" ? color : (level > 0 ? "#000000" : "#ffffff");
-        n.style.strokeWidth = `${Math.abs(level) * (level > 0 ? WEIGHT_STEP.bolder : WEIGHT_STEP.lighter)}em`;
-        n.style.strokeLinejoin = "round";
-        n.style.paintOrder = "normal";   // outline over the letters
-        n.setAttribute("data-weight-applied", "1");
-    });
-}
-
-function clearWeight(n) {
-    ["stroke", "stroke-width", "stroke-linejoin", "paint-order"].forEach((p) => n.style.removeProperty(p));
-    n.removeAttribute("data-weight-applied");
-}
-
-// The page's background colour: a rectangle covering the whole page, else white.
-function paperColor(svg) {
-    if (!svg) return "#ffffff";
-    const vb = svg.viewBox?.baseVal;
-    for (const r of svg.querySelectorAll(":scope > rect, :scope > g > rect")) {
-        const w = parseFloat(r.getAttribute("width")), h = parseFloat(r.getAttribute("height"));
-        const full = vb && vb.width ? w >= vb.width * 0.98 && h >= vb.height * 0.98 : /100%/.test(r.getAttribute("width") || "");
-        if (!full) continue;
-        const fill = getComputedStyle(r).fill;
-        return fill && fill !== "none" && !/url\(/.test(fill) ? fill : "#ffffff";
-    }
-    return "#ffffff";
-}
-
 // Shift each <text> so the tspan marked data-center sits on the text's original x.
 // (Lines past the printable area are never changed here: the print page lists them, safe-area.js.)
 
@@ -1844,8 +1802,6 @@ function paperColor(svg) {
 export function centerAnchoredText(root) {
 
     clearSafeArea(root);   // undo any fitting left on a copy by an older version: lines show as set
-
-    applyWeightAdjust(root);   // lighter / bolder lines (an outline; doesn't change their size)
 
     dropRtlLetterSpacing(root);
 
