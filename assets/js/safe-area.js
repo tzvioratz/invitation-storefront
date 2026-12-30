@@ -112,7 +112,9 @@ export function textOverflowIn(svg, prepare) {
         const out = [];
         for (const text of svg.querySelectorAll("text")) {
             if ((ignore && text.closest(ignore)) || !text.textContent.trim()) continue;
-            const b = rootBox(text, svg);
+            // Where the letters' ink is, not the line's box: a script font's box has empty room
+            // above and below, and a tilted box's empty corners stick out past the letters.
+            const b = inkBox(text, svg)?.root || rootBox(text, svg);
             if (!b) continue;
             const sides = [];
             if (b.y0 < safe.y0 - EPS) sides.push("top");
@@ -134,8 +136,8 @@ export function textOverflowIn(svg, prepare) {
 function shrinkFor(text, svg, safe) {
     const M = toRoot(text, svg);
     if (!M) return null;
-    let bb;
-    try { bb = text.getBBox(); } catch { return null; }
+    let bb = inkBox(text, svg)?.local;   // the letters, in the line's own units
+    if (!bb) { try { bb = text.getBBox(); } catch { return null; } }
     if (!bb.width) return null;
     // The printable area in the line's own units (handles rotated lines).
     const inv = M.inverse();
@@ -279,6 +281,69 @@ function rootBox(el, root) {
         .map(([x, y]) => new DOMPoint(x, y).matrixTransform(m));
     const xs = pts.map((p) => p.x), ys = pts.map((p) => p.y);
     return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+// Where a line's letters actually are (the page must be laid out): each character's cell
+// left-to-right, and its font's real ink above and below the baseline (measured on a canvas
+// in the same font), not the font's full line box. Each character is turned with the line, so
+// a tilted or curved line isn't inflated by a big rotated box.
+// -> { root: box in page units, local: { x, y, width, height } in the line's own units },
+//    or null if it can't be measured (then the line's box is used).
+let inkCanvas = null;
+function inkBox(text, svg) {
+    const M = toRoot(text, svg);
+    if (!M || typeof text.getNumberOfChars !== "function") return null;
+    inkCanvas ||= document.createElement("canvas").getContext("2d");
+    const ctx = inkCanvas;
+    // Elements holding the characters: those with text of their own and no elements inside.
+    const leaves = [text, ...text.querySelectorAll("tspan, textPath")].filter((el) =>
+        !el.closest("[data-line-removed]") && ![...el.children].some((c) => /^(tspan|textPath|a)$/i.test(c.localName)) &&
+        el.textContent.trim());
+    if (!leaves.length) return null;
+    const local = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const root = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    const add = (x, y) => {
+        local.x0 = Math.min(local.x0, x); local.x1 = Math.max(local.x1, x);
+        local.y0 = Math.min(local.y0, y); local.y1 = Math.max(local.y1, y);
+        const p = new DOMPoint(x, y).matrixTransform(M);
+        root.x0 = Math.min(root.x0, p.x); root.x1 = Math.max(root.x1, p.x);
+        root.y0 = Math.min(root.y0, p.y); root.y1 = Math.max(root.y1, p.y);
+    };
+    try {
+        for (const el of leaves) {
+            const cs = getComputedStyle(el);
+            if (cs.display === "none" || cs.visibility === "hidden") continue;
+            ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+            const words = el.textContent.replace(/\s+/g, " ").trim();
+            const m = ctx.measureText(words);
+            const asc = m.actualBoundingBoxAscent, desc = m.actualBoundingBoxDescent;
+            if (!Number.isFinite(asc) || !Number.isFinite(desc)) return null;
+            // Swashes that reach past the first or last letter's cell.
+            const overL = Math.max(0, m.actualBoundingBoxLeft || 0);
+            const overR = Math.max(0, (m.actualBoundingBoxRight || 0) - m.width);
+            const n = el.getNumberOfChars();
+            for (let i = 0; i < n; i++) {
+                const ext = el.getExtentOfChar(i);
+                if (!ext.width) continue;
+                const base = el.getStartPositionOfChar(i);
+                const rot = (el.getRotationOfChar(i) || 0) * Math.PI / 180;
+                const x0 = ext.x - (i === 0 ? overL : 0), x1 = ext.x + ext.width + (i === n - 1 ? overR : 0);
+                const y0 = base.y - asc, y1 = base.y + desc;
+                [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].forEach(([x, y]) => {
+                    if (!rot) return add(x, y);
+                    const dx = x - base.x, dy = y - base.y;   // a character turned on a path
+                    add(base.x + dx * Math.cos(rot) - dy * Math.sin(rot), base.y + dx * Math.sin(rot) + dy * Math.cos(rot));
+                });
+            }
+        }
+    } catch {
+        return null;   // a character the browser can't place: use the line's box
+    }
+    if (!Number.isFinite(root.x0)) return null;
+    return {
+        root,
+        local: { x: local.x0, y: local.y0, width: local.x1 - local.x0, height: local.y1 - local.y0 }
+    };
 }
 
 // An element's box in its page SVG's units (the page must be laid out). null if not drawn.
