@@ -7,15 +7,19 @@
 //                                          (line-manager.js makes room, as for any added line)
 //
 // Use (after drawPages() has drawn the preview):
-//   const lineFit = createLineFit({ editor, hooks });
+//   const lineFit = createLineFit({ editor, hooks });   // its box goes under the preview
 //   watchSafeArea({ …, needsGuide: (svg) => monogramWarningIn(svg) || lineFit.overflows(svg),
-//                      guideMessage: (svg) => lineFit.overflows(svg) ? "…" : "…" });
+//                      guideMessage: (svg) => monogramWarningIn(svg) ? "…" : "" });
+//   An empty guideMessage shows only the dashed margin, with no text over the preview.
+//   The box refreshes on "safearea:fit", which safe-area.js sends after every redraw.
 
 import { textOverflowIn, unitsPerInchOf, topSvgs } from "./safe-area.js";
 import { shrinkFields, lineSize } from "./fit-design.js";
 import { createExtraLine, copyLineStyle } from "./line-manager.js";
 
-export function createLineFit({ editor, hooks, previews = ["#largePreview", "#pageThumbs"], after = "#largePreview" }) {
+// The box goes under the page label, outside .large-preview-wrap: inside that row it sat
+// squeezed between the preview and the › button, where it couldn't be seen.
+export function createLineFit({ editor, hooks, previews = ["#largePreview", "#pageThumbs"], after = "#pageLabel" }) {
     const box = document.createElement("div");
     box.className = "line-fit-box";
     box.setAttribute("role", "status");

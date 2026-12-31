@@ -177,15 +177,18 @@ try {
 
     drawPages();
     
-        const lineFit = createLineFit({ editor, hooks });
+    // A too-long line: the dashed margin guide shows on the preview, but its message and fixes
+    // are in the box under the preview (line-fit.js), so no text covers the invitation.
+    // Only the monogram warning is written on the guide.
+    const lineFit = createLineFit({ editor, hooks });
     watchSafeArea({
         containers: [$("#largePreview"), $("#pageThumbs")],
         guideContainers: [$("#largePreview")],
         fit: centerAnchoredText,
         needsGuide: (svg) => monogramWarningIn(svg) || lineFit.overflows(svg),
-        guideMessage: (svg) => lineFit.overflows(svg)
-            ? "A line is too long to print. See the options under the preview."
-            : "Your monogram goes past the print margin. We may move it in slightly when printing."
+        guideMessage: (svg) => monogramWarningIn(svg)
+            ? "Your monogram goes past the print margin. We may move it in slightly when printing."
+            : ""
     });
 
 
