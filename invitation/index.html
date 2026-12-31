@@ -5,13 +5,22 @@
         <meta name="viewport" content="width=device-width,initial-scale=1" />
         <title>Invitation Details | Simchatations</title>
         <meta name="description" content="See this invitation design up close, with its English and Hebrew sides, formats and price, then customize it with Simchatations in Baltimore." />
+        <!-- Inline so the Customize button is grayed out from the very first paint. -->
+        <style>
+            #customizeLink.is-disabled {
+                opacity: .45;
+                filter: grayscale(1);
+                pointer-events: none;
+                cursor: not-allowed;
+            }
+        </style>
         <link rel="stylesheet" href="../assets/css/site.css" />
     </head>
     <body>
                 <header class="site-header">
 <a class="brand" href="../index.html"><img src="../assets/images/logo2(small).png" alt="Simchatations" width="160" height="48"></a>
                     <nav><a href="../occasions/">Shop Invitations</a><a href="../howto/">How-To</a><a href="../faq/">FAQ</a><a href="../contact/">Contact</a></nav>
-           
+
             <link rel="preconnect" href="https://fonts.googleapis.com" />
             <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
                     <script src="../assets/js/analytics.js" async></script>
@@ -24,7 +33,8 @@
                 <p id="detailDescription"></p>
                 <div id="detailMeta" class="meta-list"></div>
                 <p class="price" id="detailPrice"></p>
-                <a id="customizeLink" class="button" href="../customize/">Customize this design</a>
+                <!-- No href until the invitation is ready; invitation.js enables it. -->
+                <a id="customizeLink" class="button is-disabled" aria-disabled="true" tabindex="-1">Customize this design</a>
             </section>
         </main>
         <footer><span>SIMCHATATIONS</span><a href="../privacy/">Privacy</a></footer>
