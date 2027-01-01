@@ -5,7 +5,7 @@ import { sanitizeFieldStyles, setFieldStyle, getHiddenFieldGroups } from "./fiel
 import { sanitizeExtraLines, sanitizeRemovedFields,  addLineTo, removeLineFrom, hideTemplateLine, restoreTemplateLine } from "./line-manager.js";
 import { $, el, esc, debounce, svgOf, lineButton, highlightField } from "./dom.js";
 import { createAdvancedControls } from "./field-advanced.js";
-import { getLineHost, createExtraLine, removeExtraLine, copyLineStyle } from "./line-manager.js";
+import { getLineHost, createExtraLine, removeExtraLine, copyLineStyle, splitAtWords } from "./line-manager.js";
 import { CONFIG } from "./config.js";
 import { mountMonogramPanel } from "./monogram-panel.js";
 import { createFieldControl, createPageSections, renderFieldsWithHiddenGroups, renderRemovedLines } from "./field-control.js";
@@ -2163,6 +2163,12 @@ function exportPieceSVG(piece) {
         }
     });
 
+    // Pieces split off inside a line (line-manager.js applySplits) have no line id of their own:
+    // give them one too, so importing the edited file can find them.
+    clone.querySelectorAll("[data-piece]").forEach(n => {
+        if (!n.getAttribute("id")) n.setAttribute("id", `piece-${n.getAttribute("data-piece")}`);
+    });
+
     let text = new XMLSerializer().serializeToString(clone);
 
     // Other programs don't know our CSS variables, so write the chosen values in directly.
@@ -2227,9 +2233,9 @@ async function importPieceSVG(piece, file) {
     }
 
     // Link the file's text to the wording fields and refill it with the current wording.
-    const { map, missing } = bindImportedFields(piece, wrapper);
+    const { map, missing, pieces: splitPieces } = bindImportedFields(piece, wrapper);
 
-    overrides.set(piece.key, { element: wrapper, name: file.name, map, missing });
+    overrides.set(piece.key, { element: wrapper, name: file.name, map, missing, pieces: splitPieces });
     refreshPieces();
 }
 
@@ -2253,6 +2259,7 @@ function findImportedFieldNodes(root, fieldId) {
 function bindImportedFields(piece, wrapper) {
     const src = piece.src;
     const map = new Map();
+    const pieces = new Map();   // fieldId -> its split-off pieces in the file
     const missing = [];
 
     src.rendered.fields
@@ -2271,14 +2278,46 @@ function bindImportedFields(piece, wrapper) {
                 return;
             }
 
-            nodes.forEach(n => {
-                n.setAttribute("data-field", f.id);
-                setImportedFieldValue(n, fieldValue(src, f));
-            });
+            nodes.forEach(n => n.setAttribute("data-field", f.id));
             map.set(f.id, nodes);
+            const found = findImportedPieces(wrapper, f.id);
+            if (found.length) pieces.set(f.id, found);
+            fillImportedField(nodes, found, fieldValue(src, f));
         });
 
-    return { map, missing };
+    return { map, missing, pieces };
+}
+
+// Pieces split off inside a line, in an imported file: by data-piece first, then by the id
+// written on export ("piece-<field>__w<word>"). -> [{ node, w }] in word order.
+function findImportedPieces(root, fieldId) {
+    const esc = fieldId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const byData = new RegExp("^" + esc + "__w(\\d+)$");
+    const byId = new RegExp("^piece-" + esc + "__w(\\d+)");
+    const out = [];
+    root.querySelectorAll("[data-piece], [id]").forEach(n => {
+        const m = byData.exec(n.getAttribute("data-piece") || "") || byId.exec((n.id || "").replace(/_x5F_/gi, "_"));
+        if (!m) return;
+        const tag = n.tagName.toLowerCase();
+        const node = tag === "text" || tag === "tspan" ? n : n.querySelector("text");
+        if (node && !out.some(x => x.node === node)) out.push({ node, w: Number(m[1]) });
+    });
+    return out.sort((a, b) => a.w - b.w);
+}
+
+// Puts a line's wording into an imported file: split over its pieces the same way the card
+// splits it (by word), or whole when it has none.
+function fillImportedField(nodes, pieces, value) {
+    if (!pieces?.length) {
+        nodes.forEach(n => setImportedFieldValue(n, value));
+        return;
+    }
+    const { at, parts } = splitAtWords(value, pieces.map(p => p.w), true);
+    nodes.forEach(n => setImportedFieldValue(n, parts[0].replace(/\s+$/, "")));
+    pieces.forEach(p => {
+        const i = at.indexOf(p.w);
+        setImportedFieldValue(p.node, i >= 0 ? parts[i + 1].replace(/\s+$/, "") : "");   // fewer words now: empty
+    });
 }
 
 // Called after every wording edit so imported pages stay in step.
@@ -2289,7 +2328,7 @@ function applyImportedWording(src) {
         ov.map.forEach((nodes, fieldId) => {
             const f = src.rendered.fields.find(x => x.id === fieldId);
             if (!f) return;
-            nodes.forEach(n => setImportedFieldValue(n, fieldValue(src, f)));
+            fillImportedField(nodes, ov.pieces?.get(fieldId), fieldValue(src, f));
         });
     });
 }
@@ -2301,7 +2340,7 @@ function applyImportedStyle(src, fieldId) {
     overrides.forEach((ov, key) => {
         if (!key.startsWith(src.id + "#")) return;
 
-        (ov.map.get(fieldId) || []).forEach(node => {
+        [...(ov.map.get(fieldId) || []), ...(ov.pieces?.get(fieldId) || []).map(p => p.node)].forEach(node => {
             setFieldStyle(node, style);
             // Programs like Illustrator and Inkscape often put fill and font-size
             // on each tspan, which would beat a style set only on the <text>.
@@ -3733,3 +3772,4 @@ watchSafeArea({
         return !!(p && !p.imported && monogramOf(p.src) && monogramOverflowIn(svg));
     }
 });
+

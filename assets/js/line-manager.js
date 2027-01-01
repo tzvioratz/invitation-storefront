@@ -111,10 +111,11 @@ function lineRoom(entry, key) {
 
 const rowSize = (entry) => Math.max(0, ...entry.recs.map((r) => r.size || 0));
 
-// A copy of a line's style for a new line, without its own space above/below.
+// A copy of a line's style for a new line, without its own space above/below (or a split,
+// which only means something inside the line it was set on).
 export function copyLineStyle(style) {
     if (!style) return null;
-    const { spaceBefore, spaceAfter, ...rest } = style;
+    const { spaceBefore, spaceAfter, splitBefore, splitAt, ...rest } = style;
     return Object.keys(rest).length ? rest : null;
 }
 
@@ -347,6 +348,247 @@ export function applyRemovedFields(pages, removedFields = []) {
             });
         });
     });
+}
+
+// ---------------------------------------------------------------------------
+
+// Split lines: a line made into separate pieces, so each can be moved on its own
+// (Advanced → Room → Left / right, Up / down). A piece can start
+//   - at one of the line's parts ("Tzipi" | " and"):   fieldStyles[part].splitBefore = true
+//   - inside one part, at a word ("RABBI AND DR." | "YISRO CUSHI"):
+//                                                       fieldStyles[part].splitAt = [3]
+//     (word numbers from 0; it follows the word count as the wording changes)
+// Saved with the line's other settings, so drafts, share links, orders and the print page keep it.
+// A piece split off inside a part is saved under its own key for its move: "<part>__w<word>".
+//
+// Each piece becomes its own <text data-split-part>, right after the piece before it, with the
+// same font and baseline (same y = same row, so it keeps its place in the flow). It stays exactly
+// where it was: template-renderer.js measures the whole line and puts each piece on its letters.
+//
+// applySplits(pages, styles) undoes all splits and makes them again from the styles, so it can be
+// called again and again. Call it after applyWording() (it splits the words in the lines) and
+// before reflowPages(); syncSplitPieces() after the colors are applied.
+
+// The <text>'s look, copied onto each new piece.
+const SPLIT_COPY = new Set([
+    "x", "y", "xml:space", "font-family", "font-size", "font-weight", "font-style", "font-variant",
+    "fill", "fill-opacity", "stroke", "stroke-width", "opacity", "letter-spacing", "word-spacing",
+    "text-anchor", "direction", "dominant-baseline", "class", "style"
+]);
+
+// What a piece keeps in step with the line it came from (colors can change after a split).
+const PIECE_LOOK = [
+    "font-family", "font-size", "font-weight", "font-style", "font-variant", "fill", "fill-opacity",
+    "stroke", "stroke-width", "opacity", "letter-spacing", "word-spacing", "class", "style"
+];
+
+const XML_NS = "http://www.w3.org/XML/1998/namespace";
+
+// Does this element (or the nearest one above it that says) keep spaces as typed?
+function keepsSpaces(el) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentNode) {
+        const v = n.getAttributeNS(XML_NS, "space") || n.getAttribute("xml:space");
+        if (v) return v === "preserve";
+    }
+    return false;
+}
+
+// Runs of spaces and line breaks made one space, as a line that doesn't keep spaces shows them.
+function collapseSpaces(node) {
+    if (node.nodeType === 3) { node.data = node.data.replace(/\s+/g, " "); return; }
+    node.childNodes?.forEach(collapseSpaces);
+}
+
+function copyLook(from, to, names) {
+    names.forEach((name) => {
+        const v = from.getAttribute(name);
+        if (v == null) to.removeAttribute(name);
+        else to.setAttribute(name, v);
+    });
+}
+
+// A part's wording cut into pieces at word numbers: [first piece, then one per cut].
+// Each piece after the first starts with the space before its first word. keep: spaces at the
+// end count (the template keeps spaces as typed). Cuts past the last word are left out.
+export function splitAtWords(full, cuts, keep = false) {
+    full = String(full ?? "");
+    const ends = [];
+    for (const m of full.matchAll(/\S+/g)) ends.push(m.index + m[0].length);
+    const at = [...new Set(cuts)].filter((w) => Number.isInteger(w) && w > 0 && w < ends.length).sort((a, b) => a - b);
+    if (!at.length) return { at, parts: [full] };
+    const end = keep ? full.length : ends[ends.length - 1];
+    const parts = [full.slice(0, ends[at[0] - 1])];
+    at.forEach((w, i) => parts.push(full.slice(ends[w - 1], i + 1 < at.length ? ends[at[i + 1] - 1] : end)));
+    return { at, parts };
+}
+
+// Splits one part's words into pieces: a <tspan data-word-piece> after it for each, which the
+// next step makes into its own <text>. cuts: word numbers where pieces start.
+function splitWords(node, id, cuts) {
+    let holder = node;   // the element holding the words
+    if (node.localName === "text") {
+        if (node.getAttribute("data-multiline") === "true" || node.querySelector("[data-field], textPath")) return;
+        const lines = [...node.children];
+        if (lines.length !== 1 || lines[0].localName !== "tspan") return;
+        holder = lines[0];
+        holder.removeAttribute("x");   // the same as the <text>'s: lets the <text> place it
+    } else if (node.localName !== "tspan" || node.children.length || node.parentNode?.localName !== "text") {
+        return;
+    }
+
+    const { at, parts } = splitAtWords(holder.textContent, cuts, keepsSpaces(holder));
+    if (!at.length) return;
+
+    holder.textContent = parts[0];
+    let prev = holder;
+    at.forEach((w, i) => {
+        const t = document.createElementNS(SVG_NS, "tspan");
+        if (holder === node) copyLook(node, t, PIECE_LOOK);   // a part inside a line: its own look
+        t.setAttribute("data-word-piece", "true");
+        t.setAttribute("data-piece-of", id);
+        t.setAttribute("data-piece", `${id}__w${w}`);
+        t.textContent = parts[i + 1];
+        prev.after(t);
+        prev = t;
+    });
+}
+
+export function applySplits(pages, styles = {}) {
+    pages.forEach(({ element }) => {
+        // 1. Undo every split: pieces back into the line, word pieces dropped (applyWording has
+        //    just put each part's whole wording back).
+        element.querySelectorAll("text[data-split-part]").forEach((part) => {
+            const prev = part.previousElementSibling;
+            if (prev?.localName === "text") prev.append(...part.childNodes);
+            part.remove();
+        });
+        element.querySelectorAll("[data-word-piece]").forEach((n) => n.remove());
+
+        // 2. Split inside parts, at words.
+        element.querySelectorAll("[data-field]").forEach((node) => {
+            const id = node.getAttribute("data-field");
+            const cuts = styles?.[id]?.splitAt;
+            if (!Array.isArray(cuts) || !cuts.length || node.closest("[data-line-removed]")) return;
+            splitWords(node, id, cuts);
+        });
+
+        // 3. Each piece start becomes its own <text>, with everything after it in the line.
+        element.querySelectorAll("text > tspan[data-field], text > tspan[data-word-piece]").forEach((t) => {
+            const word = t.hasAttribute("data-word-piece");
+            if (!word && !styles?.[t.getAttribute("data-field")]?.splitBefore) return;
+            const text = t.parentNode;
+            if (text?.localName !== "text") return;
+            if (text.getAttribute("data-multiline") === "true" || text.querySelector("textPath")) return;
+
+            // Nothing before it in this piece: it already starts one.
+            let before = false, dy = 0;
+            for (let n = t.previousSibling; n; n = n.previousSibling) {
+                if (n.textContent) before = true;
+                // A dy earlier in the line moves everything after it down: keep that.
+                const d = n.nodeType === 1 ? n.getAttribute("dy") : null;
+                if (d && !/em$/i.test(d)) dy += parseFloat(d) || 0;
+            }
+            if (!before) return;
+
+            const part = document.createElementNS(SVG_NS, "text");
+            for (const a of text.attributes) {
+                if (SPLIT_COPY.has(a.name)) part.setAttributeNS(a.namespaceURI, a.name, a.value);
+            }
+            // The template's x, not one left by centering.
+            const x = text.getAttribute("data-orig-x") ?? text.getAttribute("x");
+            if (x != null) part.setAttribute("x", x);
+            if (dy) part.setAttribute("y", String(round(parseFloat(text.getAttribute("y")) + dy)));
+            // Drawn from its left edge (right edge in Hebrew), right after the piece before it.
+            part.setAttribute("text-anchor", "start");
+            // A piece starts with the space before it (if there was one): keep it, or the piece
+            // would slide into that space. Where the template doesn't keep spaces, runs of spaces
+            // are made single first, as they showed in the whole line.
+            const keeps = keepsSpaces(text);
+            part.setAttributeNS(XML_NS, "xml:space", "preserve");
+            part.setAttribute("data-split-part", "true");
+
+            const moving = [];
+            for (let n = t; n; n = n.nextSibling) moving.push(n);
+            if (!keeps) moving.forEach(collapseSpaces);
+            part.append(...moving);
+            text.after(part);
+        });
+
+        // Spaces at the very end of a line never showed where the template doesn't keep spaces.
+        element.querySelectorAll("text[data-split-part]").forEach((part) => {
+            if (part.nextElementSibling?.hasAttribute?.("data-split-part")) return;   // not the last piece
+            const host = lineChain(part)[0];
+            if (!host || keepsSpaces(host)) return;
+            const walker = document.createTreeWalker(part, NodeFilter.SHOW_TEXT);
+            let last = null, n;
+            while ((n = walker.nextNode())) if (n.data.trim()) last = n;
+            if (last) {
+                last.data = last.data.replace(/\s+$/, "");
+                // …and nothing but spaces after it.
+                for (let m = walker.currentNode; m; m = walker.nextNode()) if (m !== last && !m.data.trim()) m.data = "";
+            }
+        });
+    });
+}
+
+// The first <text> of a split line, and all its pieces in order.
+function lineChain(node) {
+    let text = getLineHost(node) || node?.closest?.("text");
+    if (!text) return [];
+    while (text.hasAttribute("data-split-part") && text.previousElementSibling?.localName === "text") {
+        text = text.previousElementSibling;
+    }
+    const chain = [text];
+    for (let t = text.nextElementSibling; t?.localName === "text" && t.hasAttribute("data-split-part"); t = t.nextElementSibling) {
+        chain.push(t);
+    }
+    return chain;
+}
+
+// Colors and fonts can change after a split (the palette, the Fonts menu): keep each piece
+// looking like the line it came from. Call after applyArtworkColors().
+export function syncSplitPieces(pages) {
+    pages.forEach(({ element }) => syncSplitLook(element));
+}
+
+// The same for everything under root, e.g. a preview page after the Fonts menu has put its fonts
+// on it (template-renderer.js calls this before placing the pieces).
+export function syncSplitLook(root) {
+    root.querySelectorAll("text[data-split-part]").forEach((part) => {
+        const first = lineChain(part)[0];
+        if (first && first !== part) copyLook(first, part, PIECE_LOOK);
+    });
+    root.querySelectorAll("tspan[data-word-piece]").forEach((t) => {
+        const of = t.getAttribute("data-piece-of");
+        const origin = lineChain(t)
+            .map((x) => x.querySelector(`tspan[data-field="${CSS.escape(of)}"]`)).find(Boolean);
+        if (origin) copyLook(origin, t, PIECE_LOOK);
+    });
+}
+
+// The line this node is in, part by part, with each part's words (for the editor's Split):
+// [{ id, node, words: ["RABBI", "AND", …] }]. Removed parts are left out.
+export function lineWords(node) {
+    const chain = lineChain(node);
+    const out = [], seen = new Set();
+    chain.forEach((text) => {
+        [text, ...text.querySelectorAll("tspan[data-field]")].forEach((n) => {
+            const id = n.getAttribute("data-field");
+            if (!id || seen.has(id) || n.closest("[data-line-removed]")) return;
+            seen.add(id);
+            const pieces = chain.flatMap((t) => [...t.querySelectorAll(`[data-piece-of="${CSS.escape(id)}"]`)]);
+            const words = (n.textContent + pieces.map((p) => p.textContent).join(""))
+                .split(/\s+/).filter(Boolean);
+            out.push({ id, node: n, words });
+        });
+    });
+    return out;
+}
+
+// The pieces split off inside one part, in order: [{ key: "<id>__w3", text: "YISRO CUSHI" }].
+export function wordPieces(node, id) {
+    return lineChain(node).flatMap((t) => [...t.querySelectorAll(`[data-piece-of="${CSS.escape(id)}"]`)])
+        .map((p) => ({ key: p.getAttribute("data-piece"), text: p.textContent.replace(/\s+/g, " ").trim() }));
 }
 
 // ---------------------------------------------------------------------------
@@ -686,7 +928,18 @@ const round = (n) => Math.round(n * 1000) / 1000;
 function setTransform(rec, dy, k) {
     const el = rec.el;
 
-    const unchanged = Math.abs(dy) < EPS && Math.abs(k - 1) < EPS;
+    // The customer's own move (Advanced → Room → Left / right, Up / down), on top of the reflow.
+    // It doesn't push other lines: the line keeps its place in the flow and is drawn shifted.
+    const ox = rec.offsetX || 0;
+    const oy = rec.offsetY || 0;
+
+    // Noted on the line so the editor can tell where it would be without the move (field-advanced.js).
+    if (ox) el.setAttribute("data-offset-x", String(round(ox)));
+    else el.removeAttribute("data-offset-x");
+    if (oy) el.setAttribute("data-offset-y", String(round(oy)));
+    else el.removeAttribute("data-offset-y");
+
+    const unchanged = Math.abs(dy) < EPS && Math.abs(k - 1) < EPS && !ox && !oy;
 
     if (unchanged) {
         if (el.hasAttribute("data-flow-managed")) {
@@ -701,7 +954,7 @@ function setTransform(rec, dy, k) {
     el.setAttribute("data-flow-managed", "1");
 
     if (Math.abs(k - 1) < EPS) {
-        el.setAttribute("transform", `translate(0 ${round(dy)})`);
+        el.setAttribute("transform", `translate(${round(ox)} ${round(dy + oy)})`);
 
         return;
     }
@@ -713,7 +966,7 @@ function setTransform(rec, dy, k) {
     el.setAttribute(
         "transform",
 
-        `translate(${round(x)} ${round(y + dy)}) scale(${round(k)}) translate(${round(-x)} ${round(-y)})`
+        `translate(${round(x + ox)} ${round(y + dy + oy)}) scale(${round(k)}) translate(${round(-x)} ${round(-y)})`
     );
 }
 
@@ -728,11 +981,12 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 
     const recs = new Map();
 
-    fields.forEach((field) =>
-        field.occurrences.forEach((o) => {
-            if (o.pageIndex !== pageIndex) return;
+    const recByFieldId = new Map();
 
-            const host = getLineHost(o.node);
+    // node: a field (or a piece split off inside one, see applySplits); moveKey: where its own
+    // move is saved (the field's id, or "<id>__w<word>" for a piece).
+    function add(node, field, moveKey) {
+            const host = getLineHost(node);
 
             if (!host || !pageElement.contains(host)) return;
 
@@ -764,7 +1018,11 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 
                     spaceBefore: 0,
 
-                    spaceAfter: 0
+                    spaceAfter: 0,
+
+                    offsetX: 0,
+
+                    offsetY: 0
                 };
 
                 recs.set(host, rec);
@@ -772,13 +1030,16 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 
             rec.fields.push(field);
 
+            if (moveKey === field.id) { if (!recByFieldId.has(field.id)) recByFieldId.set(field.id, rec); }
+            else rec.pieceOf ??= field.id;   // a piece split off inside a line follows that line
+
             rec.total++;
 
-            if (o.node.closest("[data-line-removed]")) rec.gone++;
+            if (node.closest("[data-line-removed]")) rec.gone++;
 
             // The template's own size: from the field's attributes, else as read from the page
             // before any changes (covers sizes set in a <style> block).
-            const orig = Number(field.styleDefaults?.fontSize) || templateFontSize(o.node) || templateFontSize(host);
+            const orig = Number(field.styleDefaults?.fontSize) || templateFontSize(node) || templateFontSize(host);
 
             // The size now: the customer's, else the template's.
             const size =
@@ -794,9 +1055,17 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
                 if (Math.abs(n) > Math.abs(rec[key])) rec[key] = n;
             });
 
+            // Moved left / right, up / down (Advanced → Room). Several lines in one <text> move
+            // together: the biggest move among them is used, as for the space above / below.
+            const moves = styleFor(styles, moveKey, pageIndex) || {};
+            ["offsetX", "offsetY"].forEach((key) => {
+                const n = Number(moves[key]) || 0;
+                if (Math.abs(n) > Math.abs(rec[key])) rec[key] = n;
+            });
+
             // A multiline <text> is taller than one baseline.
 
-            if (o.node === host && host.getAttribute("data-multiline") === "true") {
+            if (node === host && host.getAttribute("data-multiline") === "true") {
                 const step = stepToNumber(getLineStep(host), size);
 
                 const nOrig = Math.max(1, String(field.defaultValue ?? "").split("\n").length);
@@ -807,12 +1076,23 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
 
                 rec.hNow = (nNow - 1) * step;
             }
+    }
+
+    fields.forEach((field) =>
+        field.occurrences.forEach((o) => {
+            if (o.pageIndex === pageIndex) add(o.node, field, field.id);
         })
     );
 
-    const recByFieldId = new Map();
+    // Pieces split off inside a line (applySplits): each in its own <text>, moved on its own.
+    const fieldById = new Map(fields.map((f) => [f.id, f]));
+    pageElement.querySelectorAll("[data-word-piece]").forEach((piece) => {
+        const field = fieldById.get(piece.getAttribute("data-piece-of"));
+        if (field) add(piece, field, piece.getAttribute("data-piece") || field.id);
+    });
 
-    recs.forEach((rec) => rec.fields.forEach((f) => recByFieldId.set(f.id, rec)));
+    // Any other line in a <text> (e.g. one holding only a piece) can be found by its fields too.
+    recs.forEach((rec) => rec.fields.forEach((f) => { if (!recByFieldId.has(f.id)) recByFieldId.set(f.id, rec); }));
 
     // Template rows (everything except the added lines), grouped by y.
 
@@ -905,7 +1185,17 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
             rec.dy = layout.tops[i] - rowTop;   // how far this line moved (for data-move-with)
             const textK = layout.k > 1 ? Math.min(layout.k, rec.cap ?? 1) : layout.k;
             setTransform(rec, rec.dy, textK);
+            rec.placed = textK;
         });
+    });
+
+    // A piece split off inside an added line isn't in the layout itself: it moves with its line.
+    recs.forEach((rec) => {
+        if (rec.placed != null || !rec.pieceOf) return;
+        const main = recByFieldId.get(rec.pieceOf);
+        if (main?.placed == null) return;
+        rec.dy = main.dy;
+        setTransform(rec, rec.dy, main.placed);
     });
     
         // Decorations tied to a line move up and down with it: <line data-move-with="eng_kallah" …>
@@ -915,8 +1205,11 @@ function reflowPage(pageElement, pageIndex, fields, extraLines, styles) {
             d.setAttribute("data-orig-transform", d.getAttribute("transform") || "");
         }
         const orig = d.getAttribute("data-orig-transform");
-        const dy = recByFieldId.get(d.getAttribute("data-move-with"))?.dy || 0;
-        const t = Math.abs(dy) > EPS ? `translate(0 ${round(dy)}) ${orig}` : orig;
+        const rec = recByFieldId.get(d.getAttribute("data-move-with"));
+        // The customer's own move too, so a rule or ornament stays with its line.
+        const dx = rec?.offsetX || 0;
+        const dy = (rec?.dy || 0) + (rec?.offsetY || 0);
+        const t = Math.abs(dx) > EPS || Math.abs(dy) > EPS ? `translate(${round(dx)} ${round(dy)}) ${orig}` : orig;
         if (t.trim()) d.setAttribute("transform", t.trim());
         else d.removeAttribute("transform");
     });

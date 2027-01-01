@@ -2,7 +2,7 @@
 
 import { discoverFields, applyWording } from "./field-discovery.js";
 
-import { applyExtraLines, applyRemovedFields, reflowPages } from "./line-manager.js";
+import { applyExtraLines, applyRemovedFields, applySplits, syncSplitPieces, syncSplitLook, reflowPages } from "./line-manager.js";
 
 import { findLocalFont } from "./font-picker.js";
 
@@ -948,9 +948,13 @@ const pages = await Promise.all(
 
     applyTextSpacing(pages, styles);
 
+    applySplits(pages, styles);   // lines split into pieces (line-manager.js)
+
     reflowPages(pages, fields, extraLines, styles);
 
     applyArtworkColors(pages, styles);
+
+    syncSplitPieces(pages);   // pieces keep their line's colors
 
 
 
@@ -1170,9 +1174,13 @@ export function updateRenderedWording(rendered, values, styles = {}, extraLines 
 
     applyTextSpacing(rendered.pages, styles);
 
+    applySplits(rendered.pages, styles);   // lines split into pieces, made again from the styles
+
     reflowPages(rendered.pages, rendered.fields, extraLines, styles);
 
     applyArtworkColors(rendered.pages, styles);
+
+    syncSplitPieces(rendered.pages);
 
     rendered.pages.forEach(p => { if (p.element.isConnected) centerAnchoredText(p.element); });
 
@@ -1807,6 +1815,11 @@ export function centerAnchoredText(root) {
 
 
 
+    // Split lines are put back together for a moment, so everything below measures the line
+    // exactly as designed; then each piece goes back where its first letter was.
+    syncSplitLook(root);   // pieces wear their line's font and color (the Fonts menu sets them here)
+    const splits = joinSplitLines(root);
+
     root.querySelectorAll("text").forEach(text => {
 
         if (text.closest("[data-line-removed]")) return;   
@@ -1839,9 +1852,14 @@ export function centerAnchoredText(root) {
 
         let offset = 0, start = -1, end = -1, node;
 
+        // The name's own pieces (a name split inside itself) count as the name.
+        const anchorId = anchor.getAttribute("data-field");
+        const inAnchor = (n) => anchor.contains(n) ||
+            !!(anchorId && n.parentElement?.closest(`[data-piece-of="${CSS.escape(anchorId)}"]`));
+
         while ((node = walker.nextNode())) {
 
-            if (anchor.contains(node)) {
+            if (inAnchor(node)) {
 
                 if (start < 0) start = offset;
 
@@ -1891,6 +1909,83 @@ export function centerAnchoredText(root) {
 
     });
 
+    resplitLines(splits);
+
     updateFollowLines(root);
 
 }
+
+// Lines split into pieces (line-manager.js applySplits), in a page on screen.
+//
+// joinSplitLines(root): puts each split line back together for a moment (the pieces' <text>
+// elements stay, empty), so it lays out exactly as designed: same centering, spacing, kerning.
+// resplitLines(): measures where each piece's first letter is in the whole line, moves the pieces
+// back into their own <text>, and puts each one exactly there. The first piece is shifted so its
+// first letter stays put too (a centered line would otherwise re-center what's left).
+// So a split never moves anything; each piece then moves on its own (Left / right, Up / down).
+
+function joinSplitLines(root) {
+    const chains = [];
+    root.querySelectorAll("text").forEach(host => {
+        if (host.hasAttribute("data-split-part")) return;
+        // Shifted by an earlier split: back to the template's place before measuring.
+        if (host.hasAttribute("data-split-shifted")) {
+            host.setAttribute("x", host.getAttribute("data-orig-x"));
+            host.removeAttribute("data-split-shifted");
+        }
+        const parts = [];
+        for (let n = host.nextElementSibling; n?.localName === "text" && n.hasAttribute("data-split-part"); n = n.nextElementSibling) {
+            parts.push(n);
+        }
+        if (!parts.length) return;
+        const firsts = parts.map(p => p.firstChild);
+        parts.forEach(p => host.append(...p.childNodes));
+        chains.push({ host, parts, firsts });
+    });
+    return chains;
+}
+
+function resplitLines(chains) {
+    // Where an element's first letter starts, in the line's own units (null if it has none).
+    const start = (el) => {
+        try { return el?.nodeType === 1 && el.getNumberOfChars() ? el.getStartPositionOfChar(0) : null; }
+        catch { return null; }
+    };
+
+    chains.forEach(({ host, parts, firsts }) => {
+        const h0 = start(host);
+        const at = firsts.map(start);
+
+        // Back into their pieces, last piece first.
+        for (let i = parts.length - 1; i >= 0; i--) {
+            const f = firsts[i];
+            if (!f || f.parentNode !== host) continue;
+            const moving = [];
+            for (let n = f; n; n = n.nextSibling) moving.push(n);
+            parts[i].append(...moving);
+        }
+
+        // The first piece: its first letter where it was.
+        const h1 = start(host);
+        if (h0 && h1 && Math.abs(h0.x - h1.x) > 0.001) {
+            if (!host.hasAttribute("data-orig-x")) host.setAttribute("data-orig-x", host.getAttribute("x"));
+            host.setAttribute("x", parseFloat(host.getAttribute("x")) + (h0.x - h1.x));
+            host.setAttribute("data-split-shifted", "true");
+        }
+
+        // Each other piece: drawn from its first letter, exactly where that letter was.
+        parts.forEach((p, i) => {
+            // (The piece's own dx, if it has one, is counted in that place and applies again.)
+            const dx = parseFloat(String(firsts[i]?.getAttribute?.("dx") || "").trim().split(/[\s,]+/)[0]) || 0;
+            if (at[i]) { p.setAttribute("x", at[i].x - dx); return; }
+            // An empty piece: right after the one before it.
+            const prev = i ? parts[i - 1] : host;
+            try {
+                const b = prev.getBBox();
+                const rtl = getComputedStyle(prev).direction === "rtl";
+                p.setAttribute("x", rtl ? b.x : b.x + b.width);
+            } catch { /* not drawn */ }
+        });
+    });
+}
+

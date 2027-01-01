@@ -255,7 +255,32 @@ export function sanitizeFieldStyles(raw) {
 
         }
         
+        // The line moved left / right, up / down, in page units (Advanced → Room, see line-manager.js).
+
+        for (const key of ["offsetX", "offsetY"]) {
+
+            const n = Number(s[key]);
+
+            if (Number.isFinite(n) && n && Math.abs(n) <= 2000) clean[key] = Math.round(n * 10) / 10;
+
+        }
+
         if (["upper", "lower", "title"].includes(s.textCase)) clean.textCase = s.textCase;
+
+        // This line starts a new piece of a split line (line-manager.js applySplits).
+
+        if (s.splitBefore === true) clean.splitBefore = true;
+
+        // Pieces split off inside this line, at these word numbers.
+
+        if (Array.isArray(s.splitAt)) {
+
+            const at = [...new Set(s.splitAt.map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= 500))]
+                .sort((a, b) => a - b).slice(0, 30);
+
+            if (at.length) clean.splitAt = at;
+
+        }
 
 
 
@@ -296,3 +321,4 @@ export function getHiddenFieldGroups(fields) {
     if (currentGroup.length) groups.push(currentGroup);
     return groups;
 }
+
